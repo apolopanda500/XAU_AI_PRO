@@ -47,7 +47,10 @@ jobs:
           cache: "pip"
 
       - name: Instalar dependencias de build
-        run: pip install -r requirements-build.txt -r requirements-dev.txt
+        # requirements-ci.txt traz fastapi/uvicorn/httpx2: sem eles 10 testes
+        # morrem na COLETA (ModuleNotFoundError: fastapi) antes de qualquer
+        # assercao, e o instalador nunca e gerado.
+        run: pip install -r requirements-build.txt -r requirements-dev.txt -r requirements-ci.txt
 
       - name: Testes automatizados
         run: python -m pytest -q tests
