@@ -174,9 +174,16 @@ def test_ohlc_publico_separa_400_de_503(monkeypatch):
     monkeypatch.setattr("backend.mercado_publico.ohlc_publico", _invalido)
     ruim = cliente.get("/api/publico/ohlc?symbol=EURUSD")
     assert ruim.status_code == 400
-    assert "periodo invalido" in ruim.json()["error"]
+    assert ruim.json()["ok"] is False
+    assert ruim.json()["error"] == "pedido invalido"
+    # PROVA NEGATIVA: o texto interno da excecao nao pode ir para o cliente.
+    assert "periodo invalido: XX" not in ruim.json()["error"]
 
     monkeypatch.setattr("backend.mercado_publico.ohlc_publico", _fora)
     caido = cliente.get("/api/publico/ohlc?symbol=EURUSD")
     assert caido.status_code == 503
+    assert caido.json()["ok"] is False
     assert caido.json()["fonte"] is None
+    assert caido.json()["error"] == "fonte indisponivel"
+    # PROVA NEGATIVA: o texto interno da excecao nao pode ir para o cliente.
+    assert "fonte fora do ar" not in caido.json()["error"]

@@ -3467,12 +3467,14 @@ class Handler(BaseHTTPRequestHandler):
                     (q.get("timeframe") or ["M5"])[0],
                     int((q.get("limit") or ["300"])[0]),
                 )); return
-            except ValueError as ex:
-                self._send(400, {"ok": False, "error": str(ex)}); return
-            except Exception as ex:
+            except ValueError:
+                self._send(400, {"ok": False, "error": "pedido invalido"}); return
+            except Exception:
                 # "nao consegui perguntar" e diferente de "nao tem dado", e a
                 # tela precisa saber a diferenca para nao fingir estabilidade.
-                self._send(503, {"ok": False, "error": str(ex), "fonte": None}); return
+                # O texto de excecao fica no log do servidor e a resposta traz
+                # um motivo fixo — nunca o texto interno da excecao.
+                self._send(503, {"ok": False, "error": "fonte indisponivel", "fonte": None}); return
         if parsed.path == "/api/latencia":
             from backend import latencia as _latencia
             self._send(200, _latencia.medir_todas()); return

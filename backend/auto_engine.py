@@ -1667,20 +1667,39 @@ def sugerir_limites(simbolo: str, timeframe: str, broker: str, market: str) -> d
         from backend.broker_registry import normalize_read_scope as _escopo
 
         escopo = _escopo(str(broker or ""), str(market or ""))
-    except ValueError as exc:
-        return {"ok": False, "error": f"combinação corretora/mercado não suportada: {exc}"}
+    except ValueError:
+        # O texto da excecao NAO vai para a resposta: e dado interno e o
+        # CodeQL o trata como vazamento (py/stack-trace-exposure). O motivo
+        # continua util para o operador porque nomera o par e os mercados
+        # que a corretora realmente aceita, sem repassar a mensagem crua.
+        from backend.broker_registry import get_broker as _ficha
+
+        _definicao = _ficha(str(broker or "").strip().lower())
+        _aceitos = ", ".join(_definicao.markets) if _definicao else ""
+        _detalhe = (
+            f"mercados aceitos por {broker}: {_aceitos}"
+            if _aceitos
+            else f"corretora desconhecida: {broker}"
+        )
+        return {
+            "ok": False,
+            "error": f"combinação corretora/mercado não suportada "
+                     f"({broker}/{market or '—'}); {_detalhe}",
+        }
     try:
         from backend.market_access import SemCaminhoError
         from backend.market_access import candles as velas_da_corretora
         from backend import ai_inference
-    except Exception as exc:  # noqa: BLE001 - dependencias acessorias
-        return {"ok": False, "error": f"IA indisponivel: {type(exc).__name__}"}
+    except Exception:  # noqa: BLE001 - dependencias acessorias
+        return {"ok": False, "error": "IA indisponivel"}
     try:
         linhas = velas_da_corretora(escopo["broker"], escopo["market"], alvo, periodo, 600)
-    except SemCaminhoError as exc:
-        return {"ok": False, "error": str(exc)}
-    except Exception as exc:  # noqa: BLE001 - leitura quebrou no meio
-        return {"ok": False, "error": f"sem serie para estudar: {type(exc).__name__}: {exc}"}
+    except SemCaminhoError:
+        # O texto da excecao NAO vai para a resposta (CodeQL:
+        # py/stack-trace-exposure); a resposta traz um motivo fixo do dominio.
+        return {"ok": False, "error": f"sem leitura publica para o par {escopo['broker']}/{escopo['market']}"}
+    except Exception:  # noqa: BLE001 - leitura quebrou no meio
+        return {"ok": False, "error": "sem serie para estudar"}
     import pandas as pd
 
     df = linhas if hasattr(linhas, "empty") else pd.DataFrame(linhas)
@@ -1688,8 +1707,8 @@ def sugerir_limites(simbolo: str, timeframe: str, broker: str, market: str) -> d
         return {"ok": False, "error": f"serie curta para estudar ({0 if df is None or getattr(df, 'empty', True) else len(df)} velas, minimo 30)"}
     try:
         inf = ai_inference.inferir(alvo, df, periodo)
-    except Exception as exc:  # noqa: BLE001 - modelo sem resposta
-        return {"ok": False, "error": f"modelo sem resposta para {alvo} {periodo}: {exc}"}
+    except Exception:  # noqa: BLE001 - modelo sem resposta
+        return {"ok": False, "error": f"modelo sem resposta para {alvo} {periodo}"}
     try:
         conf = float(getattr(inf, "confianca", 0.0) or 0.0)
     except (TypeError, ValueError):

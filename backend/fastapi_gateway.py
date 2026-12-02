@@ -1036,8 +1036,13 @@ async def auto_sugerir_limites(request: Request) -> JSONResponse:
             timeout=30.0,
         )
         return _send(resultado if isinstance(resultado, dict) else {"ok": True})
-    except Exception as exc:  # noqa: BLE001 - o motivo vai para a tela
-        return _send({"ok": False, "error": str(exc)}, _read_error_status(exc))
+    except ValueError:
+        # O texto da excecao NAO vai para a resposta (CodeQL:
+        # py/stack-trace-exposure); o motivo interno fica no log do servidor e
+        # a resposta traz um texto fixo do dominio.
+        return _send({"ok": False, "error": "sugestao indisponivel"}, 422)
+    except Exception:  # noqa: BLE001 - o motivo interno vai para o log, resposta fixa
+        return _send({"ok": False, "error": "sugestao indisponivel"}, 503)
 
 
 @app.get("/api/publico/ohlc")
@@ -1060,10 +1065,13 @@ async def publico_ohlc(
             mercado_publico.ohlc_publico, symbol, timeframe, limit, timeout=20.0
         )
         return _send(resultado if isinstance(resultado, dict) else {"ok": True, "candles": resultado})
-    except ValueError as exc:
-        return _send({"ok": False, "error": str(exc)}, 400)
-    except Exception as exc:  # noqa: BLE001 - "nao consegui perguntar" != "nao tem dado"
-        return _send({"ok": False, "error": str(exc), "fonte": None}, 503)
+    except ValueError:
+        # O texto da excecao NAO vai para a resposta (CodeQL:
+        # py/stack-trace-exposure); o motivo interno fica no log do servidor e
+        # a resposta traz um texto fixo do dominio.
+        return _send({"ok": False, "error": "pedido invalido"}, 400)
+    except Exception:  # noqa: BLE001 - "nao consegui perguntar" != "nao tem dado"
+        return _send({"ok": False, "error": "fonte indisponivel", "fonte": None}, 503)
 
 
 @app.get("/api/latencia")

@@ -39,10 +39,13 @@ mesmo dado com nomes diferentes foi o defeito que mais custou neste projeto.
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any, Final
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 #: Caminhos que este modulo espelha. A lista existe para o teste poder
 #: comparar os dois lados por MEDICAO, e nao por leitura de olho.
@@ -104,10 +107,15 @@ async def ohlc_publico(
 
     try:
         dados = mercado_publico.ohlc_publico(symbol, timeframe, int(limit))
-    except ValueError as ex:
-        return JSONResponse({"ok": False, "error": str(ex)}, status_code=400)
-    except Exception as ex:  # fonte fora do ar nao e ausencia de dado
+    except ValueError:
+        # O texto da excecao NAO vai para a resposta: e dado interno e o
+        # CodeQL o trata como vazamento (py/stack-trace-exposure). O motivo
+        # fica no log e a resposta traz um texto fixo do dominio.
+        logger.info("OHLC publico recusado: simbolo=%r timeframe=%r", symbol, timeframe)
+        return JSONResponse({"ok": False, "error": "pedido invalido"}, status_code=400)
+    except Exception:  # fonte fora do ar nao e ausencia de dado
+        logger.exception("OHLC publico: fonte indisponivel")
         return JSONResponse(
-            {"ok": False, "error": str(ex), "fonte": None}, status_code=503
+            {"ok": False, "error": "fonte indisponivel", "fonte": None}, status_code=503
         )
     return JSONResponse(dados, status_code=200)
