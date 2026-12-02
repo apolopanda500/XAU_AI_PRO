@@ -103,8 +103,17 @@ jobs:
       - name: Registrar hashes dos artefatos
         shell: pwsh
         run: |
-          $bundles = Get-ChildItem -Recurse -File -Path 'frontend/src-tauri/target/release/bundle' -Include '*.exe','*.msi' -ErrorAction SilentlyContinue
-          if (!$bundles) { throw 'Nenhum instalador foi gerado em src-tauri/target/release/bundle' }
+          # O build_app/Tauri usam CARGO_TARGET_DIR=Temp/cargo-target (fora do
+          # disco de codigo). Procurar so em src-tauri/target/release/bundle
+          # dava "Nenhum instalador" mesmo com o .exe ja anexado ao release.
+          $bases = @('Temp/cargo-target/release/bundle', 'frontend/src-tauri/target/release/bundle')
+          $bundles = @()
+          foreach ($base in $bases) {
+            if (Test-Path $base) {
+              $bundles += Get-ChildItem -Recurse -File -Path $base -Include '*.exe','*.msi' -ErrorAction SilentlyContinue
+            }
+          }
+          if (!$bundles) { throw 'Nenhum instalador gerado em Temp/cargo-target ou src-tauri/target' }
           foreach ($a in $bundles) {
             Write-Host $a.FullName
             Get-FileHash $a.FullName -Algorithm SHA256 | Format-List
