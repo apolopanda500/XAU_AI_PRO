@@ -2139,6 +2139,86 @@ def boot_status() -> dict[str, Any]:
     return result
 
 
+# --- vigia do terminal: quem mantem o terminal vivo nao pode ser o EA ---
+import threading
+import time
+
+def _vigia_passo(medir, reanimar) -> str:
+    """Um passo do vigia. Devolve o que aconteceu, sem efeito escondido.
+
+    O tri-estado de `mt5_gateway._terminal_running()` e respeitado a risca:
+    `None` significa "nao consegui medir", e medir mal nao e prova de que o
+    terminal esta fechado. Em duvida NAO se lanca nada.
+    """
+    medicao = medir()
+    if medicao is None:
+        return "indisponivel"
+    if medicao:
+        return "vivo"
+    return "reanimado" if reanimar() else "falhou"
+
+
+def _intervalo_vigia_terminal() -> float:
+    """Segundos entre passos do vigia. `0` desliga o vigia."""
+    import os
+
+    try:
+        valor = float(os.getenv("XAU_TERMINAL_WATCHDOG_SEC", "60"))
+    except (TypeError, ValueError):
+        return 60.0
+    return valor if valor > 0 else 0.0
+
+
+def _iniciar_vigia_terminal(intervalo: float | None = None) -> bool:
+    """Lanca o fio do vigia uma unica vez. Devolve True se ficou a correr.
+
+    Nao usa `__main__`: o uvicorn importa o modulo, entao o gancho tem de ser
+    o evento de arranque da aplicacao. Em teste (pytest) nao se liga, para a
+    suite nao mexer no terminal real.
+    """
+    import sys
+    import threading
+
+    global _VIGIA_FIO
+    if intervalo is None:
+        intervalo = _intervalo_vigia_terminal()
+    if intervalo <= 0:
+        return False
+    if "pytest" in sys.modules:
+        return False
+    with _VIGIA_LOCK:
+        if _VIGIA_FIO is not None and _VIGIA_FIO.is_alive():
+            return False
+
+        def laco() -> None:
+            ultimo = ""
+            while True:
+                try:
+                    passo = _vigia_passo(gw._terminal_running, gw._ensure_mt5)
+                except Exception as exc:  # vigia nunca derruba o gateway
+                    passo = f"erro:{type(exc).__name__}"
+                if passo != ultimo:
+                    print(f"[gateway] vigia do terminal: {passo}")
+                    ultimo = passo
+                time.sleep(intervalo)
+
+        _VIGIA_FIO = threading.Thread(
+            target=laco, name="xau-vigia-terminal", daemon=True
+        )
+        _VIGIA_FIO.start()
+    print(f"[gateway] vigia do terminal ligado (a cada {intervalo:.0f}s)")
+    return True
+
+
+_VIGIA_LOCK = threading.Lock()
+_VIGIA_FIO: threading.Thread | None = None
+
+
+@app.on_event("startup")
+async def _startup_vigia_terminal() -> None:
+    _iniciar_vigia_terminal()
+
+
 def boot_report() -> dict:
     """Backfill de boot: reconciliacao de intents + snapshot inicial de telemetria.
 

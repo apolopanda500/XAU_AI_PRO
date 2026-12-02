@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import socket
 import subprocess
 import sys
 import threading
@@ -605,6 +606,13 @@ def _candle_row(raw: object) -> dict:
             "low": optional_number(first_value(data, "low", "l")),
             "close": optional_number(first_value(data, "close", "c")),
             "volume": optional_number(first_value(data, "volume", "v", "vol", "tick_volume", "real_volume")),
+            # SPREAD DO BAR (PONTOS), medido em 01/12/2026: `MqlRates` traz
+            # `spread`, e `_candle_row` o descartava. A coluna nao tinha
+            # consumidor ate o v3 chegar: `train_v3` treina com o spread real
+            # (`Spread_Rel` e `retorno_liquido`), e sem ela a inferencia v3
+            # recusa por "features incompletas". Campo ADITIVO: quem ja lia o
+            # payload ignora a chave nova.
+            "spread": optional_number(first_value(data, "spread", "sp")),
         }
     elif isinstance(data, (list, tuple)) and len(data) >= 5:
         values = {
@@ -614,9 +622,21 @@ def _candle_row(raw: object) -> dict:
             "low": optional_number(data[3]),
             "close": optional_number(data[4]),
             "volume": optional_number(data[5]) if len(data) > 5 else None,
+            # Chave presente, valor NULO: linha posicional nao nomeia campo
+            # e ha venue com turnover em [6]. Chutar indice seria presuncao;
+            # a FORMA do payload fica igual a do ramo dict.
+            "spread": None,
         }
     else:
-        values = {"time": None, "open": None, "high": None, "low": None, "close": None, "volume": None}
+        values = {
+            "time": None,
+            "open": None,
+            "high": None,
+            "low": None,
+            "close": None,
+            "volume": None,
+            "spread": None,
+        }
     values["timestamp"] = timestamp_iso(values["time"])
     return values
 
@@ -632,6 +652,10 @@ def _columnar_candle_rows(raw: object) -> list[dict]:
         "low": ("low", "l"),
         "close": ("close", "c"),
         "volume": ("volume", "v", "vol", "tick_volume", "real_volume"),
+        # Mesma regra do `_candle_row`, no formato COLUNAR: se a origem manda
+        # o spread como coluna nomeada, ele nao pode ser descartado so porque o
+        # payload veio por colunas. Chave nomeada — nada de indice adivinhado.
+        "spread": ("spread", "sp"),
     }
     columns: dict[str, list] = {}
     for name, keys in aliases.items():
@@ -1464,6 +1488,19 @@ _TERMINAL_START_LOCK = threading.Lock()
 _TERMINAL_LAST_START = 0.0
 _TERMINAL_START_INTERVAL = 45.0
 _TERMINAL_START_TIMEOUT = 25.0
+# "Processo de pe" NAO e' "terminal pronto para o IPC" (ver
+# `_esperar_prontidao_terminal`). MEDIDO 02/12/2026 no `Logs\20261202.log`: com
+# `_start_terminal()` a devolver True no instante do `Popen`, o `initialize()`
+# seguinte nao encontrava a instancia a registar-se e o pacote MetaTrader5
+# lancava OUTRA, produzindo o trio abaixo a cada ~4 min:
+#   'MetaTrader 5 x64 build 6363 started for MetaQuotes Ltd.'
+#   'terminal process already started'
+#   'shutdown with 0'
+# A porta do servidor MCP do proprio terminal (`config\assistant.ini`) e' o
+# sinal barato de "ja se registou": ela so abre depois de o MT5 inicializar.
+_TERMINAL_IPC_TIMEOUT = 20.0
+_TERMINAL_IPC_SETTLE = 5.0
+_TERMINAL_IPC_PORT = 9001
 _AUTOSTART_OFF = {"0", "false", "nao", "não", "off", "no"}
 
 
@@ -1491,24 +1528,50 @@ def _terminal_path() -> str | None:
     return None
 
 
-def _terminal_running() -> bool:
-    """O processo do terminal esta vivo?
+# Prazo do `tasklist`. Era 2 s, e com a maquina carregada (13 graficos, 13
+# experts, suite do Python) ele estourava — ver `_terminal_running`.
+_TERMINAL_TASKLIST_TIMEOUT = 5.0
+
+
+def _terminal_running() -> bool | None:
+    """O processo do terminal esta vivo? `None` quando NAO FOI POSSIVEL MEDIR.
 
     `tasklist` e a prova de processo. `MetaTrader5.initialize()` sozinho ABRE
     o terminal, entao ele nao serve para descobrir se ja esta aberto.
+
+    TRES estados, e a diferenca importa mais que a resposta. MEDIDO 01/12/2026
+    no `Logs\20261201.log`: abrir `terminal64.exe` com o terminal ja aberto faz
+    o processo em curso encerrar ("terminal process already started" / "stopped
+    with 0" / "shutdown with 0") e um NOVO subir no mesmo segundo — 13 experts
+    recarregados e a janela forward zerada. Antes, prazo estourado no
+    `tasklist` devolvia `False` (fail-open) e autorizava `_start_terminal()` a
+    abrir a segunda janela. Em duvida NAO se abre: `None` e recusa com motivo.
     """
     try:
-        result = subprocess.run(
+        resultado = subprocess.run(
             ["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/FO", "CSV", "/NH"],
             capture_output=True,
             text=True,
-            timeout=2,
+            timeout=_TERMINAL_TASKLIST_TIMEOUT,
             check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except (OSError, subprocess.SubprocessError):
-        return False
-    return "terminal64.exe" in result.stdout.lower()
+        return None
+    if resultado.returncode != 0:
+        return None
+    linhas = (resultado.stdout or "").splitlines()
+    # Com `/FO CSV /NH` cada tarefa e uma linha que comeca com aspas; "nenhuma
+    # tarefa corresponde" e UMA linha INFO, traduzida conforme o idioma do
+    # Windows. Por isso a medida e a FORMA (existe linha CSV?), nunca o texto.
+    # Ausencia de linha CSV com saida nao vazia e medida, nao adivinhacao.
+    tarefas = [linha for linha in linhas if linha.startswith('"')]
+    if not tarefas:
+        return False if linhas else None
+    for linha in tarefas:
+        if linha.split('","')[0].strip('"').strip().lower() == "terminal64.exe":
+            return True
+    return False
 
 
 _SESSION_WAIT = 10.0
@@ -1651,6 +1714,69 @@ def _aguardar_sessao(mt5: Any, timeout: float) -> bool:
     return False
 
 
+def _porta_prontidao_terminal() -> int | None:
+    """Porta em que o terminal publica o MCP dele, ou `None` se a sonda nao serve.
+
+    `None` NAO e' "terminal fechado": e' "nao consigo distinguir". O caso real
+    e' o gateway estar na mesma porta (o padrao dele tambem e' 9001): a sonda
+    mediria a si mesma e diria "pronto" com o terminal morto — exatamente o
+    tipo de medicao que mente que este patch existe para eliminar.
+    """
+    bruto = (os.getenv("XAU_TERMINAL_IPC_PORT") or "").strip()
+    try:
+        porta = int(bruto) if bruto else _TERMINAL_IPC_PORT
+    except ValueError:
+        porta = _TERMINAL_IPC_PORT
+    if not 1 <= porta <= 65535 or porta == PORT:
+        return None
+    return porta
+
+
+def _terminal_escuta(porta: int, timeout: float = 1.0) -> bool:
+    """Um `connect` TCP em `127.0.0.1:porta` abre? Mede escuta, nao HTTP."""
+    try:
+        with socket.create_connection((HOST, porta), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _esperar_prontidao_terminal(timeout: float | None = None) -> bool:
+    """Espera o terminal sair de "processo de pe" e entrar em "registado".
+
+    `_start_terminal()` devolve True assim que o `tasklist` lista
+    `terminal64.exe`, milissegundos depois do `Popen` e muito antes de o
+    terminal abrir o IPC. Quem chama `initialize()` nesse instante paga o trio
+    medido em 02/12/2026 (`Logs\20261202.log`) uma vez a cada ~4 min, com os 13
+    experts recarregados por tabela.
+
+    True  = mediu prontidao.
+    False = NAO conseguiu medir (sem sonda utilizavel ou estourou o prazo).
+            O chamador SEGUE para `initialize()` de qualquer forma: recusar um
+            terminal que existe seria pior que o trio (fail-safe).
+    """
+    if timeout is None:
+        try:
+            timeout = float(os.getenv("XAU_TERMINAL_IPC_TIMEOUT") or _TERMINAL_IPC_TIMEOUT)
+        except (TypeError, ValueError):
+            timeout = _TERMINAL_IPC_TIMEOUT
+    porta = _porta_prontidao_terminal()
+    if porta is None:
+        # Sem sonda: espera fixa e curta, o suficiente para o registro inicial.
+        time.sleep(min(max(timeout, 0.0), _TERMINAL_IPC_SETTLE))
+        return False
+    limite = time.monotonic() + max(timeout, 0.0)
+    while time.monotonic() < limite:
+        if _terminal_escuta(porta):
+            return True
+        if _terminal_running() is False:
+            print("[gateway] terminal MT5 encerrou durante a espera de prontidao")
+            return False
+        time.sleep(0.5)
+    print(f"[gateway] terminal MT5 sem escuta em {HOST}:{porta} apos {timeout:.0f}s; sigo para initialize()")
+    return False
+
+
 def _start_terminal() -> bool:
     """Abre o terminal MT5 que o usuario ja configurou nesta maquina.
 
@@ -1666,7 +1792,11 @@ def _start_terminal() -> bool:
         print("[gateway] terminal MT5 fechado e nenhum terminal64.exe encontrado")
         return False
     with _TERMINAL_START_LOCK:
-        if _terminal_running():
+        medicao = _terminal_running()
+        if medicao is None:
+            print("[gateway] nao foi possivel medir o terminal (tasklist); nao abro outro")
+            return False
+        if medicao:
             return True
         if time.monotonic() - _TERMINAL_LAST_START < _TERMINAL_START_INTERVAL:
             return False
@@ -1698,9 +1828,27 @@ def _ensure_mt5() -> bool:
     # junto. Sem terminal e sem caminho, a recusa continua sendo recusa.
     caminho = None
     if os.name == "nt":
-        if not _terminal_running() and not _start_terminal():
+        medicao = _terminal_running()
+        if medicao is None:
+            # Medir falhou nao e prova de que o terminal esta fechado, e abrir
+            # outro reinicia o que ja esta em curso. Recusa com motivo.
+            print("[gateway] medicao do terminal indisponivel (tasklist); recuso abrir outro")
             return False
-        caminho = _terminal_path()
+        if not medicao:
+            # Abrir o terminal e ANEXAR a ele sao dois passos, e o segundo nao
+            # pode correr antes de o primeiro terminar de registar — ver
+            # `_esperar_prontidao_terminal`. Devolver False so porque a sonda
+            # falhou seria recusar um terminal que existe.
+            if not _start_terminal():
+                return False
+            _esperar_prontidao_terminal()
+        # `path=` em `initialize()` NAO e inofensivo: o pacote MetaTrader5 abre
+        # uma janela NOVA nesse caminho e derruba a que ja esta a correr.
+        # MEDIDO 01/12/2026: 'terminal process already started' 0,5 s depois do
+        # 'started', seguido de 'stopped with 0' e 'shutdown with 0', com os 13
+        # experts recarregados. Quem abre a janela e o `_start_terminal()`, uma
+        # vez e sob trava; aqui so se ANEXA ao terminal que ja esta de pe.
+        caminho = None
     mt5 = _mt5()
     if not _inicializar_mt5(mt5, caminho, _auto_login_credentials()):
         return False
@@ -2438,6 +2586,44 @@ def _mt5_unavailable(symbol: str, timeframe: str, reason: str, code: str, mt5: o
     )
 
 
+def _mt5_simbolo_do_terminal(mt5, pedido: str):
+    """Nome exato do simbolo como o terminal publica, ou `None`.
+
+    POR QUE EXISTE (medido 25/11/2026)
+    ==================================
+    A conta tem `Nvidia` no Market Watch e NAO tem `NVIDIA`. As rotas faziam
+    `.upper()` no pedido, chamavam `copy_rates_from_pos("NVIDIA", ...)`,
+    recebiam `None` e respondiam `no_candles_for_symbol`. O alias do EA estava
+    certo, o modelo estava certo: o que se perdia era a CAIXA do nome no
+    caminho.
+
+    A resolucao e por LEITURA do catalogo que a corretora publica
+    (`symbols_get`), nunca por lista fixa de ativos — a regra do projeto proibe
+    presumir simbolo. Sem catalogo (sessao nao iniciada) devolve `None` e o
+    chamador segue com o comportamento antigo.
+    """
+    alvo = str(pedido or "").strip().upper()
+    if not alvo:
+        return None
+    catalogo = getattr(mt5, "symbols_get", None)
+    if not callable(catalogo):
+        return None
+    try:
+        simbolos = catalogo()
+    except Exception:  # noqa: BLE001
+        return None
+    exato = None
+    for item in simbolos or []:
+        nome = str(getattr(item, "name", "") or "")
+        if not nome:
+            continue
+        if nome == alvo:
+            return nome
+        if exato is None and nome.upper() == alvo:
+            exato = nome
+    return exato
+
+
 def _mt5_candles(symbol: str, timeframe: str = "M5", count: int = 300) -> dict:
     # A sessao do MT5 precisa estar inicializada antes de `copy_rates`. Ate
     # 2026-09-29 esta funcao pegava o modulo cru e chamava `copy_rates` direto;
@@ -2470,6 +2656,20 @@ def _mt5_candles(symbol: str, timeframe: str = "M5", count: int = 300) -> dict:
         rates = legacy_copy(symbol, tf_code, count)
     else:
         return _mt5_unavailable(symbol, normalized_timeframe, "a biblioteca do MT5 nao expoe copy_rates", "mt5_api_missing", mt5)
+    if rates is None:
+        # RETENTATIVA COM O NOME REAL DO TERMINAL (medido 25/11/2026):
+        # `NVIDIA` nao existe na conta, `Nvidia` existe. O `.upper()` do topo
+        # nao e removido (ha rotas que comparam em caixa alta), mas o pedido
+        # que falhou e refeito com o nome exato que `symbols_get()` publica.
+        # Custa uma leitura de catalogo apenas no caminho de falha.
+        real = _mt5_simbolo_do_terminal(mt5, symbol)
+        if real and real != symbol and (callable(copy_from_pos) or callable(legacy_copy)):
+            if callable(copy_from_pos):
+                rates = copy_from_pos(real, tf_code, 0, count)
+            else:
+                rates = legacy_copy(real, tf_code, count)
+            if rates is not None:
+                symbol = real
     if rates is None:
         # O MetaTrader5 devolve None tanto para terminal fechado quanto para
         # simbolo invalido; `terminal_info` e `last_error` separam os dois casos.

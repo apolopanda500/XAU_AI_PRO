@@ -40,7 +40,8 @@ tornavam a IA inutil:
 
 5. **Nao havia porta de qualidade.** Qualquer modelo era gravado e virava sinal.
 
-   Correcao aqui: `PUBLICACAO_MIN_EDGE`. Modelo com edge sobre o palpite abaixo
+   Correcao aqui: `PUBLICACAO_MIN_EDGE` (0.10 desde 02/12/2026; era 0.05) e
+   `MIN_FOLDS_POSITIVOS` (5 de 5; era 4). Modelo com edge sobre o palpite abaixo
    disso e gravado com `publishable: false`, e a predicao sai como UNAVAILABLE.
 """
 from __future__ import annotations
@@ -53,6 +54,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from backend.asset_classes import classe_de
 
 # Versao do conjunto de features. Mudou em relacao a 25F-v1 porque as 4 colunas
 # KCI do dataset sao zeradas e passaram a ser derivadas aqui.
@@ -80,7 +83,11 @@ MINUTOS_TIMEFRAME: dict[str, int] = {
 }
 
 # Uma previsao so e publicada com advantage minima sobre o palpite da arvore.
-PUBLICACAO_MIN_EDGE = 0.05
+# Endurecido em 02/12/2026 por ordem do dono (antes 0.05). Medido no
+# MULTI_FIAT: passava com edge_media_folds +0.0592, ou seja 18% acima do piso
+# antigo, e com um fold negativo (-0.0031). Edge que so aparece na media de
+# cinco fatias nao e habilidade, e artefacto de fold. Novo piso: 0.10.
+PUBLICACAO_MIN_EDGE = 0.10
 
 # Numeros magicos do target, por classe de ativo.
 DIRECAO_TH = 0.4
@@ -407,7 +414,11 @@ def construir_target(
 # O modelo só é publicável se o edge for consistente em vários folds
 # cronológicos independentes, com dispersão declarada.
 N_FOLDS = 5
-MIN_FOLDS_POSITIVOS = 4
+# Endurecido em 02/12/2026 (antes 4): exigir 5 de 5 folds e a unica forma de
+# dizer "nenhum fold negativo". Com 4 de 5, um fold negativo passa — e foi
+# exatamente assim que o MULTI_FIAT passou (-0.0031 no fold 1). Vale para
+# train_v2.edge_consistente e para train_v3.gate_expectancy.
+MIN_FOLDS_POSITIVOS = 5
 
 
 def walk_forward(
@@ -626,7 +637,11 @@ def montar_prediction(
 
     base: dict[str, Any] = {
         "symbol": resultado.symbol,
-        "category": "Metals" if resultado.symbol.upper().endswith("USD") and "XAU" in resultado.symbol.upper() else "Unknown",
+        # A classe vem do catalogo do projeto (backend/asset_classes.py), nunca
+        # do nome do simbolo: "XAU" dentro de uma string nao prova metal, e a
+        # regra 3 do AGENTS.md proibe adivinhar ativo por palavra no nome.
+        # Simbolo fora do catalogo devolve OUTROS - recusa honesta, nao palpite.
+        "category": classe_de(resultado.symbol),
         "signal": "NEUTRAL",
         "confidence": 0.0,
         "score": 0.0,

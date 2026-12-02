@@ -15,7 +15,7 @@ nenhum: ele LE o mapa que o operador gravou
 (`symbol_aliases.json` ao lado do config) e aplica. Sem mapa, o simbolo
 passa intacto — nenhuma presuncao.
 
-Formato do arquivo (tudo maiusculo, por corretora):
+Formato do arquivo (chave em maiuscula; valor com a caixa que a corretora usa):
     {"mt5": {"XAUUSD": "GOLD"}, "mexc": {}}
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ def carregar() -> dict[str, dict[str, str]]:
         if not isinstance(pares, dict):
             continue
         mapa[str(corretora).strip().lower()] = {
-            str(modelo).strip().upper(): str(real).strip().upper()
+            str(modelo).strip().upper(): str(real).strip()
             for modelo, real in pares.items()
             if str(modelo).strip() and str(real).strip()
         }
@@ -65,7 +65,15 @@ def para_corretora(broker: str, symbol: str, mapa: dict[str, Any] | None = None)
     if not pedido:
         return ""
     tabela = (mapa if mapa is not None else carregar()).get(str(broker or "").strip().lower(), {})
-    return str(tabela.get(pedido, pedido)).upper()
+    # A CAIXA DO NOME DA CORRETORA E DADO, NAO ENFEITE (medido 25/11/2026):
+    # a XM publica `Nvidia`, nao `NVIDIA`. Forcar `.upper()` aqui destruia o
+    # unico nome que `copy_rates_from_pos` aceita, e a rota respondia
+    # `no_candles_for_symbol` com o alias do EA correto. A chave (nome do
+    # modelo) continua em caixa alta; o valor sai como o operador gravou.
+    real = tabela.get(pedido)
+    if real is None:
+        return pedido
+    return str(real).strip()
 
 
 def para_modelo(broker: str, symbol: str, mapa: dict[str, Any] | None = None) -> str:

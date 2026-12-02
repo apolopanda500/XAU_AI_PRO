@@ -8,6 +8,9 @@ tem, e nunca fabricar numero para preencher a tela.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -58,23 +61,31 @@ def test_sem_candles_nao_inventa_sinal():
 
 
 @SEM_CATALOGO_MODELO
-def test_periodo_reprovado_no_ativo_e_coberto_pela_classe():
+def test_periodo_sem_modelo_do_ativo_e_coberto_pela_classe():
     """OPCAO (b) DA Q-177 — AUTORIZADA PELO DONO EM 10/11/2026 (D-175).
 
-    O XAUUSD M5 tem modelo proprio, e ele foi REPROVADO pela governanca (edge
-    negativo). Ate a autorizacao a resposta era recusa e o modelo de classe
-    nunca entrava. Agora ele cobre o periodo — e o payload diz as DUAS coisas:
-    qual artefato decidiu (`MULTI_METALS`) e POR QUE o do ativo nao decidiu.
+    MEDIDO em 01/12/2026 — e por isso a ANCORA mudou: o `XAUUSD_M5` deixou de
+    ser "ativo sem modelo publicavel". O v3 publicou um `XAUUSD_M5` com
+    `publicable: true` (expectancy +0.2709 ATR em 526 sinais, 5/5 dobras
+    positivas) e o gateway passa a servi-lo. A regra do D-175 diz que o modelo
+    do PROPRIO ativo ganha sempre que publica; manter a ancora no XAUUSD M5 era
+    medir uma premissa que deixou de existir.
 
-    O teste anterior travava a regra revogada. O que NAO pode mudar e a
-    honestidade do payload, e e isso que este teste passa a medir.
+    A REGRA que este teste mede continua a mesma e continua a ter caso real:
+    quando o ativo NAO tem modelo publicavel, o modelo de CLASSE cobre o
+    periodo. `BTCUSD_H1` nao existe no catalogo (`Python/models` tem cinco
+    `*_M15` e os tres `MULTI_*`) e o `MULTI_CRYPTO` responde por H1/H4/M15/M5.
+
+    O outro lado — a recusa do ativo nao ser apagada — vive em
+    `test_a_recusa_do_modelo_do_ativo_nao_e_apagada`, que CONSTROI a recusa em
+    vez de depender de um arquivo que pode publicar amanha.
     """
     ai.limpar_cache()
-    r = ai.inferir("XAUUSD", _candles(), "M5")
-    assert r.disponivel is True, "o modelo de classe deveria cobrir o M5"
-    assert r.modelo_classe == "MULTI_METALS"
-    assert "MULTI_METALS" in r.modelo, f"rotulo do artefato que decidiu: {r.modelo!r}"
-    assert "XAUUSD" in r.modelo, f"e o ativo que ele atendeu: {r.modelo!r}"
+    r = ai.inferir("BTCUSD", _candles(), "H1")
+    assert r.disponivel is True, "o modelo de classe deveria cobrir o H1"
+    assert r.modelo_classe == "MULTI_CRYPTO"
+    assert "MULTI_CRYPTO" in r.modelo, f"rotulo do artefato que decidiu: {r.modelo!r}"
+    assert "BTCUSD" in r.modelo, f"e o ativo que ele atendeu: {r.modelo!r}"
     assert r.modelo_classe in r.para_dict()["class_model"]
 
 
@@ -103,9 +114,9 @@ def test_a_recusa_do_modelo_do_ativo_nao_e_apagada(monkeypatch):
     ai.limpar_cache()
     recusa = "edge -0.0123 abaixo do minimo +0.0200"
 
-    def artefato_falso(candidato, nome):
-        # Nome iniciado em MULTI_ e o artefato de CLASSE, o que publica.
-        # Todo o resto e o modelo do ATIVO, que a governanca reprovou.
+    def artefato_falso(candidato, nome, raiz=None):
+        # `raiz` acompanha a assinatura real: `_carregar` consulta primeiro o catalogo do v3 (`MODELOS_V3_DIR`) e depois o do v2; o duble ignora a raiz de proposito, porque o que se mede aqui e a recusa do ativo sobrevivendo no meta, nao de qual pasta o artefato veio.
+        # Nome iniciado em MULTI_ e o artefato de CLASSE, o que publica; todo o resto e o modelo do ATIVO, que a governanca reprovou.
         if candidato.startswith("MULTI_"):
             return object(), {"model_type": "multi", "symbol": "MULTI_METALS"}
         return None, {"publish_reason": recusa}
@@ -721,3 +732,153 @@ class TestGrafiaDoGatewayNaoCegaAInferencia:
         assert str(ajustado["Time"].dtype).startswith("datetime64")
         for coluna in ("Open", "High", "Low", "Close", "Volume"):
             assert coluna in ajustado.columns, coluna
+
+
+# ------------------------------------------------------- contrato 26F-v3
+# MEDIDO em 01/12/2026: `Python/models_v3` e um catalogo SEPARADO, com porta
+# por EXPECTANCY (dinheiro) e nao por edge de accuracy. Estes testes medem o
+# gateway servindo esse catalogo — e o lado que o v3 NAO validou, que e o SELL.
+
+
+def _artefato_v3(
+    pasta: Path,
+    simbolo: str,
+    contagens: tuple[int, int, int],
+    publicable: bool = True,
+    motivo: str = "",
+    feature_hash: str | None = None,
+) -> Path:
+    """Escreve um artefato v3 de verdade (`pkl` + `meta.json`) em `pasta`.
+
+    `DummyClassifier(strategy="prior")` devolve SEMPRE as prioridades do treino.
+    E o unico jeito de forcar `p_sell > p_buy` sem depender do modelo real: as
+    probabilidades do RandomForest publicado nao sao controlaveis, e um teste
+    que so passa quando o modelo real concorda com a expectativa nao mede
+    guarda nenhuma.
+    """
+    from Python.ai import train_v3 as v3
+    from sklearn.dummy import DummyClassifier
+
+    import joblib
+
+    x = pd.DataFrame(
+        np.random.default_rng(7).normal(size=(sum(contagens), len(v3.FEATURES_V3))),
+        columns=list(v3.FEATURES_V3),
+    )
+    y = np.array([0] * contagens[0] + [1] * contagens[1] + [2] * contagens[2])
+    modelo = DummyClassifier(strategy="prior").fit(x, y)
+
+    pasta.mkdir(parents=True, exist_ok=True)
+    joblib.dump(modelo, pasta / f"{simbolo}_M5.pkl")
+    meta = {
+        "symbol": simbolo,
+        "timeframe": "M5",
+        "feature_version": "26F-v3",
+        "feature_hash": feature_hash or v3.feature_hash_v3(),
+        "feature_count": len(v3.FEATURES_V3),
+        "algorithm": "DummyClassifier",
+        "limiar_sinal": v3.LIMIAR_SINAL,
+        "metrics": {"edge": -0.01, "accuracy": 0.38, "expectancy": 0.10},
+        "publicable": publicable,
+        "publish_reason": motivo,
+        "min_expectancy": 0.0,
+    }
+    (pasta / f"{simbolo}_M5.meta.json").write_text(
+        json.dumps(meta, indent=2), encoding="utf-8"
+    )
+    return pasta
+
+
+class TestContratoV3NoGateway:
+    """O gateway passa a servir o catalogo `26F-v3` (migracao de 01/12/2026)."""
+
+    def test_spread_so_entra_no_contrato_do_v3(self):
+        """PROVA NEGATIVA do efeito colateral: o v2 continua a receber 0.0.
+
+        O v3 foi treinado com o spread real; o v2 publicado nunca recebeu
+        (o `Spread` chegava 0.0 desde sempre). Ligar o spread para todos
+        mudaria o sinal de modelos que ninguem retreinou — `com_spread` e o que
+        separa os dois caminhos.
+        """
+        bruto = _candles(60).assign(spread=12.0)
+        sem = ai._fonte_do_contrato(bruto)
+        com = ai._fonte_do_contrato(bruto, com_spread=True)
+        assert "Spread" not in sem.columns
+        assert "Spread" in com.columns
+        assert float(com["Spread"].iloc[-1]) == 12.0
+
+    def test_v3_nunca_emite_sell_por_argmax(self, tmp_path, monkeypatch):
+        """PROVA NEGATIVA da regra: `p_sell` maior NAO vira SELL.
+
+        O v3 so mediu o lado BUY (`pu >= limiar`). Com prioridade 0.70 para a
+        classe 0, um `argmax` publicaria SELL — direcao que nunca passou pelo
+        gate de expectancy. O gateway tem de devolver NEUTRAL e mostrar
+        `prob_sell` real, para o operador ver o que o modelo pensa sem que o EA
+        abra uma venda por isso.
+        """
+        pasta = _artefato_v3(tmp_path / "models_v3", "TESTV3", (210, 30, 60))
+        monkeypatch.setattr(ai, "MODELOS_V3_DIR", pasta)
+        ai.limpar_cache()
+        r = ai.inferir("TESTV3", _candles().assign(spread=12.0), "M5")
+        assert r.disponivel is True, r.motivo
+        assert r.prob_sell > r.prob_buy, (r.prob_sell, r.prob_buy)
+        assert r.prob_sell == pytest.approx(0.70, abs=0.02)
+        assert r.signal == "NEUTRAL"
+        assert r.confianca == pytest.approx(20.0, abs=2.0)
+
+    def test_v3_emite_buy_quando_a_probabilidade_passa_o_limiar(
+        self, tmp_path, monkeypatch
+    ):
+        pasta = _artefato_v3(tmp_path / "models_v3", "TESTV3", (20, 20, 60))
+        monkeypatch.setattr(ai, "MODELOS_V3_DIR", pasta)
+        ai.limpar_cache()
+        r = ai.inferir("TESTV3", _candles().assign(spread=12.0), "M5")
+        assert r.disponivel is True, r.motivo
+        assert r.prob_buy == pytest.approx(0.60, abs=0.02)
+        assert r.signal == "BUY"
+        assert r.confianca == pytest.approx(60.0, abs=2.0)
+        assert "26F-v3" in r.motivo, r.motivo
+
+    def test_v3_reprovado_nao_e_servido_e_a_recusa_e_a_dele(
+        self, tmp_path, monkeypatch
+    ):
+        """Artefato reprovado pela porta de expectancy nao vira previsao."""
+        motivo = "sem dinheiro consistente entre folds: 1/5 folds com expectancy > +0.0000"
+        pasta = _artefato_v3(
+            tmp_path / "models_v3", "TESTV3", (210, 30, 60),
+            publicable=False, motivo=motivo,
+        )
+        monkeypatch.setattr(ai, "MODELOS_V3_DIR", pasta)
+        ai.limpar_cache()
+        r = ai.inferir("TESTV3", _candles().assign(spread=12.0), "M5")
+        assert r.disponivel is False
+        assert "expectancy" in r.motivo, r.motivo
+
+    def test_v3_com_feature_hash_divergente_recusa_com_motivo(
+        self, tmp_path, monkeypatch
+    ):
+        """Contrato trocado nao vira previsao: vira recusa com o hash na mao."""
+        pasta = _artefato_v3(
+            tmp_path / "models_v3", "TESTV3", (210, 30, 60),
+            feature_hash="0000000000000000",
+        )
+        monkeypatch.setattr(ai, "MODELOS_V3_DIR", pasta)
+        ai.limpar_cache()
+        r = ai.inferir("TESTV3", _candles().assign(spread=12.0), "M5")
+        assert r.disponivel is False
+        assert "26F-v3" in r.motivo, r.motivo
+
+    @pytest.mark.skipif(
+        not (ai.MODELOS_V3_DIR / "XAUUSD_M5.meta.json").exists(),
+        reason="sem artefato v3 publicado neste checkout (models_v3 nao vai no git)",
+    )
+    def test_xauusd_m5_decide_pelo_modelo_v3_publicado(self):
+        """O modelo do PROPRIO ativo vence a classe quando publica (D-175)."""
+        ai.limpar_cache()
+        r = ai.inferir("XAUUSD", _candles().assign(spread=12.0), "M5")
+        assert r.disponivel is True, r.motivo
+        assert r.modelo_classe == "", f"quem decidiu foi a classe: {r.modelo!r}"
+        assert "MULTI" not in r.modelo, r.modelo
+        assert r.signal in ("BUY", "NEUTRAL"), r.signal
+        assert (r.signal == "BUY") == (r.prob_buy >= 0.45), (r.signal, r.prob_buy)
+        assert r.para_dict()["feature_hash"] == "3904bfb8e44d735e"

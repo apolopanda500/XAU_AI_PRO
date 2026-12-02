@@ -32,6 +32,9 @@ class DataEngineXAU:
             self.dataset = Path(os.getenv("XAU_AI_PRO_DATASET", default_dataset)).expanduser()
 
         self.df: pd.DataFrame | None = None
+        # Higiene de tempo (01/12/2026): quantas linhas foram recusadas por
+        # Time fora da janela plausivel. Fica medivel em vez de silencioso.
+        self.linhas_tempo_invalido = 0
 
     def exists(self):
         return self.dataset.exists()
@@ -109,6 +112,26 @@ class DataEngineXAU:
         # converter data
 
         self.df["Time"] = pd.to_datetime(self.df["Time"], errors="coerce")
+
+        # Higiene de tempo (MEDIDO 01/12/2026 no dataset.csv vivo): a escrita do
+        # dataset no terminal nao tem trava entre as 13 instancias do EA, e
+        # linhas truncadas aparecem intercaladas com as boas. As amostras
+        # cruas foram: "9.16 04:25:00,USDSEK,..." e ".16 04:30:00,USDCNH,...".
+        # pd.to_datetime ACEITA esses restos e devolve o ano 0000, portanto a
+        # linha nao vira NaT e passa por todos os filtros de linha abaixo.
+        # Ordenada, ela cai ANTES de toda a serie real e envenena o alvo.
+        # Ano fora de [2000, hoje+1 dia] e linha corrompida, nunca historico.
+        limite_baixo = pd.Timestamp("2000-01-01")
+        limite_alto = pd.Timestamp.now() + pd.Timedelta(days=1)
+        tempo_ok = self.df["Time"].between(limite_baixo, limite_alto)
+        self.linhas_tempo_invalido = int((~tempo_ok).sum())
+        if self.linhas_tempo_invalido:
+            print(
+                f"[DATA] {self.dataset.name}: {self.linhas_tempo_invalido} linha(s) "
+                f"recusada(s) por Time fora de {limite_baixo.date()}..{limite_alto.date()} "
+                "(escrita truncada, nao historico)"
+            )
+            self.df = self.df[tempo_ok]
 
         numeric = [
             "Open",

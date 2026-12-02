@@ -50,6 +50,10 @@ for _caminho in (RAIZ, RAIZ / "Python"):
 
 from Python.ai import train_v2 as t  # noqa: E402
 from Python.ai import features_estacionarias as fe  # noqa: E402
+#: O v3 monta as 26 features do 26F-v3 e define o limiar do sinal. Importado
+#: no topo pelo mesmo motivo que `t`: as duas funcoes dele usadas aqui
+#: (`acrescentar_features_v3`, `feature_hash_v3`) sao baratas e puras.
+from Python.ai import train_v3 as t3  # noqa: E402
 
 
 def _resolver_modelos() -> Path:
@@ -108,6 +112,43 @@ def _resolver_modelos() -> Path:
 
 MODELOS_DIR = _resolver_modelos()
 
+
+def _resolver_modelos_v3() -> Path:
+    """Pasta do catalogo `26F-v3`, irma de `MODELOS_DIR`.
+
+    POR QUE UM DIRETORIO PROPRIO, E NAO `Python/models`
+    ===================================================
+    MEDIDO em 01/12/2026: o treino v3 grava `<SIMBOLO>_<TF>.pkl` — o MESMO
+    formato de nome do catalogo do v2. Escrito dentro de `Python/models`, ele
+    entra no `glob("*.meta.json")` de `listar_modelos` e de `_carregar`:
+
+      - `listar_modelos` passou a devolver linhas sem `min_edge` (o v3 declara
+        `min_expectancy`) e `tests/test_governanca_modelos.py` reprovou os 22
+        artefatos;
+      - `_carregar` passou a servir o v3 a pedidos de M5 sem saber montar as 26
+        features, e `ai.inferir` devolveu "The feature names should match those
+        that were passed during fit".
+
+    Sao DOIS catalogos com DUAS portas de qualidade: o v2 publica por `edge`
+    de accuracy, o v3 publica por `expectancy` (dinheiro, liquido de spread).
+    Misturar os arquivos faz a porta de um medir o artefato do outro.
+
+    LOCALIZACAO: irmao de `MODELOS_DIR`. O app instalado, que resolve
+    `<instalacao>/Python/models`, procura `<instalacao>/Python/models_v3` sem
+    mapa novo. `XAU_MODELOS_V3_DIR` tem precedencia absoluta, pela mesma razao
+    que `XAU_MODELOS_DIR` existe: apontar para outro lugar sem rebuild.
+
+    A pasta pode NAO EXISTIR — no app instalado ela e opcional. Ausente nao e
+    erro: significa "nao ha v3", e o caminho v2/MULTI continua identico.
+    """
+    override = os.environ.get("XAU_MODELOS_V3_DIR", "").strip()
+    if override:
+        return Path(override)
+    return MODELOS_DIR.parent / "models_v3"
+
+
+MODELOS_V3_DIR = _resolver_modelos_v3()
+
 #: Motivo devolvido quando nao ha simbolo. Constante e nao string solta no
 #: ponto de uso porque o mesmo texto aparece em `_carregar` e em `inferir`, e
 #: as duas precisam concordar: se divergirem, a tela mostra um motivo e o log
@@ -133,6 +174,38 @@ def cpu_threads() -> int:
     return max(1, (os.cpu_count() or 1))
 
 
+def _resumo_edges(folds: Any) -> dict[str, Any]:
+    """Margens por fold, com o MESMO nome em todo o projeto.
+
+    `edge` e `edge_mean` sao grandezas DIFERENTES e o payload so publicava
+    a primeira:
+
+      edge      = accuracy - baseline        (de CLASSE: 0.7247 - 0.3333)
+      edge_mean = media das margens por fold (ex.: 0.0592)
+
+    MEDIDO em 02/12/2026 no artefato MULTI_FIAT: edge=0.3913 e
+    edge_mean=0.0592 (media de -0.0031, +0.0554, +0.1580, +0.0162,
+    +0.0696). Comparar 0.3913 com um piso pensado para 0.0592 aprova
+    qualquer coisa; comparar 0.0592 com o piso de accuracy reprova o que
+    passa. Por isso o payload passa a publicar os dois nomes, e o catalogo
+    (`_linha_do_modelo`) usa esta mesma funcao - um nome, uma conta.
+
+    Devolve sempre as cinco chaves. Sem fold medido, `edge_mean`/`edge_std`
+    ficam None e os contadores ficam 0: ausencia de medicao nao pode virar
+    zero silencioso.
+    """
+    lista = [f for f in (folds or []) if isinstance(f, dict) and "edge" in f]
+    edges = [float(f["edge"]) for f in lista
+             if isinstance(f.get("edge"), (int, float))]
+    return {
+        "edge_folds": edges,
+        "edge_mean": round(float(np.mean(edges)), 6) if edges else None,
+        "edge_std": round(float(np.std(edges)), 6) if edges else None,
+        "folds_positivos": sum(1 for e in edges if e > 0.0),
+        "folds_total": len(lista),
+    }
+
+
 @dataclass
 class Inferencia:
     """Resultado de uma inferencia. Honesto por construcao."""
@@ -151,6 +224,14 @@ class Inferencia:
     edge: float | None = None
     accuracy: float | None = None
     folds: list[dict[str, Any]] | None = None
+    # `edge` continua a ser accuracy - baseline (o numero que ja
+    # existia no payload); `edge_mean` e a media das margens por fold.
+    # Ver `_resumo_edges` para a medicao que separou os dois.
+    edge_mean: float | None = None
+    edge_folds: list[float] | None = None
+    edge_std: float | None = None
+    folds_positivos: int = 0
+    folds_total: int = 0
     inferencia_ms: float = 0.0
     modelo: str = ""
     #: Nome do artefato de CLASSE que decidiu (`MULTI_FIAT`), vazio quando quem
@@ -176,6 +257,11 @@ class Inferencia:
             "edge": self.edge,
             "accuracy": self.accuracy,
             "folds": self.folds,
+            "edge_mean": self.edge_mean,
+            "edge_folds": self.edge_folds,
+            "edge_std": self.edge_std,
+            "folds_positivos": self.folds_positivos,
+            "folds_total": self.folds_total,
             "inference_ms": round(self.inferencia_ms, 2),
             "model": self.modelo,
             "class_model": self.modelo_classe,
@@ -301,8 +387,13 @@ def _nome_de_artefato(simbolo: str, timeframe: str) -> str | None:
 # (`AGENTS.md`), entao nao ha necessidade de fallback — e o `try` de
 # `relative_to` abaixo e apenas para o caso de `MODELOS_DIR` relativo, que
 # `resolve()` resolve antes da comparacao.
-def _caminho_confinado(nome: str) -> Path | None:
-    """Caminho absoluto de `nome`, garantido dentro de `MODELOS_DIR`.
+def _caminho_confinado(nome: str, raiz: Path | None = None) -> Path | None:
+    """Caminho absoluto de `nome`, garantido dentro de `raiz`.
+
+    `raiz` existe porque agora ha DOIS catalogos: `MODELOS_DIR` (v2/25F, o
+    de omissao) e `MODELOS_V3_DIR` (26F-v3). O confinamento e o MESMO codigo
+    nos dois: uma segunda copia da defesa seria a segunda implementacao que
+    diverge (AGENTS §5).
 
     `nome` ja passou por `_nome_de_artefato`; aqui so se confirma que o
     resultado nao escapa. `None` significa "recusado", nunca "criei um
@@ -338,15 +429,16 @@ def _caminho_confinado(nome: str) -> Path | None:
     que o CodeQL le como saneamento (defesa de auditoria). As duas jogam no
     mesmo sentido; nenhuma das duas e opcional.
     """
+    base = MODELOS_DIR if raiz is None else raiz
     try:
         # `resolve()` segue symlink; `abspath` normaliza o resto. Nos dois,
         # um caminho que nao se resolve nao deve ser lido.
-        raiz = os.path.abspath(MODELOS_DIR.resolve())
+        raiz_abs = os.path.abspath(base.resolve())
         # O `os.path.join` vem ANTES do `resolve()` de proposito: e a ordem
         # que o CodeQL le como saneamento. Juncao por atributo
         # (`Path / str`) em dados nao-fio nao e reconhecida como tal, e
         # sobrou 1 `py/path-injection` na linha do `join` ate a troca.
-        bruto = os.path.join(raiz, nome)
+        bruto = os.path.join(raiz_abs, nome)
         alvo = os.path.abspath(os.path.realpath(bruto))
     except (OSError, ValueError, TypeError, RuntimeError):
         # `RuntimeError` e o que `resolve()` levanta em ciclo de symlink no
@@ -355,9 +447,9 @@ def _caminho_confinado(nome: str) -> Path | None:
 
     # Comparacao EXPLICITA e o ponto que o CodeQL reconhece como saneamento.
     # `== raiz` cobre o caso degenerado em que `nome` seria vazio.
-    if alvo == raiz:
+    if alvo == raiz_abs:
         return None
-    if not alvo.startswith(raiz + os.sep):
+    if not alvo.startswith(raiz_abs + os.sep):
         return None
     return Path(alvo)
 
@@ -545,6 +637,38 @@ def _com_volume_padrao(candles: pd.DataFrame) -> pd.DataFrame:
         ajustado = ajustado.dropna(subset=["Time"])
     return ajustado
 
+def _fonte_do_contrato(candles: pd.DataFrame, com_spread: bool = False) -> pd.DataFrame:
+    """`_com_volume_padrao` mais o `Spread`, quando o contrato o exige.
+
+    O v3 FOI TREINADO COM O SPREAD REAL do MT5 (`train_v2.custo_rel_de_spread`
+    converte a coluna `Spread` do dataset, que e o spread em PONTOS inteiros).
+    Sem essa coluna, `acrescentar_features_v3` produz `Spread_Rel` NaN em toda
+    a serie e a inferencia recusa por "features incompletas" — o modelo
+    publicado ficaria inalcancavel para sempre.
+
+    `com_spread` e FALSO por omissao de proposito: no caminho 25F-v2 o Spread
+    chega 0.0 desde o inicio (`_derivar_indicadores`), e passar a mandar o
+    spread real mudaria o sinal dos modelos v2 ja publicados. O v2 fica
+    exatamente como estava; o v3 recebe o dado com que foi treinado.
+
+    A unidade nao e reinterpretada aqui: `Spread_Rel` e uma RAZAO contra a
+    propria media movel, logo pontos x pontos continua adimensional. Quem
+    converte pontos em preco e o treino, e so no alvo.
+    """
+    base = _com_volume_padrao(candles)
+    if not com_spread or not isinstance(base, pd.DataFrame) or base.empty:
+        return base
+    if "Spread" in base.columns:
+        return base
+    for origem in ("spread", "sp"):
+        if origem in base.columns:
+            if base is candles:
+                base = candles.copy()
+            base["Spread"] = pd.to_numeric(base[origem], errors="coerce")
+            return base
+    return base
+
+
 def _carregar(symbol: str, timeframe: str) -> tuple[Any | None, dict[str, Any]]:
     """Carrega .pkl e .meta.json de um timeframe de um simbolo.
 
@@ -610,6 +734,23 @@ def _carregar(symbol: str, timeframe: str) -> tuple[Any | None, dict[str, Any]]:
     # `_caminho_confinado` (destino) — o alias nao afrouxa nenhuma defesa.
     ultimo_meta: dict[str, Any] = {}
     for candidato in candidatos_de_simbolo(simbolo):
+        # CATALOGO v3 PRIMEIRO (26F-v3) — ver `_resolver_modelos_v3`.
+        #
+        # MEDIDO em 01/12/2026: o v3 e o unico artefato treinado com alvo
+        # liquido de spread e porta por EXPECTANCY, e o XAUUSD M5 passou nela.
+        # Quando ele publica, e ele que decide — a mesma regra do D-175
+        # ("modelo proprio publicavel ganha sempre"), agora com dois catalogos
+        # onde procurar o modelo do PROPRIO ativo.
+        #
+        # Quando o v3 nao publica, a recusa dele fica em `ultimo_meta` e o
+        # caminho v2/MULTI segue logo abaixo: nada e apagado e nada muda para
+        # quem nao tem artefato v3 (a pasta pode nem existir).
+        for nome in _nomes_de_artefato(candidato, timeframe):
+            carregado, meta = _carregar_artefato(candidato, nome, MODELOS_V3_DIR)
+            if carregado is not None:
+                return carregado, meta
+            if meta and not ultimo_meta:
+                ultimo_meta = meta
         # Dois nomes por candidato: o especifico (`XAUUSD_H1`) e o geral
         # (`MULTI_METALS`). Ver `_nomes_de_artefato` — o motivo de o segundo
         # existir e os tres modelos de maior edge do catalogo.
@@ -722,11 +863,21 @@ def _nomes_de_artefato(candidato: str, timeframe: str) -> list[str]:
     return saida
 
 
-def _carregar_artefato(candidato: str, nome: str) -> tuple[Any | None, dict[str, Any]]:
-    """Carrega UM artefato ja validado. Extraido de `_carregar` sem mudar nada."""
-    chave = f"modelo:{candidato}:{nome.split('_')[-1]}"
-    pkl = _caminho_confinado(f"{nome}.pkl")
-    meta = _caminho_confinado(f"{nome}.meta.json")
+def _carregar_artefato(
+    candidato: str, nome: str, raiz: Path | None = None
+) -> tuple[Any | None, dict[str, Any]]:
+    """Carrega UM artefato ja validado. Extraido de `_carregar` sem mudar nada.
+
+    `raiz` escolhe o catalogo (`MODELOS_DIR` por omissao, `MODELOS_V3_DIR`
+    para o 26F-v3). A CHAVE DE CACHE leva o nome da pasta: um `XAUUSD_M5`
+    pode existir nos dois catalogos, e eles nao sao o mesmo modelo. Sem o
+    prefixo, um apagaria a entrada do outro e a previsao passaria a ser do
+    artefato errado.
+    """
+    espaco = "" if raiz is None else f"{raiz.name}:"
+    chave = f"modelo:{espaco}{candidato}:{nome.split('_')[-1]}"
+    pkl = _caminho_confinado(f"{nome}.pkl", raiz)
+    meta = _caminho_confinado(f"{nome}.meta.json", raiz)
     if pkl is None or meta is None:
         _CACHE[chave] = (None, {}, None)
         return _CACHE[chave][0], _CACHE[chave][1]
@@ -838,7 +989,16 @@ def timeframes_capazes(symbol: str) -> list[str]:
     formas = set(candidatos_de_simbolo(s))
     achados: dict[str, bool] = {}
     try:
-        for meta_path in MODELOS_DIR.glob("*.meta.json"):
+        # DOIS CATALOGOS. Ler so `MODELOS_DIR` faria a recusa dizer ao
+        # operador que o ativo nao opera num periodo onde ele opera — dois
+        # lados do mesmo dado discordando (AGENTS §5).
+        metas = list(MODELOS_DIR.glob("*.meta.json"))
+        try:
+            metas += list(MODELOS_V3_DIR.glob("*.meta.json"))
+        except OSError:
+            # Pasta v3 ausente ou ilegivel nao apaga o catalogo do v2.
+            pass
+        for meta_path in metas:
             # `stem` de `BTCUSD_H1.meta.json` e `BTCUSD_H1.meta`: corta o
             # sufixo duplo pelo nome, nao pelo stem.
             nome_arquivo = meta_path.name
@@ -1013,6 +1173,13 @@ _VERSAO_30F = "XAU-30F-v4"
 #: inferencia". O sintoma parecia falta de modelo; era contrato trocado.
 _VERSAO_EST = "25F-est-v1"
 
+#: Versao do v3 (`Python/ai/train_v3.py`): 26 features estacionarias, alvo
+#: LIQUIDO do custo de spread e publicacao por EXPECTANCY (dinheiro) em vez
+#: de edge de accuracy. O contrato e outro — 26 colunas, nao 25 nem 22 — e
+#: sem este ramo o `predict_proba` levantava "feature names should match" e
+#: o operador lia falta de modelo onde havia contrato trocado (AGENTS §5).
+_VERSAO_V3 = "26F-v3"
+
 _COLS_30F: tuple[str, ...] = (
     "ret1", "ret3", "ret5", "ret10", "ret20",
     "ema20_rel", "ema50_rel", "ema200_rel", "ema20_slope", "ema50_slope",
@@ -1073,6 +1240,33 @@ def _features_30f(candles: pd.DataFrame) -> tuple[pd.DataFrame, float]:
     feats = x30.build_features(d)
     atr_abs = float(x30.atr(d, 14).iloc[-1]) if len(d) else 0.0
     return feats, atr_abs
+
+
+def _features_v3(janela: pd.DataFrame, meta: dict[str, Any]) -> pd.DataFrame:
+    """Monta as 26 features do 26F-v3 sobre a janela JA reamostrada.
+
+    Reusa `train_v3.acrescentar_features_v3` em vez de repetir as 26 formulas:
+    duas implementacoes do mesmo indicador divergem, e a divergencia aparece
+    como "feature names should match" ou, pior, como previsao com a coluna
+    trocada.
+
+    O `feature_hash` do artefato e conferido contra o do modulo ANTES de
+    prever. Se `FEATURES_V3` mudar no treino, o `.pkl` antigo passa a
+    significar outra coisa; a recusa diz isso, em vez de deixar o sklearn
+    levantar um erro que parece falta de modelo.
+    """
+    esperado = str(meta.get("feature_hash") or "").strip()
+    atual = t3.feature_hash_v3()
+    if esperado and atual != esperado:
+        raise ValueError(
+            f"contrato 26F-v3 divergente: artefato declara {esperado} e o "
+            f"modulo calcula {atual}"
+        )
+    base = t3.acrescentar_features_v3(t.construir_features(janela))
+    faltando = [c for c in t3.FEATURES_V3 if c not in base.columns]
+    if faltando:
+        raise ValueError(f"features 26F-v3 ausentes apos derivacao: {faltando}")
+    return base
 
 
 def _decodifica(probs: Any, classes: Any) -> tuple[float, float, float, str]:
@@ -1161,7 +1355,13 @@ def inferir(symbol: str, candles: pd.DataFrame, timeframe: str = "H1") -> Infere
             # resamplear 46 mil candles a cada tique (eram ~2,4 s por inferencia).
             # 600 candles M5 dao 200 de H1, mais que o suficiente para as
             # features rolling/ewm ficarem identicas ao treino.
-            janela = t.reamostrar(_com_volume_padrao(candles.tail(1200)), timeframe)
+            # O v3 precisa do SPREAD real (ver `_fonte_do_contrato`); o
+            # caminho 25F-v2 continua a receber a fonte de sempre, byte a
+            # byte igual, para nao mudar o sinal dos modelos v2 publicados.
+            fonte = _fonte_do_contrato(
+                candles.tail(1200), com_spread=versao == _VERSAO_V3
+            )
+            janela = t.reamostrar(fonte, timeframe)
             if versao == _VERSAO_EST:
                 # 22 features estacionarias, com o horizonte e a classe dentro.
                 # A janela reamostrada e a mesma do caminho 25F-v2: o MULTI ve
@@ -1170,6 +1370,12 @@ def inferir(symbol: str, candles: pd.DataFrame, timeframe: str = "H1") -> Infere
                     janela, timeframe, _classe_do_artefato(symbol, meta)
                 )
                 colunas = tuple(fe.FEATURES_ESTACIONARIAS)
+            elif versao == _VERSAO_V3:
+                # 26 features estacionarias do v3. Nenhum nivel absoluto de
+                # preco: uma arvore nao extrapola, e o preco de hoje sai da
+                # faixa do treino.
+                base = _features_v3(janela, meta)
+                colunas = tuple(t3.FEATURES_V3)
             else:
                 base = t.construir_features(janela)
                 colunas = t.FEATURES
@@ -1188,28 +1394,48 @@ def inferir(symbol: str, candles: pd.DataFrame, timeframe: str = "H1") -> Infere
         amostra = ultima.to_numpy(dtype=np.float64) if versao == _VERSAO_30F else ultima
         probs = _predict_proba(modelo, amostra)
         p_sell, p_neu, p_buy, rotulo = _decodifica(probs, getattr(modelo, "classes_", None))
+        limiar_v3 = 0.0
+        confianca = float(max(probs)) * 100.0
+        if versao == _VERSAO_V3:
+            # O v3 VALIDOU UM LADO SO. `train_v3` mede a classe 2 (BUY) com
+            # `pu >= LIMIAR_SINAL`; o lado SELL nunca passou pelo gate. Usar
+            # `argmax` aqui publicaria SELL por probabilidade de um lado que
+            # nao foi medido — foi a fabricacao que este ciclo corrigiu em
+            # `montar_prediction_v3`, e a regra e a mesma nos dois caminhos.
+            limiar_v3 = float(meta.get("limiar_sinal") or t3.LIMIAR_SINAL)
+            rotulo = "BUY" if p_buy >= limiar_v3 else "NEUTRAL"
+            # Confianca = probabilidade REAL de compra, nao o maximo das
+            # classes: com NEUTRAL a 0.40, `max(probs)` daria 40% de uma
+            # decisao que nao foi tomada.
+            confianca = p_buy * 100.0
         metricas = meta.get("metrics", {})
         linha = base.iloc[-1]
         ms = (time.perf_counter() - inicio) * 1000.0
         if versao != _VERSAO_30F:
             atr_abs = float(linha.get("ATR", 0.0))
+        if versao == _VERSAO_V3:
+            motivo = (
+                "inferencia real do modelo 26F-v3 publicado: sinal so do "
+                f"lado BUY (probabilidade >= {limiar_v3:.2f}); o SELL nao foi "
+                "validado neste feature-set"
+            )
+        elif str(meta.get("model_type") or "") == "multi":
+            motivo = "inferencia real do modelo de classe publicado" + (
+                f" (modelo do ativo reprovado: {meta['cobertura_sobre_recusa']})"
+                if meta.get("cobertura_sobre_recusa")
+                else ""
+            )
+        else:
+            motivo = "inferencia real do modelo publicado"
+        _edges_fold = _resumo_edges(metricas.get("folds"))
         return Inferencia(
             disponivel=True,
-            motivo=(
-                "inferencia real do modelo de classe publicado"
-                + (
-                    f" (modelo do ativo reprovado: {meta['cobertura_sobre_recusa']})"
-                    if meta.get("cobertura_sobre_recusa")
-                    else ""
-                )
-                if str(meta.get("model_type") or "") == "multi"
-                else "inferencia real do modelo publicado"
-            ),
+            motivo=motivo,
             symbol=symbol,
             timeframe=timeframe,
             signal=rotulo,
             # Confianca = probabilidade real que o modelo atribui a decisao.
-            confianca=float(max(probs)) * 100.0,
+            confianca=confianca,
             prob_buy=p_buy,
             prob_sell=p_sell,
             prob_neutral=p_neu,
@@ -1218,6 +1444,11 @@ def inferir(symbol: str, candles: pd.DataFrame, timeframe: str = "H1") -> Infere
             edge=metricas.get("edge"),
             accuracy=metricas.get("accuracy"),
             folds=metricas.get("folds"),
+            edge_mean=_edges_fold["edge_mean"],
+            edge_folds=_edges_fold["edge_folds"],
+            edge_std=_edges_fold["edge_std"],
+            folds_positivos=_edges_fold["folds_positivos"],
+            folds_total=_edges_fold["folds_total"],
             inferencia_ms=ms,
             modelo=_nome_do_modelo(symbol, timeframe, meta),
             modelo_classe=(
@@ -1226,7 +1457,7 @@ def inferir(symbol: str, candles: pd.DataFrame, timeframe: str = "H1") -> Infere
                 else ""
             ),
             feature_hash=(str(meta.get("feature_hash") or "")
-                          if versao in (_VERSAO_30F, _VERSAO_EST)
+                          if versao in (_VERSAO_30F, _VERSAO_EST, _VERSAO_V3)
                           else t.feature_hash()),
         )
     except Exception as exc:  # pragma: no cover
@@ -1335,8 +1566,7 @@ def _linha_do_modelo(
     laco seria copiar o mesmo bloco tres vezes.
     """
     metricas = m.get("metrics", {})
-    folds = metricas.get("folds") or []
-    edges = [fo["edge"] for fo in folds if isinstance(fo, dict) and "edge" in fo]
+    _edges = _resumo_edges(metricas.get("folds"))
     return {
         "id": nome,
         "label": rotulo_modelo(simbolo, tf),
@@ -1349,9 +1579,11 @@ def _linha_do_modelo(
         "baseline": metricas.get("baseline"),
         "edge": metricas.get("edge"),
         "edge_min": m.get("min_edge"),
-        "edge_folds": edges,
-        "edge_mean": float(np.mean(edges)) if edges else None,
-        "edge_std": float(np.std(edges)) if edges else None,
+        "edge_folds": _edges["edge_folds"],
+        "edge_mean": _edges["edge_mean"],
+        "edge_std": _edges["edge_std"],
+        "folds_positivos": _edges["folds_positivos"],
+        "folds_total": _edges["folds_total"],
         "train_samples": metricas.get("train_samples"),
         "test_samples": metricas.get("test_samples"),
         "purged": metricas.get("purged"),
