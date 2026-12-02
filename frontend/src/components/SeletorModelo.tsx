@@ -207,39 +207,83 @@ export default function SeletorModelo() {
   }, [simbolos, simbolosDosModelos]);
 
   /*
-    A LISTA DE PARES: SO OS QUE TEM MODELO, E O RESTO A UM CLIQUE (09/10/2026)
-    ==========================================================================
-    MEDIDO no app instalado, 17:09, com o seletor aberto na conta 391773676:
-    a lista comeca em `EUR50CASH (sem modelo)`, `EURAUD (sem modelo)`,
-    `EURAZE (sem modelo)`... e segue por centenas de pares do mesmo tipo.
+    A LISTA DE PARES: CATALOGO INTEIRO POR DEFAULT (revisado 25/11/2026)
+    ====================================================================
+    O texto abaixo descreve o comportamento de 09/10, quando a lista abria
+    com 1639 opcoes e so 28 tinham modelo. Ele explica o MOTIVO da busca e
+    do filtro por classe, mas NAO e mais o default:
 
-    Sao 1639 ativos na conta e 28 com modelo treinado. Ou seja: **1611 das
-    opcoes nao podem ser operadas**, porque `_trava_instrumento()` recusa ciclo
-    sem modelo. O operador tinha de rolar uma lista de 1639 itens para achar os
-    28 que servem — e cada item nao operavel ainda carregava um sufixo de texto
-    que ocupava espaco.
-
-    O que muda:
-
-    - A lista mostra os **28 com modelo**, primeiro. E o que o operador pode
-      usar.
-    - Um interruptor no rodape do campo mostra **os 1639**, para quem precisa
-      ver a corretora inteira. O catalogo NAO e escondido: e so tirado da
-      frente.
-    - Se o par **ja escolhido** nao tem modelo, ele continua na lista, marcado.
-      Sem isso, escolher um par sem modelo e recarregar a tela deixaria o
-      operador sem ver o que estava selecionado — e o campo mentindo sobre o
-      proprio valor.
-
-    MEDIDO antes e depois da lista: `1639 opcoes` -> `28 opcoes`.
+      - em 25/11 o dono mediu que so conseguia escolher forex. A causa era
+        `mostrarTodos=false`: a lista era a intersecao com os 5 pares com
+        modelo treinado, todos forex. Metal, indice, acao e cripto existiam
+        no catalogo (1644 ativos, 7 classes), mas ficavam a um botaozinho.
+      - agora a lista ABRE com o catalogo inteiro (limite de 300 opcoes),
+        com busca e chips de classe; `mostrarTodos=false` e o modo OPT-IN
+        "so com modelo", para quem quer so o que o motor aceita.
+      - o par JA escolhido continua na lista mesmo sem modelo, para o campo
+        nao mentir sobre o proprio valor depois de recarregar.
   */
-  const [mostrarTodos, setMostrarTodos] = useState(false);
+  /*
+    SELECAO DE ATIVO FORA DE FOREX (25/11/2026)
+    ===========================================
+    MEDIDO no aparelho: o dono nao conseguia escolher metal, indice, acao nem
+    cripto — só forex. A cadeia:
+
+      `/api/ai/trained` devolve 17 modelos, dos quais 5 pares forex
+      (os outros sao classes MULTI_*); o catalogo devolve 1644 ativos com
+      7 classes (cfd, crypto, equity, forex, future, index, metal).
+      `mostrarTodos` nascia `false`, entao a lista era o INTERSECAO com
+      `comModelo` — os 5 pares forex. O resto da corretora existia, mas
+      so aparecia depois de um botaozinho "Ver os 1639 sem modelo".
+
+    O filtro por modelo continua disponivel (o motor recusa sem modelo), mas
+    NAO e mais o default: o par e do CORRETORA, e a escolha vem primeiro.
+    Busca + classe substituem rolar 1644 opcoes num `<select>` de celular.
+  */
+  const [mostrarTodos, setMostrarTodos] = useState(true);
+  const [buscaPar, setBuscaPar] = useState('');
+  const [classePar, setClassePar] = useState('TODAS');
   const [recusaModelo, setRecusaModelo] = useState('');
+
+  const classePorSimbolo = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const a of catalogo) {
+      const classe = String(a.assetClass ?? '').trim().toLowerCase();
+      if (classe) mapa.set(String(a.symbol).toUpperCase(), classe);
+    }
+    return mapa;
+  }, [catalogo]);
+
+  const classesDosPares = useMemo(
+    () => Array.from(new Set(Array.from(classePorSimbolo.values()))).sort(),
+    [classePorSimbolo],
+  );
+
+  const descricaoPorSimbolo = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const a of catalogo) {
+      const descricao = String(a.displayName ?? '').trim();
+      if (descricao) mapa.set(String(a.symbol).toUpperCase(), descricao);
+    }
+    return mapa;
+  }, [catalogo]);
+
+  const paresFiltrados = useMemo(() => {
+    const termo = buscaPar.trim().toLowerCase();
+    const filtrados = paresElegiveis.filter((s) => {
+      const chave = String(s).toUpperCase();
+      const classe = classePorSimbolo.get(chave);
+      if (classePar !== 'TODAS' && classe !== classePar) return false;
+      if (!termo) return true;
+      const descricao = descricaoPorSimbolo.get(chave) ?? '';
+      return String(s).toLowerCase().includes(termo) || descricao.toLowerCase().includes(termo);
+    });
+    return filtrados.slice(0, 300);
+  }, [paresElegiveis, classePorSimbolo, descricaoPorSimbolo, classePar, buscaPar]);
   const simbolosComModelo = useMemo(() => {
-    const comModeloOrdenados = paresElegiveis.filter((s) => comModelo.has(String(s).toUpperCase()));
-    if (mostrarTodos) return paresElegiveis;
-    return comModeloOrdenados;
-  }, [paresElegiveis, comModelo, mostrarTodos]);
+    if (mostrarTodos) return paresFiltrados;
+    return paresFiltrados.filter((s) => comModelo.has(String(s).toUpperCase()));
+  }, [paresFiltrados, comModelo, mostrarTodos]);
   const totalSemModelo = useMemo(
     () => simbolos.length - simbolos.filter((s) => comModelo.has(String(s).toUpperCase())).length,
     [simbolos, comModelo],
@@ -430,8 +474,46 @@ export default function SeletorModelo() {
           dono pediu para remover o bloco "Ativo e Período", e a escolha do par
           pertence ao lugar onde o motor é ligado.
         */}
-        <label className="field robo-par-ativo">
+        <div className="field robo-par-ativo">
           <span>Par para operar</span>
+          {/*
+            BUSCA + CLASSE (25/11/2026): o seletor nativo de 1644 opcoes era
+            inutil no celular — o operador nao achava GOLD, nem indice, nem
+            cripto, e concluia que "so existe forex". A classe vem do
+            `asset_class` que a CORRETORA publicou; nenhuma e adivinhada pelo
+            nome do simbolo (AGENTS.md 3).
+          */}
+          <input
+            type="search"
+            className="robo-par-busca"
+            aria-label="Buscar par no catalogo"
+            value={buscaPar}
+            onChange={(e) => setBuscaPar(e.target.value)}
+            placeholder="Buscar no catalogo..."
+          />
+          {classesDosPares.length > 0 && (
+            <div className="robo-par-classes" role="group" aria-label="Classes de ativo">
+              <button
+                type="button"
+                className={`robo-par-classe ${classePar === 'TODAS' ? 'ativa' : ''}`}
+                aria-pressed={classePar === 'TODAS'}
+                onClick={() => setClassePar('TODAS')}
+              >
+                TODAS
+              </button>
+              {classesDosPares.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`robo-par-classe ${classePar === c ? 'ativa' : ''}`}
+                  aria-pressed={classePar === c}
+                  onClick={() => setClassePar(c)}
+                >
+                  {c.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
           <select
             aria-label="Par para operar"
             value={simbolo}
@@ -462,20 +544,27 @@ export default function SeletorModelo() {
               </option>
             ))}
           </select>
+          {paresFiltrados.length === 300 && (
+            <span className="robo-par-recusa">Lista longa: use a busca ou a classe para ver os demais ativos.</span>
+          )}
           {totalSemModelo > 0 && (
             <button
               type="button"
               className="btn xs ghost robo-par-ver-todos"
               aria-pressed={mostrarTodos}
               onClick={() => setMostrarTodos((v) => !v)}
-              title={`Mostrar os ${simbolos.length} ativos da corretora, incluindo os ${totalSemModelo} que ainda não têm modelo treinado`}
+              title={
+                mostrarTodos
+                  ? `Mostrar só os ${simbolos.length - totalSemModelo} pares com modelo treinado`
+                  : `Mostrar os ${simbolos.length} ativos da corretora, incluindo os ${totalSemModelo} sem modelo`
+              }
             >
               {mostrarTodos
-                ? `Mostrar só os que podem operar`
-                : `Ver os ${totalSemModelo} sem modelo`}
+                ? `Só com modelo (${simbolos.length - totalSemModelo})`
+                : `Ver todos os ativos (${simbolos.length})`}
             </button>
           )}
-        </label>
+        </div>
 
         <label className="field robo-par-modelo">
           <span>Modelo / período</span>

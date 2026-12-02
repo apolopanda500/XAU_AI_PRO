@@ -5,6 +5,7 @@ import { useTheme } from './hooks/useTheme';
 import { useCoreBootstrap } from './hooks/useCoreBootstrap';
 import { useMarketWebSocket } from './hooks/useMarketWebSocket';
 import { useMobileResilientSync } from './hooks/useMobileResilientSync';
+import { useAutoMt5Sync } from './hooks/useAutoMt5Sync';
 import { isMobileRuntime } from './lib/api';
 import AuthGate from './components/AuthGate';
 import UserSessionGate from './components/auth/UserSessionGate';
@@ -110,6 +111,10 @@ export default function App() {
     void queryClient.invalidateQueries();
   }, [mobile, queryClient]);
   useMobileResilientSync(syncMobileNow, 7000);
+  // Trocar de conta no MT5 (real A, real B, demo) deve aparecer no app sem
+  // clique em Configuracoes. So le a sessao e registra conexoes: nada de
+  // automacao, ordem ou parâmetro de risco.
+  useAutoMt5Sync();
   useEffect(() => {
     applySubscriptions(subscribeSymbols);
   }, [applySubscriptions, subscribeSymbols]);

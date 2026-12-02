@@ -8,6 +8,11 @@ import {
 } from '../lib/connections';
 import { contaAtivaId, definirEscopoAtivo } from '../lib/escopoAtivo';
 import {
+  EVENTO_AUTO_SYNC_MT5,
+  identidadeDaSessaoMt5,
+  textoUltimaDeteccao,
+} from '../lib/autoMt5Sync';
+import {
   mercadoDoIdMt5,
   resumoSincronizacaoMt5,
   sincronizarMercadosMt5,
@@ -48,6 +53,7 @@ export default function MT5AccountsPanel() {
   const [status, setStatus] = useState('');
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [autoMsg, setAutoMsg] = useState('');
 
   const carregar = useCallback(async () => {
     setErro('');
@@ -72,6 +78,23 @@ export default function MT5AccountsPanel() {
     void carregar();
   }, [carregar]);
 
+  // O watcher global avisa quando a conta logada troca. Aqui so mostramos o
+  // resultado; nenhum clique e necessario para a tela acompanhar o terminal.
+  useEffect(() => {
+    const aoSincronizar = (evento: Event) => {
+      const detalhe = (evento as CustomEvent<{ mensagem?: string }>).detail;
+      if (detalhe?.mensagem) setAutoMsg(detalhe.mensagem);
+      void carregar();
+    };
+    window.addEventListener(EVENTO_AUTO_SYNC_MT5, aoSincronizar);
+    void identidadeDaSessaoMt5()
+      .then((identidade) => {
+        if (identidade) setAutoMsg(`Deteccao automatica ativa: ${textoUltimaDeteccao(identidade)}.`);
+      })
+      .catch(() => undefined);
+    return () => window.removeEventListener(EVENTO_AUTO_SYNC_MT5, aoSincronizar);
+  }, [carregar]);
+
   const sincronizar = async () => {
     if (ocupado) return;
     setOcupado(true);
@@ -89,6 +112,12 @@ export default function MT5AccountsPanel() {
       definirEscopoAtivo('mt5', mercadoAtivo, idAtivo);
       setDetectada(relatorio.conta);
       setAtiva(idAtivo);
+      setAutoMsg(`Conta vinculada manualmente: ${textoUltimaDeteccao({
+        login: relatorio.conta.login,
+        server: relatorio.conta.server,
+        name: relatorio.conta.name || '',
+        mode: relatorio.conta.mode || '',
+      })}.`);
       setStatus(resumoSincronizacaoMt5(relatorio));
       await carregar();
     } catch (exc) {
@@ -115,6 +144,7 @@ export default function MT5AccountsPanel() {
       </p>
 
       {erro && <p className="auth-erro" role="alert">{erro}</p>}
+      {autoMsg && <p className="hint con-ok" role="status">{autoMsg}</p>}
       {status && <p className="hint" role="status">{status}</p>}
 
       <h3>Sessao detectada no terminal</h3>
@@ -122,11 +152,13 @@ export default function MT5AccountsPanel() {
         <p className="hint con-ok">
           {detectada.login} · {detectada.server}
           {detectada.name ? ` · ${detectada.name}` : ''}
+          {detectada.mode ? ` · ${detectada.mode}` : ''}
         </p>
       ) : (
         <p className="hint con-aviso">
-          Nenhuma conta logada no terminal. Abra o MetaTrader 5 no computador, entre
-          na conta e clique em Sincronizar MT5.
+          Nenhuma conta logada no terminal. Abra o MetaTrader 5 no computador e entre
+          na conta: o app detecta e vincula automaticamente. O botao abaixo continua
+          disponivel como fallback manual.
         </p>
       )}
 

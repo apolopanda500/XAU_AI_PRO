@@ -38,6 +38,40 @@
   grid-column: 2;
 }
 
+/* Busca e classe do catalogo (25/11/2026). Sem isto o unico caminho para um
+   ativo fora de forex era rolar 1600 opcoes do `<select>` — o dono relatou
+   "nao consigo selecionar outros ativos". A classe vem do dado, nunca do nome. */
+.robo-par-busca {
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+}
+
+.robo-par-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.robo-par-classe {
+  min-height: 30px !important;
+  padding: 0 8px !important;
+  font-size: 10.5px !important;
+  background: var(--panel-2, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1)) !important;
+  color: var(--muted);
+}
+
+.robo-par-classe.ativa {
+  border-color: var(--accent, #f0a620) !important;
+  color: var(--accent, #f0a620);
+}
+
+.robo-par-ver-todos {
+  margin-top: 6px;
+}
+
 @media (max-width: 900px) {
   .robo-par-linha {
     grid-template-columns: minmax(0, 1fr);

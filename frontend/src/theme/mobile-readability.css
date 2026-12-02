@@ -430,3 +430,146 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/*
+  HISTORICO E ROLAGEM — encaixe final (25/11/2026)
+  ================================================
+  MEDIDO na tela do aparelho: as duas tabelas do Historico (acumulados e
+  operacoes) chegavam com `min-width: 760px` e `overflow: auto` — numa largura
+  utila de ~336px isso e rolagem horizontal de ~424px por tabela, com o
+  cabecalho e o resumo longe dos numeros. O operador resumiu: "muito
+  separados as informacao" e "tabelas grandes e mau recortados".
+
+  A regra abaixo NAO esconde coluna: quando a tabela ja virou bloco (ver
+  secao 3), cada `<td>` mostra o valor com o rotulo em cima. O `min-width`
+  so impedia isso e criava um segundo scroll dentro do scroll da pagina —
+  a causa direta da rolagem "presa" reclamada.
+*/
+@media (max-width: 700px) and (orientation: portrait) {
+  .acum-table-card table,
+  .history-table-card table,
+  .history-grid,
+  .hist-flat,
+  .history-wrap .tbl {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+  }
+
+  /* Um unico scroll: o de `.content`. Scroll aninhado era o que fazia a
+     pagina "nao rolar" quando o dedo caira sobre a tabela. */
+  .hist-flat,
+  .table-scroll,
+  .tbl-wrap,
+  .history-wrap {
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    -webkit-overflow-scrolling: auto;
+  }
+
+  /* O resumo do MT5 fica GRUDADO na tabela, como no terminal: linha unica
+     quebravel, sem cartao separado e sem 22px entre rotulo e valor. */
+  .history-grid .hist-resumo-grade {
+    gap: 4px 12px !important;
+  }
+
+  .history-grid .hist-resumo-rotulo {
+    font-size: 10px !important;
+  }
+
+  .history-grid .hist-resumo-item strong {
+    font-size: 12px !important;
+  }
+
+  /* A faixa de dia e a legenda do cabecalho nao podem rolar junto nem
+     sombrar a linha: o `top` das regras do desktop e inutil quando o thead
+     virou bloco. */
+  .history-grid thead th,
+  .history-grid .hist-dia-faixa th {
+    position: static !important;
+  }
+
+  .history-grid .hist-dia-faixa th {
+    padding: 5px 10px !important;
+  }
+
+  /* Cada operacao e um bloco curto: so o essencial em cima, sem o espaco
+     que o layout de PC reservava para 7 colunas lado a lado. */
+  .history-grid tbody tr {
+    padding: 6px 0 !important;
+    margin-bottom: 6px !important;
+  }
+
+  .history-grid th,
+  .history-grid td {
+    white-space: normal !important;
+  }
+
+  /* Rolagem da pagina: o conteudo e o unico area rolavel e o dedo nunca
+     fica preso num filho com overflow proprio. */
+  .content {
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  /*
+    CONEXOES & CORRETORAS — o mesmo defeito do Historico, medido no aparelho
+    (25/11/2026): `.app-shell .content .table-scroll .compact-table` poe
+    `min-width: 800px` e `.tabela-conexoes td:last-child` poe `min-width:
+    22rem`. Num viewport util de ~300px a tabela ficava em 800px, os cartoes
+    eram cortados e os botoes "Usar esta conta"/"Ativar" ficavam FORA da area
+    visivel — exatamente o relato "tabelas grandes e mau recortados".
+
+    A correcao NAO esconde acao: cada `<tr>` vira um cartao curto, cada `<td>`
+    mostra o rotulo gravado em `data-label` e nenhum filho rola horizontal.
+  */
+  .app-shell .content .table-scroll .tabela-conexoes,
+  .tabela-conexoes {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  .tabela-conexoes thead {
+    display: none !important;
+  }
+
+  .tabela-conexoes tbody,
+  .tabela-conexoes tr,
+  .tabela-conexoes td {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  .tabela-conexoes tbody tr {
+    margin-bottom: 8px !important;
+    padding: 8px 10px !important;
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.2)) !important;
+    border-radius: 10px;
+  }
+
+  .tabela-conexoes td {
+    padding: 2px 0 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  .tabela-conexoes td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted, #94a3b8);
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .tabela-conexoes .conexao-acoes {
+    justify-content: flex-start !important;
+    margin-top: 4px;
+  }
+}

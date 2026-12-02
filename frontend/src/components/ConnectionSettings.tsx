@@ -527,15 +527,22 @@ export default function ConnectionSettings() {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
-                <td>{row.id.split(':').slice(2).join(':')}</td>
-                <td>{row.broker.toUpperCase()}</td>
-                <td>{row.market}</td>
-                <td>
+                {/*
+                  ROTULO POR CELULA (25/11/2026): no celular a tabela vira
+                  bloco e o `thead` some; sem `data-label` o valor fica solto
+                  e o operador nao sabe qual coluna e aquela. O atributo e
+                  lido por `mobile-readability.css` (`attr(data-label)`),
+                  entao nao existe rotulo duplicado em CSS.
+                */}
+                <td data-label="Conexão">{row.id.split(':').slice(2).join(':')}</td>
+                <td data-label="Corretora">{row.broker.toUpperCase()}</td>
+                <td data-label="Mercado">{row.market}</td>
+                <td data-label="Estado">
                   {row.active === false
                     ? 'Desativada'
                     : (verified[row.id] ?? 'Salva · não verificada')}
                 </td>
-                <td>
+                <td data-label="Ações">
                   <div className="conexao-acoes">
                   <button
                     disabled={busy}

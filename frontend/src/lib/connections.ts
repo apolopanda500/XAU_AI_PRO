@@ -46,7 +46,13 @@ export type Connection = {
    */
   credential_source?: 'api_key' | 'session';
 };
-export type TerminalAccount = { login: number; server: string; name?: string };
+export type TerminalAccount = {
+  login: number;
+  server: string;
+  name?: string;
+  /** `REAL`/`DEMO` etc. Vem da corretora; nunca e deduzido do nome. */
+  mode?: string;
+};
 
 export const marketsFor = (broker: Broker): readonly string[] => MERCADOS[broker] ?? [];
 
@@ -77,7 +83,12 @@ export async function detectTerminal(): Promise<TerminalAccount> {
       'Abra o MetaTrader 5 e entre na conta pelo terminal. Depois clique em Sincronizar MT5.',
     );
   }
-  return { login: data.account.login, server: data.account.server, name: data.account.name };
+  return {
+    login: data.account.login,
+    server: data.account.server,
+    name: data.account.name,
+    mode: data.account.mode ? String(data.account.mode) : undefined,
+  };
 }
 
 /**

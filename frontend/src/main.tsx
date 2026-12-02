@@ -96,6 +96,15 @@ import './theme/desk_polish.css';
 import './theme/design_system_10_10.css';
 // Modos de leitura da Mesa Institucional (Compacto / Mesa / Auditoria).
 import './theme/reading_modes.css';
+// ULTIMA CAMADA DE LEITURA — celular vertical (25/11/2026).
+// ========================================================
+// MEDIDO: este arquivo existia desde 22/11 mas NAO era importado por nenhum
+// modulo. Ou seja: toda a regra de "tabela em coluna, toque de 44px, nada
+// cortado" estava morta — o operador via a folha antiga e reclamou com
+// razao ("tabelas grandes e mau recortados"). Vem DEPOIS de todos os temas
+// para ter a ultima palavra no que e leitura no celular, sem apagar regra
+// que nao conflita.
+import './theme/mobile-readability.css';
 
 // Ajusta para Tauri (mobile viewport)
 const metaViewport = document.querySelector('meta[name="viewport"]');
