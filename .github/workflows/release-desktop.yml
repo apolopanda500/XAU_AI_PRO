@@ -59,8 +59,12 @@ jobs:
           cache: "pip"
 
       - name: Compilar gateway MT5 (PyInstaller)
+        # O `mt5-gateway.spec` declara `frontend/src-tauri/Python/models` como
+        # datas: sem o diretorio o PyInstaller morre com "Unable to find ...
+        # when adding binary and data files" antes de gerar qualquer .exe.
         run: |
           python -m pip install -r requirements-build.txt -r requirements-dev.txt
+          New-Item -ItemType Directory -Force -Path 'frontend/src-tauri/Python/models' | Out-Null
           python -m PyInstaller --noconfirm mt5-gateway.spec
           if (!(Test-Path 'dist/mt5-gateway/mt5-gateway.exe')) { throw 'Gateway nao foi compilado' }
 
