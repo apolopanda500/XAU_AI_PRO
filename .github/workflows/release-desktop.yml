@@ -52,15 +52,33 @@ jobs:
       - name: Compilar nucleo Rust (release)
         run: cargo build --release --manifest-path core/Cargo.toml
 
+      - name: Setup Python 3.11 (gateway)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Compilar gateway MT5 (PyInstaller)
+        run: |
+          python -m pip install -r requirements-build.txt -r requirements-dev.txt
+          python -m PyInstaller --noconfirm mt5-gateway.spec
+          if (!(Test-Path 'dist/mt5-gateway/mt5-gateway.exe')) { throw 'Gateway nao foi compilado' }
+
       - name: Enviar recursos para dentro do pacote Tauri
         shell: pwsh
         run: |
           $alvo = 'frontend/src-tauri/core'
-          New-Item -ItemType Directory -Force -Path $alvo, 'frontend/src-tauri/Python/models' | Out-Null
+          $bridge = 'frontend/src-tauri/bridge'
+          New-Item -ItemType Directory -Force -Path $alvo, $bridge, 'frontend/src-tauri/Python/models' | Out-Null
           $exe = 'core/target/release/xau-ai-pro-core.exe'
           if (!(Test-Path $exe)) { throw "Nucleo Rust nao foi compilado: $exe" }
           Copy-Item $exe -Destination $alvo -Force
           Write-Host "Recurso empacotado: $alvo/xau-ai-pro-core.exe"
+          # `tauri.windows.conf.json` declara `bridge/**/*`. Sem copiar o
+          # gateway o Tauri falha com "glob pattern bridge/**/* path not found"
+          # num checkout limpo (o bridge e artefato de build, ignorado pelo git).
+          Copy-Item 'dist/mt5-gateway/mt5-gateway.exe' -Destination $bridge -Force
+          Write-Host "Recurso empacotado: $bridge/mt5-gateway.exe"
 
       - name: Instalar dependencias do frontend
         working-directory: frontend
