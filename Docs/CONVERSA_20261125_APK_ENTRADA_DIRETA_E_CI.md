@@ -688,3 +688,300 @@ fica condicionada a `terminal_connected=true`.
      (`mode=REAL`, `confirmed=false`) antes de qualquer operacao?
   3. Algum selo ou imagem especifica ainda parece errada? Se sim, qual tela e
      qual elemento — porque os tres PNGs agora estao no `.so` e carregam 200.
+
+## 15. Ciclo 9 - leitura no celular e escolha de qualquer ativo (25/11/2026)
+
+### 15.1 O que o operador relatou e a causa medida
+
+- Relato: "modos de leitura vertical para celular, tabelas e grades grandes e
+  mau recortados, aba Historico dificil de ver, informacao muito separada",
+  "rolamento das paginas corrigir tambem" e "nao consigo selecionar outros
+  ativos que nao seja forex".
+- Leitura: `mobile-readability.css` existia desde 22/11 (432 linhas) e
+  **nenhum modulo o importava**. Folha morta: toda regra de encaixe, toque de
+  44px e coluna unica era ignorada pelo bundle. `main.tsx` agora importa a
+  camada **por ultimo**, depois de `reading_modes.css`.
+- Leitura: `/api/universal/assets` devolve **1644 ativos** em **7 classes**
+  (`cfd, crypto, equity, forex, future, index, metal`); `/api/ai/trained`
+  devolve **17 modelos**, dos quais apenas **5 pares forex** (o resto sao
+  classes `MULTI_*`). O seletor nascia com `mostrarTodos=false` e intersectava
+  o catalogo com esses 5 pares — por isso "so forex". O catalogo sempre esteve
+  no gateway; o defeito era o default do componente.
+- Correcao: `<select aria-label="Par para operar">` permanece (a trava de
+  `ativoPresumido` e os testes dependem dele), mas abre com o catalogo da
+  corretora, busca por simbolo/descricao, chips de classe e limite de 300
+  opcoes com aviso. O botao invertido "So com modelo" e opt-in; o par ja
+  escolhido continua na lista mesmo sem modelo, para o campo nao mentir.
+
+### 15.2 Validacao (medida depois das edicoes)
+
+| Comando | Resultado |
+|---|---|
+| `npx tsc --noEmit` | **EXIT=0** |
+| `npx vitest run` nos 2 arquivos novos | **8 passed**, com provas negativas |
+| `npx vitest run` completo | **97 arquivos / 1081 testes passed**, EXIT=0 |
+| `npm run build` | **EXIT=0** (`index-6gjYkmPc.js`, CSS `App-DGBxqtlb.css`) |
+
+As travas novas nao repetem o codigo: `SeletorModelo.ativos.test.tsx` renderiza
+o componente com o catalogo entrando pelo hook e le as `<option>` do `<select>`
+real; `test_mobile_readability.test.ts` importa o `main.tsx` como texto e
+confere a ordem dos imports e a neutralizacao explicita do `min-width: 760px`
+do `history.css` (prova negativa). Os seletores da folha foram conferidos
+contra o DOM real de `HistoryTab.tsx`: `.hist-flat.table-scroll`,
+`table.history-grid`, `tr.hist-dia-faixa`, `tfoot.hist-resumo` >
+`div.hist-resumo-grade` > `span.hist-resumo-item`.
+
+### 15.3 Historico e rolagem
+
+- `history.css` mantem `min-width: 760px` no desktop (correto em PC). No
+  celular a camada final poe `min-width: 0 !important` nas duas tabelas do
+  Historico e `overflow: visible !important` nos wrapper; so `.content` rola.
+  Isso remove o segundo scroll que prendia o dedo sobre a tabela.
+- Resumo do MT5 continua em `tfoot`, grudado na tabela, com rotulo 10px e
+  valor 12px; coluna de dia com `position: static` (o `top` do desktop nao
+  serve quando o `thead` virou bloco). Nenhuma coluna foi escondida.
+
+### 15.4 Estado medido neste ciclo
+
+- MEDIDO as 21:49: `terminal64` PID **836**, porta **9001**; gateway Python
+  PID **14212**, porta **9027**; **4** `metatester64`/`MetaTester64` e **3**
+  `cloudflared` intactos. Antes da medicao os PIDs eram **1108** e **13188**:
+  terminal e gateway foram **reiniciados de fora desta sessao** (o shell
+  pendente `start_gateway.bat` terminou nesse intervalo). Nenhum comando
+  desta sessao encerrou processo algum; o forward continua com heartbeat vivo.
+- `/api/health` local e no Worker: `ok=true`, `source=mt5_gateway`, build
+  `xau-ai-pro-1.2.191-universal-20261113`. `/api/status`:
+  `terminal_connected=true`, `420750145 @ XMGlobal-MT5 17`, `Michele Dos
+  Santos`, `mode=REAL`, `account_confirmed=false`. Heartbeat `symbol=FLEET`,
+  `live=true`, `age_sec=1.1` local / `0.1` no Worker.
+- `/api/auto/state`: `ativo=false`, `simbolo` vazio, `ciclo=0`. `/api/orders`:
+  **0** pendentes; `/api/status`: **0** posicoes. Nada foi ligado.
+- `/api/connections`: **14** no local e no Worker, dos quais **9** mercados
+  `mt5:*` de `Michele Dos Santos @ XMGlobal-MT5 17`. Nenhuma conta nova foi
+  ativada para operar.
+- `adb devices`: somente `emulator-5554`; o aparelho fisico `R9XY1016R6V`
+  nao aparece. CDP do WebView (`9222`/`9223`) continua sem responder
+  (`curl` TIMEOUT), entao o QA visual e por `uiautomator`/screenshot.
+- Nao foram acionados `Ligar IA`, automacao, compra/venda, limites de risco
+  nem parametro de risco. Nenhuma ordem foi enviada. Nenhum commit/push,
+  deploy, Worker ou publicacao foram feitos neste ciclo.
+
+### 15.5 Auditoria por camada (somente registro, nada aplicado)
+
+- `[A]` seguro com teste: auth com `compare_digest`, limite de body e 413,
+  shutdown limpo, CSP do build e do Android — sem alteracao.
+- `[B]` exige decisao do dono: CORS, documentacao/rate limit, CSP ampla,
+  token embutido no bundle e, no Worker, CORS/header/token/limite de body/
+  logs. Mexer em qualquer um destes pode derrubar o APK em producao: fica
+  como pergunta, nao como mudanca.
+- `[C]` informativo: numeros de versao e artefatos ja registrados nos ciclos
+  anteriores.
+
+Perguntas em aberto ao dono:
+
+1. Autoriza alterar CORS/rate limit/CSP do Worker e do gateway? Isso exige
+   redeploy e pode derrubar o APK que hoje entra direto no app.
+2. Confirma formalmente a conta REAL `420750145 @ XMGlobal-MT5 17`
+   (`confirmed=false`) antes de qualquer operacao? A confirmacao e
+   documental; nao habilita ordens por si so.
+3. O aparelho fisico `R9XY1016R6V` deve ser reconectado para o QA final no
+   celular, ou o emulador basta?
+
+---
+
+## 16. Ciclo 10 — reboot, restauracao, APK arm64 e QA nas duas telas (26/11/2026)
+
+### 16.1 Servicos restaurados apos o reboot
+
+- `terminal64.exe` PID **2612** ouvindo **9001**; `metatester64.exe` PIDs
+  **12092/3916** e `MetaTester64.exe` PIDs **8132/4428** intactos. Nenhum foi
+  encerrado. Gateway Python PID **12504** ouvindo **9027**, reiniciado com
+  `restart_gateway_9027.ps1` lendo o token somente do `.env` (comprimento
+  medido, valor nunca impresso).
+- `/api/health`: `ok=true`, build `xau-ai-pro-1.2.191-universal-20261113`.
+  `/api/status`: `terminal_connected=true`, conta
+  **420750145 @ XMGlobal-MT5 17**, `Michele Dos Santos`, `mode=REAL`,
+  `account_confirmed=false`; heartbeat `state=RUNNING`, `live=true`, `age_sec`
+  medido entre **1,4** e **2,3**, `autotrading=false`, **0** posicoes e
+  **0** ordens pendentes. `/api/auto/state`: `ativo=false`, `ciclo=0`,
+  limites zerados.
+- O tunel antigo morreu no reboot. Novo tunel:
+  `https://catch-drivers-institutions-competition.trycloudflare.com`. Worker
+  `xau-gw-proxy` repontado por API (`UPSTREAM_BASE` novo), deployment
+  `b3690224739046a5b23a87244ff354ed`. Medido via Worker: `/api/health`,
+  `/api/status` e `/api/universal/assets?broker=mt5&market=metal` -> **200**.
+
+### 16.2 Build, assinatura e bundle
+
+- x86 (emulador): `npx tauri android build` preservado; apksigner v2/v3
+  `Verifies`, 1 signer `CN=XAU AI PRO`, tamanho **136.190.960 B**,
+  SHA-256 `B5E8D886716252F69EE639D8CBA6AC132E108F5A8C590DF7A11BEC76C223D6FC`.
+- arm64 (celular fisico): rebuild limpo com `NDK_HOME=...\ndk\28.2.13676358`,
+  `ANDROID_HOME=...\Android\Sdk` e PATH com o shim `npm.bat`;
+  `TAURI_ARM64_EXIT=0`. APK assinado com a mesma keystore de release:
+  tamanho **136.543.219 B**, SHA-256
+  `7E0BC037DFED728D8E59C9CE97C38D190E4BCA2641E7CAE49AF1FD59B660C958`
+  (hash identico ao build anterior, ou seja, rebuild determinístico),
+  `Verifies`, v2=true, v3=true, 1 signer `CN=XAU AI PRO`.
+- Bundle embedado conferido dentro de `libxau_ai_pro_desktop_lib.so` dos dois
+  APKs: `index-DmHIL95v.js` e `App-1OuDjhhJ.js` **presentes**; bundles antigos
+  `index-YNePBMWa.js` e `index-6gjYkmPc.js` **ausentes**.
+- ID real do pacote: `com.xau_ai_pro.desktop` (underscore). `pm clear` +
+  `uninstall` + `install` limpos: **Success** nos dois dispositivos. Abertura
+  direta em `com.xau_ai_pro.desktop/.MainActivity`, sem login, URL ou conta
+  digitada no celular.
+
+### 16.3 QA visual (capturas e dumps versionados em Temp\opencode\qa-android\ciclo10)
+
+- Emulador `emulator-5554`, AVD `XAU_PRO_34`, **720x1280**: entrada, Operar,
+  Histórico (**434** nos.text), Conexões (**389**), Modelos (**45**) e Config
+  (**33**). Navegação inferior com 6 itens inclusive `Config` tocável. Nenhum
+  nó com `bounds` excedendo 720 px; nenhum texto `Reconectando.` nos dumps.
+- Celular fisico `R9XY1016R6V`, **1080x2400**, density 420: primeira captura
+  saiu em paisagem (2400x1080) e usava layout desktop; `accelerometer_rotation=0`
+  + `user_rotation=0` fixaram retrato. Em retrato, 9 telas medidas: entrada,
+  Operar, Histórico (**429**), Modelos, Config, Conexões (**385**), Risco,
+  Operações e Carteira, além do retorno a Operar. Nenhum nó excedeu 1080 px;
+  nenhum `Reconectando.` nos dumps. Conexões detectou a sessao aberta no PC:
+  `420750145 · XMGlobal-MT5 17 · Michele Dos Santos`; nenhuma senha enviada
+  pelo celular.
+- O modelo nao consegue ler PNG nesta sessao; o QA visual foi feito por
+  `uiautomator` (texto + bounds), tamanho/contagem de cores do PNG e logcat do
+  PID do app. As imagens ficam salvas para conferencia humana.
+
+### 16.4 Limpeza segura e estado final
+
+- Limpeza anterior do ciclo: **2.964,9 MB**. Neste ciclo, apos o build:
+  ZIP do Gradle 8.14.3 ja extraido (**131,0 MB**), `intermediary-bundle.aab`
+  (**337,8 MB**), `base.zip` (**318,9 MB**), AAB final (**124,4 MB**) e copia
+  x86 sem assinatura (**129,8 MB**) — total **1.041,9 MB** removido neste
+  ciclo, **4.006,8 MB** no total. Espaco livre final em `C:`: **8,49 GB**.
+  Nada em uso foi apagado: terminal, gateway, tunel, emulador, builds e logs
+  intactos.
+- Validacao estatica MQL5 (`agent-toolkit.ps1 check`): **116** fontes, UTF-8
+  valido, chaves balanceadas e `#include` resolvidos — **OK**.
+- Nao foram acionados `Ligar IA`, automacao, compra/venda,
+  `Aplicar limites ao motor`, parametros de risco nem publicacao no MQL5
+  CodeBase. Nenhum token/senha foi impresso.
+
+### 16.5 Entrega final e decisao sobre git
+
+- APKs assinados copiados para `Files\XAU_AI_PRO\release\1.2.191\`, com nomes
+  explicativos e manifesto `SHA256SUMS.txt` (sem segredos):
+  - `XAU_AI_PRO-1.2.191-arm64-release.apk` — **136.543.219 B**, SHA-256
+    `7E0BC037DFED728D8E59C9CE97C38D190E4BCA2641E7CAE49AF1FD59B660C958`
+    (celular fisico `R9XY1016R6V`).
+  - `XAU_AI_PRO-1.2.191-x86-release.apk` — **136.190.960 B**, SHA-256
+    `B5E8D886716252F69EE639D8CBA6AC132E108F5A8C590DF7A11BEC76C223D6FC`
+    (emulador `emulator-5554`).
+- `git status`: **349** alteracoes pre-existentes no worktree (principalmente
+  `Experts/XAU_AI_PRO/` — copia canonica do EA — e 12 `.set` deletados em
+  `Experts/Examples/Math 3D/Sets/`). Nenhuma pertence a este ciclo: todo o
+  trabalho APK, frontend/backend e este documento estao sob
+  `Files/XAU_AI_PRO/`, gitignored por `.gitignore:85`.
+- O DONO decidiu explicitamente **nao commitar nada**. Worktree preservado;
+  nenhum `commit`, `push`, `reset`, `checkout` ou troca de branch foi executado.
+  Nenhuma publicacao no `origin`/MQL5 CodeBase. O unico escrito externo
+  autorizado neste ciclo foi o Worker `xau-gw-proxy` (concluido).
+
+## 17. Ciclo 11 - deteccao automatica de conta MT5 no app (26/11/2026)
+
+### 17.1 O relato e a causa medida
+
+O dono pediu: "o app nao esta sincronizando automaticos outras contas quando
+eu faco login no mt5 seja contas reais diferentes e demo. corrigir auto
+dectetar e logar no app facilitar aceso".
+
+CAUSA: o app so lia a sessao corrente em `/api/status` e exigia um clique em
+`Sincronizar MT5`. Nao havia watcher, e o ID da conexao usava apenas
+`nome @ servidor`; duas contas reais no MESMO servidor colidiam e a segunda
+sobrescrevia a primeira. O backend ja estava correto: `_payload()` em
+`backend/mt5_gateway.py` chama `mt5.account_info()` a cada leitura, e nao ha
+arquivo DPAPI nem variaveis `XAU_MT5_*` configuradas para forcar login. O
+gateway local sem token responde 401 — fail-closed correto, nao defeito.
+
+MEDICAO ao vivo: conta anterior `420750145 @ XMGlobal-MT5 17` (REAL); conta
+corrente `113568614 @ MetaQuotes-Demo` (`mode=DEMO`). O gateway remoto via o
+mesmo `113568614`, entao o problema era so no cliente.
+
+### 17.2 Correcao (somente frontend, nenhuma ordem e nenhum `/api/auto/*`)
+
+- `frontend/src/lib/autoMt5Sync.ts`: identidade `login@server`, rotulo unico
+  `nome @ servidor · login`, gravacao so apos sincronizar e validar todos os
+  mercados; erro de rede propaga e NAO apaga a identidade gravada.
+- `frontend/src/hooks/useAutoMt5Sync.ts`: polling de 10 s montado no `App`,
+  com execucao imediata e reexecucao em `focus`, `online` e
+  `visibilitychange`. Nunca mexe no motor.
+- `frontend/src/App.tsx`: `useAutoMt5Sync()` global, fora da tela de conexoes.
+- `frontend/src/components/MT5AccountsPanel.tsx`: mensagem "Deteccao
+  automatica ativa: ..." e badge `EM USO` na conta detectada.
+- `frontend/src/lib/connections.ts`: `TerminalAccount.mode` lido da corretora,
+  nunca deduzido do nome.
+
+Validacao: `npx tsc --noEmit` `TSC_EXIT=0`; 5 arquivos focados / 33 testes;
+suite frontend completa 98 arquivos / 1091 testes, `VITEST_FULL_EXIT=0`.
+Provas negativas em `autoMt5Sync.test.ts`: gravacao so com leitura validada e
+erro de rede sem perda da identidade.
+
+### 17.3 Build, assinatura e o erro do CSP no emulador
+
+- arm64: `TAURI_ARM64_EXIT=0`. Bundle novo dentro de
+  `libxau_ai_pro_desktop_lib.so`: `App-Bal0LP3N.js` e `index-oBvrI0ha.js`;
+  antigos `App-1OuDjhhJ.js` e `index-DmHIL95v.js` ausentes. Assinado com
+  `xau-ai-pro-release.jks` / alias `xau-ai-pro`: `Verifies`, v2=true, v3=true,
+  **136.547.315 B**, SHA-256
+  `2E3FA8786BD24F7ACF0A966A4B29F9998720A2B01F59A912A1924E169C09983E`.
+- x86 primeiro build usou `tauri.emulador.conf.json` e foi REPROVADO no QA:
+  CSP sem `https:` impedia o Worker; a tela mostrava `Reconectando…` e `sem
+  corretora`. Assinado, mas descartado (SHA-256
+  `4726B783540704A7EC143332BD30A6965C7BFD0F0CE9A3F793186AD7DFB7BD36`).
+- x86 final: rebuild com `tauri.conf.json` (CSP com `https:` e `10.0.2.2`),
+  `TAURI_X86B_EXIT=0`, mesmo bundle novo, antigos ausentes. Assinado:
+  `Verifies`, v2=true, v3=true, **136.195.056 B**, SHA-256
+  `70AE08395369033FEBEF7E2152645B8BF3CAAC8A38B7D4DBBFED39BCDB5D26BE`.
+
+### 17.4 QA nas duas telas e nos dois sentidos
+
+`pm clear` + `uninstall` + `install` + abertura direta em
+`com.xau_ai_pro.desktop/.MainActivity`, sem login, URL ou conta digitada.
+
+- Fisico `R9XY1016R6V` (1080x2400), retrato e paisagem: painel mostrou
+  `Deteccao automatica ativa: 113568614 @ MetaQuotes-Demo · Henrique Carvalho ·
+  DEMO.`; sessao detectada; conexoes rotuladas com `· 113568614`; conta
+  `EM USO`. No fisico, `com.seuprojeto.copilot/.OnboardingWizardActivity` rouba
+  o foco em mudancas de rotacao — foi preciso fixar
+  `accelerometer_rotation=0` e relancar o app antes de medir.
+- Emulador `emulator-5554` (720x1280, x86_64), retrato e paisagem: `Gateway
+  HTTP`, `MT5`, nenhum `Reconectando…` e nenhum `sem corretora`; mesma mensagem
+  de deteccao e mesma conta `EM USO`. Em paisagem a navegação muda de lugar
+  (bottom-nav ou sidebar, conforme a densidade logica), mas os 6 destinos
+  continuam alcancaveis.
+- Cold start: 31 ocorrencias de `113568614` antes e 31 depois no dump de
+  conexoes, tanto no fisico quanto no emulador — sem duplicacao.
+- O emulador foi encerrado APOS o QA (o processo background terminou com
+  exit 1 depois do boot; `default_boot` nao carregou e ele subiu do zero, com
+  `Boot completed`). O fisico `R9XY1016R6V` permanece conectado. Isso nao
+  afeta os APKs nem o gateway.
+- Capturas e dumps: `Temp\opencode\qa-android\ciclo11\`.
+
+### 17.5 Estado medido, entrega e o que nao foi feito
+
+- Gateway remoto: `HTTP 200`, `ok=true`,
+  `gateway_build=xau-ai-pro-1.2.191-universal-20261113`. `/api/status`:
+  `113568614 @ MetaQuotes-Demo`, `mode=DEMO`, `EA_LIVE=True`,
+  `EA_STATE=RUNNING`, 0 posicoes. `/api/auto/state`: `ativo=false`,
+  `ciclo=0`. Nada foi ligado neste ciclo.
+- Entrega: `release\1.2.191\` atualizado com os dois APKs pós-correcao e
+  `SHA256SUMS.txt` (arm64 `2E3FA...09983E`, x86 `70AE...D26BE`).
+- NAO FEITO por este agente: trocar a sessao real no MT5 entre real A, real B e
+  demo — isso mudaria a conta que opera. A validacao pratica cobriu a conta
+  demo corrente; real→real e real→demo estao cobertos por teste unitario.
+  PERGUNTA AO DONO: ao trocar de conta no terminal, o app passou a mostrar a
+  conta nova sem clique em todos os aparelhos?
+- Nenhum `commit`/`push`, nenhuma ordem, nenhuma automação, nenhum ajuste de
+  risco, nenhum token/senha impresso. Todo o trabalho segue sob
+  `Files/XAU_AI_PRO/`, gitignored: `git status --porcelain` nao mostra NENHUM
+  caminho `Files/XAU_AI_PRO/`. A contagem medida no fim foi **353** entradas
+  (349 pre-existentes mais 4 entradas nao rastreadas em `Files/Data/`,
+  `Files/Monitoring/` e dois `.md` em `Files/`), todas fora do escopo deste
+  ciclo e preservadas.
