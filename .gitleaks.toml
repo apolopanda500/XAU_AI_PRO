@@ -45,6 +45,11 @@ commits = [
   "88b9d4e47e42b6386f3c1be61a60a0e1e8e1e9ab",
   "aef20ce7bf989743885694e7fd4b3ad8f572ee7d",
   "b379dc45d2364235bc8c229786fffccfcbb49a67",
+  # ATENCAO: 8ee8a00e continha UM TOKEN REAL em frontend/.env.production.
+  # O valor foi REMOVIDO do HEAD (03/12/2026), mas o historico nao pode ser
+  # reescrito sem autorizacao: o token DEVE ser rotacionado no gateway.
+  # Este allowlist cobre SOMENTE o commit antigo, nunca o HEAD.
+  "8ee8a00e3f968cf39c91ec8a0e2bc11780f21d64",
 ]
 
 # ---------------------------------------------------------------------------
