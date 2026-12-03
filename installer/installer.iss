@@ -128,7 +128,9 @@ Source: "{#MyRoot}\app\utils\*.py"; DestDir: "{app}\app\utils"; Flags: ignorever
 ;    copiada de Experts\XAU_AI_PRO (raiz atual de producao).
 ; ============================================================
 Source: "{#MyRoot}\MQL5\Experts\XAU_AI_PRO\*.mq5"; DestDir: "{app}\MQL5\Experts\XAU_AI_PRO"; Flags: ignoreversion
-Source: "{#MyRoot}\MQL5\Experts\XAU_AI_PRO\*.ex5"; DestDir: "{app}\MQL5\Experts\XAU_AI_PRO"; Flags: ignoreversion
+; O .ex5 NAO e versionado (regra do projeto): vendia "No files found matching"
+; no ISCC do CI e abortava o instalador. O operador compila no MetaEditor64
+; local, como manda a regra MQL5 do AGENTS.md.
 Source: "{#MyRoot}\MQL5\Experts\XAU_AI_PRO\*.mqproj"; DestDir: "{app}\MQL5\Experts\XAU_AI_PRO"; Flags: ignoreversion
 Source: "{#MyRoot}\MQL5\Experts\XAU_AI_PRO\AI\*.mqh"; DestDir: "{app}\MQL5\Experts\XAU_AI_PRO\AI"; Flags: ignoreversion
 Source: "{#MyRoot}\MQL5\Experts\XAU_AI_PRO\Core\*.mqh"; DestDir: "{app}\MQL5\Experts\XAU_AI_PRO\Core"; Flags: ignoreversion
