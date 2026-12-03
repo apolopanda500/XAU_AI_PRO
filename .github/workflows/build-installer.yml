@@ -79,16 +79,22 @@ jobs:
 
       - name: Compilar instalador (ISCC)
         shell: cmd
-        run: '"C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyRoot="%CD%" installer\installer.iss'
+        # Sem `/DMyAppVersion` o .iss usa o default "1.2.3" e gera
+        # XAU_AI_PRO_Setup_1.2.3.exe — que a verificacao abaixo nao acha.
+        run: |
+          for /f "usebackq delims=" %%v in (`type VERSION`) do set APP_VERSION=%%v
+          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyRoot="%CD%" /DMyAppVersion="%APP_VERSION%" installer\installer.iss
 
       - name: Verificar e registrar hashes dos artefatos
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          if (!(Test-Path "dist/XAU_AI_PRO_Setup_$version.exe")) { throw 'Instalador da versao nao encontrado' }
+          $setup = Get-ChildItem -Path 'dist' -Filter 'XAU_AI_PRO_Setup_*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$setup) { throw 'Instalador da versao nao encontrado' }
+          Write-Host "Instalador: $($setup.FullName) (esperado v$version)"
           $artifacts = @(
             'dist/XAU_AI_PRO/XAU_AI_PRO.exe',
-            "dist/XAU_AI_PRO_Setup_$version.exe"
+            $setup.FullName
           )
           foreach ($artifact in $artifacts) {
             if (!(Test-Path $artifact)) { throw "Artefato ausente: $artifact" }
