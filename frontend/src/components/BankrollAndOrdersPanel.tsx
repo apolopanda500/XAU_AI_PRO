@@ -8,6 +8,7 @@
 //  limite, a linha diz "limite nao informado" em vez de inventar 3% — um
 //  numero inventado vira sensacao de protecao, que e pior que a ausencia dele.
 import type { Order, Position } from '../hooks/useAppStore';
+import { formatTimeMs } from '../lib/marketFormat';
 
 const dinheiro = (v: number) =>
   `${v < 0 ? '-' : ''}$${Math.abs(v).toLocaleString('pt-BR', {
@@ -69,7 +70,12 @@ export function BankrollPanel({
         {temLimite
           ? `${usado.toFixed(2)}% de ${Number(limitePerdaDiariaPct).toFixed(2)}%`
           : 'limite nao informado pelo gateway'}
-        <span className="banca-faixa-hora">atualizado as {atualizadoEm}</span>
+        {/*
+          Hora do MESMO carimbo da Quote, formatada uma so vez. Antes o hook
+          fabricava `new Date()` no cliente e aqui se liam dois relogios
+          diferentes para o mesmo instante (TopNav e faixa de mercado).
+        */}
+        <span className="banca-faixa-hora">atualizado as {formatTimeMs(atualizadoEm)}</span>
       </div>
 
       <div className="banca-faixa banca-faixa-noticia">

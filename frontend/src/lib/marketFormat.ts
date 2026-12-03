@@ -32,6 +32,23 @@ export function formatTime(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('pt-BR');
 }
 
+/**
+ * `HH:MM:SS.mmm` COM os milissegundos que a COTACAO trouxe.
+ *
+ * Nunca use `Date.now()` para completar os ms: isso fabricaria um carimbo
+ * novo no cliente e dois lados do mesmo dado tornariam a divergir (regra do
+ * AGENTS.md §5). Se a origem nao trouxer ms, o campo fica `--` — ausencia
+ * declarada, nunca zero inventado.
+ */
+export function formatTimeMs(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const base = date.toLocaleTimeString('pt-BR', { hour12: false });
+  const ms = date.getMilliseconds();
+  return `${base}.${String(ms).padStart(3, '0')}`;
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);

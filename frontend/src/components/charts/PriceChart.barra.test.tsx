@@ -45,7 +45,7 @@ vi.mock('lightweight-charts', () => {
     const serie = {
       setData: vi.fn(),
       applyOptions: vi.fn(),
-      createPriceLine: vi.fn(() => ({ remove: vi.fn() })),
+      createPriceLine: vi.fn(() => ({ applyOptions: vi.fn(), remove: vi.fn() })),
       removePriceLine: vi.fn(),
       coordinateToPrice: vi.fn(() => 0),
       remove: vi.fn(),
@@ -425,6 +425,55 @@ describe('a tabela de dados existe com candles, mesmo com erro (11/10/2026)', ()
     // Sem este caso, forcar a tabela a existir sempre passaria — e uma tabela
     // vazia ao lado de "Gráfico indisponível" seria o mesmo defeito invertido.
     expect(document.body.textContent).toContain('Gráfico indisponível');
+  });
+
+  it('LINHA VIVA: precoAoVivo cria priceLine propria e atualiza por applyOptions', async () => {
+    const { rerender } = render(
+      <PriceChart symbol="BTCUSD" candles={CANDLES} precoAoVivo={null} />,
+    );
+    const serie = seriesAtual.ref as unknown as {
+      createPriceLine: ReturnType<typeof vi.fn>;
+      setData: ReturnType<typeof vi.fn>;
+    };
+    const antesSetData = serie.setData.mock.calls.length;
+    expect(serie.createPriceLine).not.toHaveBeenCalled();
+
+    rerender(
+      <PriceChart
+        symbol="BTCUSD"
+        candles={CANDLES}
+        precoAoVivo={{ price: 123.45, title: 'ao vivo' }}
+      />,
+    );
+    await vi.waitFor(() => expect(serie.createPriceLine).toHaveBeenCalledTimes(1));
+    const linha = serie.createPriceLine.mock.results[0].value as {
+      applyOptions: ReturnType<typeof vi.fn>;
+    };
+    // Primeiro tick: as opções vão no createPriceLine (um objeto so).
+    expect(serie.createPriceLine).toHaveBeenCalledWith(
+      expect.objectContaining({ price: 123.45, title: 'ao vivo' }),
+    );
+    // A cotacao nao e candle: o efeito que desenha os dados NAO depende de
+    // `precoAoVivo`. Prova negativa no FONTE — ler o arquivo, nao o bundle
+    // transpilado. `import.meta.glob` porque o projeto nao tem @types/node.
+    const modulos = import.meta.glob('./PriceChart.tsx', { query: '?raw', import: 'default', eager: true });
+    const fonte = Object.values(modulos)[0] as string;
+    const inicio = fonte.indexOf('displayCandles, markers, lines');
+    const efeitoDados = fonte.slice(inicio, inicio + 400);
+    expect(efeitoDados).not.toContain('precoAoVivo');
+
+    rerender(
+      <PriceChart
+        symbol="BTCUSD"
+        candles={CANDLES}
+        precoAoVivo={{ price: 123.46, title: 'ao vivo' }}
+      />,
+    );
+    // Um tick novo ATUALIZA a linha, nao cria outra.
+    expect(serie.createPriceLine).toHaveBeenCalledTimes(1);
+    expect(linha.applyOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ price: 123.46 }),
+    );
   });
 });
 

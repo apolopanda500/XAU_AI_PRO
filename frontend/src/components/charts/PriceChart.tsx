@@ -95,6 +95,14 @@ type PriceChartProps = {
   // Com `ticket` + `kind` + `onMoveLine`, SL/TP viram arrastaveis estilo
   // MT5: soltar aplica na hora via /api/trade/modify-position.
   lines?: Array<{ price: number; color: string; title: string; ticket?: number | string; kind?: 'sl' | 'tp' | 'entrada' }>;
+  /**
+   * Ultima COTACAO ao vivo (nao o fechamento do candle). Desenha uma linha de
+   * preço propria, SEPARADA de `lines` (SL/TP/entrada) e de `ordem`, para que
+   * arrastar um stop nunca mexa nela. Atualizada por `applyOptions` (sem
+   * remove/create a cada tick) e nunca entra em `setData` — o candle so muda
+   * quando o candle muda.
+   */
+  precoAoVivo?: { price: number; title?: string; color?: string } | null;
   onMoveLine?: (ticket: number | string, kind: 'sl' | 'tp', price: number) => void;
   // Medias moveis exponenciais 12/26 calculadas DOS candles reais exibidos.
   // Indicador derivavel, sem fonte externa: se faltar candle, some a linha.
@@ -592,6 +600,7 @@ export default function PriceChart({
   sourceLabel,
   markers = [],
   lines = [],
+  precoAoVivo = null,
   ema: emaProp,
   rsi: rsiProp,
   macd: macdProp,
@@ -610,6 +619,7 @@ export default function PriceChart({
   const seriesRef = useRef<ISeriesApi<'Candlestick'>>(null);
   const linhasRef = useRef<Array<ReturnType<ISeriesApi<'Candlestick'>['createPriceLine']>>>([]);
   const linhasOrdemRef = useRef<Array<ReturnType<ISeriesApi<'Candlestick'>['createPriceLine']>>>([]);
+  const linhaVivaRef = useRef<ReturnType<ISeriesApi<'Candlestick'>['createPriceLine']> | null>(null);
   const emaRef = useRef<Array<ISeriesApi<'Line'>>>([]);
   const overlaysRef = useRef<Record<string, ISeriesApi<'Line'>>>({});
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
@@ -1330,8 +1340,46 @@ chartRef.current = chart;
       seriesRef.current = null;
       volumeRef.current = null;
       marcadoresRef.current = null;
+      linhaVivaRef.current = null;
     };
   }, [height]);
+
+  /*
+    LINHA DE PRECO AO VIVO (<= 1 s)
+    ================================
+    Usa `createPriceLine` PROPRIA, nunca `setData`: a cotacao nao e candle e
+    mistura-la no conjunto faria o `fitContent` reenquadrar a cada tick (o
+    defeito medido em 06/10/2026). `applyOptions` atualiza o preço no lugar,
+    sem remove/create — um tick por segundo nao deve recriar objetos no canvas.
+    `precoAoVivo` e passado por quem ja tem a Quote (com ms), entao o numero
+    mostrado aqui e o MESMO da faixa de mercado — um so dado, dois leitores.
+  */
+  useEffect(() => {
+    const serie = seriesRef.current;
+    if (!serie || !chartReady) return;
+    if (!precoAoVivo || !Number.isFinite(precoAoVivo.price)) {
+      if (linhaVivaRef.current) {
+        serie.removePriceLine(linhaVivaRef.current);
+        linhaVivaRef.current = null;
+      }
+      return;
+    }
+    const opcoes = {
+      price: precoAoVivo.price,
+      color: precoAoVivo.color ?? '#4cc9f0',
+      lineWidth: 1 as const,
+      lineStyle: 2 as const, // dashed — nao confundir com SL/TP solidas
+      axisLabelVisible: true,
+      title: precoAoVivo.title ?? 'ao vivo',
+    };
+    if (linhaVivaRef.current) {
+      linhaVivaRef.current.applyOptions(opcoes);
+    } else {
+      linhaVivaRef.current = serie.createPriceLine(opcoes);
+    }
+    // Sem cleanup aqui: a linha vive enquanto a serie vive; o cleanup do
+    // chart (acima) e que a remove quando o canvas e desmontado.
+  }, [chartReady, precoAoVivo, seriesAtivo]);
 
 /*
     A SERIE DE PRECO, conforme o TIPO ESCOLHIDO (06/10/2026)
@@ -1474,6 +1522,7 @@ useEffect(() => {
     } catch {
       /* a serie ja saiu com o grafico */
     }
+    linhaVivaRef.current = null; // a linha morre com a serie, nao sobrevive
     seriesRef.current = null;
   };
 }, [chartReady, tipoGrafico, criarSerie]);

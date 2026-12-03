@@ -62,6 +62,17 @@ export function useRealtimeLiveStore() {
 
   const [ultima, setUltima] = useState<string>('—');
   const assinatura = useRef<string>('');
+  /*
+    UM so relogio: o carimbo RECEBIDO da Quote (já com ms), nunca `Date.now()`.
+    Antes este hook fabricava `new Date().toLocaleTimeString()` no cliente e a
+    faixa de mercado mostrava `received_at`: dois horarios para o mesmo tick,
+    com fuso e ms diferentes. Se a fonte nao trouxer carimbo, o campo fica '—'
+    em vez de inventar hora.
+  */
+  const horaDaFonte = (q: typeof cotacao): string =>
+    q && typeof q === 'object' && 'received_at' in q
+      ? String((q as { received_at?: string }).received_at ?? '')
+      : '';
 
   const cotacao = simbolo
     ? cotacoes.find((q) => q.symbol === simbolo) ?? null
@@ -77,12 +88,14 @@ export function useRealtimeLiveStore() {
       posicoes.length,
       ordens.length,
       cotacao?.price ?? '',
+      horaDaFonte(cotacao),
       websocket ? '1' : '0',
     ].join('|');
     if (nova === assinatura.current) return;
     assinatura.current = nova;
-    setUltima(new Date().toLocaleTimeString('pt-BR'));
-  }, [conta?.equity, conta?.balance, posicoes.length, ordens.length, cotacao?.price, websocket]);
+    const carimbo = horaDaFonte(cotacao) || String(cotacao?.timestamp ?? '');
+    setUltima(carimbo || '—');
+  }, [conta?.equity, conta?.balance, posicoes.length, ordens.length, cotacao?.price, cotacao?.received_at, cotacao?.timestamp, websocket]);
 
   const ressincronizar = useCallback(() => {
     void queryClient.invalidateQueries();

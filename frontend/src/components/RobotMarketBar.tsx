@@ -16,10 +16,12 @@ import {
 import { escopoAtivo } from '../lib/escopoAtivo';
 import { brokerLabel, MARKET_LABELS } from '../lib/brokerCatalog';
 import { useAppStore } from '../hooks/useAppStore';
-import { formatNumber, formatTime, isMarketStale } from '../lib/marketFormat';
+import { formatNumber, formatTimeMs, isMarketStale } from '../lib/marketFormat';
 import '../theme/robot-market-bar.css';
 
-const REFRESH_MS = 2_000;
+// 1s (antes 2s): o preco na faixa e o mesmo que o operador ve na mesa, e
+// 2s deixava o ultimo negocio meio segundo ou mais atras do candle.
+const REFRESH_MS = 1_000;
 
 export default function RobotMarketBar() {
   const selectedSymbol = useAppStore((state) => state.selectedSymbol);
@@ -138,8 +140,14 @@ export default function RobotMarketBar() {
           <span className={`chip ${!simbolo || temPreco ? (!simbolo ? 'warn' : 'ok') : 'warn'}`}>
             {erro ? 'sem gateway' : !simbolo ? 'sem ativo' : !temPreco ? 'sem preço' : vencida ? 'vencida' : 'ao vivo'}
           </span>
+        {/*
+          UM unico relogio na faixa: o carimbo RECEBIDO da cotacao, com os ms
+          que a API entregou. Nao ha segundo relogio (Date.now()) — antes a
+          hora daqui e a do TopNav/SeletorFuso podiam divergir, e o operador
+          via dois horarios para o mesmo instante.
+        */}
         <span className="muted rmb-time">
-          {quote?.received_at ? formatTime(quote.received_at) : '--:--:--'}
+          {quote?.received_at ? formatTimeMs(quote.received_at) : '--:--:--.---'}
         </span>
       </div>
       <div className="rmb-quotes">

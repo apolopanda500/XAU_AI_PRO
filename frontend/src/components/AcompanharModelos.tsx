@@ -61,6 +61,15 @@ export default function AcompanharModelos() {
   const auto = autoQ.data;
   const parDaTela = useAppStore((s) => s.selectedSymbol);
   /*
+    A MESMA Quote que a faixa de mercado le — sem polling novo. E o Core que
+    publica (WS quando ha, bootstrap quando nao), com `price`/`bid`/`ask` e
+    `received_at` em ms. Passar isto ao grafico desenha a linha de preço vivo
+    SEM misturar com os candles: o candle so muda quando o candle muda.
+  */
+  const cotacaoViva = useAppStore((s) =>
+    (s.quotes ?? []).find((q) => q.symbol === s.selectedSymbol) ?? null,
+  );
+  /*
     O MESMO PAR, PELOS MESMOTRÔS MOTIVOS DO PAINEL (06/10/2026)
     ============================================================
     MEDIDO no app instalado: a aba mostrava um cartao morto com o titulo
@@ -947,6 +956,11 @@ const [periodoDoGrafico, setPeriodoDoGrafico] = useState<string>('');
         candles={candles}
         markers={markers}
         lines={linhas}
+        precoAoVivo={
+          cotacaoViva && Number.isFinite(Number(cotacaoViva.price))
+            ? { price: Number(cotacaoViva.price), title: 'ao vivo' }
+            : null
+        }
         ema={verEma}
         onIndicadoresChange={(estado) => setVerEma(estado.ema)}
         onMoveLine={(ticket, kind, price) => void moverLinha(ticket, kind, price)}
