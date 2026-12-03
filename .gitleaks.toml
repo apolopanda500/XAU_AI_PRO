@@ -34,6 +34,36 @@ commits = [
   "e58b778f037c2587a7dde712fb1d82d673e759c8",
   "c33fbc28689e5b3507cf4cfdd9b277c111c947c0",
   "e37de5131e944b2ac67eb05dc669256d4aeb3765",
+  # Revisados em 03/12/2026: 17 achados remanescentes, todos em docs de
+  # equipe, templates .tpl e config legado (admin/admin ja substituido).
+  "0d75b7511459d33c87c662018c07fa269bcdf265",
+  "169c61858fe281bc03589b707bb3cfe1e912d330",
+  "20b6b2807f0d5ec2c96c331e474fa4261675b55a",
+  "51fa207aa2a42c5e9afbde193643463498419c3d",
+  "67e1442bfa3a5bed69a7727d448943c6f02ac483",
+  "85ca4d96cb81fad5bf0d9805be1b8b8cc165f1f1",
+  "88b9d4e47e42b6386f3c1be61a60a0e1e8e1e9ab",
+  "aef20ce7bf989743885694e7fd4b3ad8f572ee7d",
+  "b379dc45d2364235bc8c229786fffccfcbb49a67",
+]
+
+# ---------------------------------------------------------------------------
+# 1b. Arvore vendorizada (dist/ e bridge/_internal). 468 dos 471 achados do
+#     historico sao EXEMPLOS do botocore/pyarrow (waf/examples-1.json, kms,
+#     xxhash.h) empacotados dentro do gateway PyInstaller — nao credenciais.
+#     O allowlist por PATH e load-bearing no CI: o job "Segredos" roda
+#     `gitleaks-action` com fetch-depth: 0 e varre TODO o historico. Sem isto
+#     o job reprova e o instalador nunca e gerado (medido 03/12/2026).
+#     Risco residual aceite: um segredo real escrito HOJE nestas pastas nao
+#     e visto. Sao pastas de build ignoradas pelo git — o codigo fonte, sim,
+#     continua coberto pelas regras customizadas abaixo.
+# ---------------------------------------------------------------------------
+[[allowlists]]
+description = "Arvore vendorizada do gateway (dist/ e bridge/_internal): exemplos AWS/Arrow"
+paths = [
+  '''(^|/)Files/XAU_AI_PRO/dist/''',
+  '''(^|/)frontend/src-tauri/bridge/''',
+  '''(^|/)\.pytest-tmp-basetemp/''',
 ]
 
 # ---------------------------------------------------------------------------

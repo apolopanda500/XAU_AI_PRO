@@ -28,6 +28,12 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # SEM isto o action usa o config DEFAULT e ignora o .gitleaks.toml
+          # versionado: 19 achados ja revistos (numpy vendored, placeholders
+          # ${{ secrets.* }}, tokens de teste removidos) derrubavam o job e
+          # o instalador nunca era gerado. A config do repo tem allowlist por
+          # COMMIT: nao cega segredo novo nem o HEAD.
+          GITLEAKS_CONFIG: .gitleaks.toml
           # Impede o job de publicar o relatorio em Run Analysis mesmo
           # quando o repositorio e privado.
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
