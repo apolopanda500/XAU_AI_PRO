@@ -34,6 +34,10 @@ jobs:
           # o instalador nunca era gerado. A config do repo tem allowlist por
           # COMMIT: nao cega segredo novo nem o HEAD.
           GITLEAKS_CONFIG: .gitleaks.toml
+          # O action v3 instala 8.24.3 por default, que NAO entende
+          # `[[allowlists]]` (formato 8.25+): sem isto o config e lido como
+          # lixo e os 19 falsos positivos voltam a derrubar o job.
+          GITLEAKS_VERSION: 8.30.1
           # Impede o job de publicar o relatorio em Run Analysis mesmo
           # quando o repositorio e privado.
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
