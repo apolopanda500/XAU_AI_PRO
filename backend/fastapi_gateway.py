@@ -1419,6 +1419,12 @@ async def market_quotes(symbols: str = Query(..., min_length=1), broker: str = Q
 
 @app.get("/api/assets/{symbol}/quote")
 async def asset_quote(symbol: str) -> dict:
+    # Modo nuvem: sem terminal MT5 o `gw._quote` estoura `ModuleNotFoundError:
+    # MetaTrader5` e a rota virava HTTP 500 (medido 20/12/2026 na VM Oracle).
+    # A cotacao publica responde com procedencia e execucao=False, igual as
+    # rotas /api/mt5/quote(s).
+    if _usar_standalone():
+        return await _read_call(_public_quote, symbol, timeout=20.0)
     result = await _read_call(gw._quote, symbol)
     return result
 
