@@ -1629,12 +1629,21 @@ async def backtest_run(payload: dict) -> JSONResponse:
 
 @app.get("/api/history")
 async def history(days: int = Query(default=30), symbol: str = Query(default="")) -> dict:
+    # Modo nuvem: `gw._history()` tambem importa MetaTrader5 e virava HTTP 500
+    # (aba Historico no aparelho). Sem terminal nao ha negocios locais: devolve
+    # a mesma forma com lista vazia e procedencia explicita.
+    if _usar_standalone():
+        return {"deals": [], "count": 0, "days": max(1, min(int(days), 3650)),
+                "standalone": True, "source": "cloud_standalone"}
     return gw._history(days, symbol)
 
 
 @app.get("/api/execution/history")
 async def execution_history() -> dict:
-        return gw._history(30, "")
+    if _usar_standalone():
+        return {"deals": [], "count": 0, "days": 30,
+                "standalone": True, "source": "cloud_standalone"}
+    return gw._history(30, "")
 
 
 # ---------------------------------------------------------------------------
@@ -1642,6 +1651,14 @@ async def execution_history() -> dict:
 # ---------------------------------------------------------------------------
 @app.get("/api/ea/status")
 async def ea_status() -> dict:
+    # Modo nuvem: sem terminal MT5 o `gw._ea_status()` importa MetaTrader5 e a
+    # rota devolvia HTTP 500 (medido 21/12/2026 no emulador). Responde o mesmo
+    # contrato com o EA ausente e a procedencia declarada; fora da nuvem nada
+    # muda.
+    if _usar_standalone():
+        return {"ok": True, "ea_heartbeat": {"live": False, "state": "sem terminal"},
+                "live": False, "terminal_connected": False, "autotrading": False,
+                "standalone": True, "source": "cloud_standalone"}
     return gw._ea_status()
 
 
