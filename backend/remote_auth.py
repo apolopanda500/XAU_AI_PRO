@@ -10,6 +10,20 @@ from time import time
 
 DB_PATH = Path(__import__("os").getenv("XAU_AUTH_DB", str(Path(__file__).with_name("auth.sqlite3"))))
 SESSION_TTL = 3600
+# "Lembrar sessao neste aparelho": prazo escolhido no login (dias). O limite
+# superior evita uma sessao praticamente eterna por engano no cliente.
+REMEMBER_MAX_DAYS = 365
+
+
+def session_ttl(remember_days: int = 0) -> int:
+    """Segundos de validade da sessao. 0/invalido usa o TTL padrao (1 h)."""
+    try:
+        dias = int(remember_days)
+    except (TypeError, ValueError):
+        dias = 0
+    if dias <= 0:
+        return int(SESSION_TTL)
+    return min(dias, REMEMBER_MAX_DAYS) * 86400
 
 
 def _db() -> sqlite3.Connection:
@@ -50,14 +64,14 @@ def register(email: str, password: str) -> int:
             raise ValueError("usuário já cadastrado") from exc
 
 
-def login(email: str, password: str) -> tuple[str, int]:
+def login(email: str, password: str, remember_days: int = 0) -> tuple[str, int]:
     with _db() as db:
         row = db.execute("SELECT id,password_hash FROM users WHERE email=?", (email.strip().lower(),)).fetchone()
         if not row or not _password_ok(password, row[1]):
             raise PermissionError("credenciais inválidas")
         raw = secrets.token_urlsafe(48)
         token_hash = hashlib.sha256(raw.encode()).hexdigest()
-        db.execute("INSERT INTO sessions VALUES(?,?,?)", (token_hash, row[0], int(time()) + SESSION_TTL))
+        db.execute("INSERT INTO sessions VALUES(?,?,?)", (token_hash, row[0], int(time()) + session_ttl(remember_days)))
         db.commit()
         return raw, int(row[0])
 

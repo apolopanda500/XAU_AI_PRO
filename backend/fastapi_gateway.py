@@ -656,6 +656,8 @@ def _pred_tarefa_terminou(chave: tuple[str, str], tarefa) -> None:  # type: igno
 class LoginRequest(BaseModel):
     email: str
     password: str
+    # 0 = validade padrao do servidor (1 h); >0 = dias de "lembrar sessao".
+    remember_days: int = 0
 
 
 class RegisterRequest(BaseModel):
@@ -692,13 +694,13 @@ async def auth_login(body: LoginRequest) -> JSONResponse:
     nao revelar quais emails estao cadastrados.
     """
     try:
-        token, user_id = remote_auth.login(body.email, body.password)
+        token, user_id = remote_auth.login(body.email, body.password, body.remember_days)
     except PermissionError as exc:
         return _send({"ok": False, "error": str(exc)}, 401)
     except ValueError as exc:
         return _send({"ok": False, "error": str(exc)}, 422)
     return _send({"ok": True, "token": token, "user_id": user_id,
-                  "expires_in": remote_auth.SESSION_TTL})
+                  "expires_in": remote_auth.session_ttl(body.remember_days)})
 
 
 @app.get("/api/auth/me")

@@ -8,6 +8,7 @@ const sessao = { valor: false };
 vi.mock('../../lib/api', () => ({
   isMobileRuntime: () => mobile.valor,
   temSessaoMobile: () => sessao.valor,
+  clearSessionToken: vi.fn(),
 }));
 
 vi.mock('./LoginScreen', () => ({

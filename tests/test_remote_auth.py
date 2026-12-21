@@ -166,3 +166,33 @@ def test_logout_nao_derruba_a_sessao_de_outro_usuario():
 
 def test_logout_de_token_inexistente_nao_levanta():
     remote_auth.logout("token-que-nunca-existiu")
+
+
+# --------------------------------------------------------------------------
+# "lembrar sessao neste aparelho": prazo em dias
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "dias,esperado",
+    [(0, 3600), (-5, 3600), (7, 7 * 86400), (30, 30 * 86400), (9999, 365 * 86400)],
+)
+def test_session_ttl_por_dias_com_limite(dias, esperado):
+    assert remote_auth.session_ttl(dias) == esperado
+
+
+def test_login_com_lembrar_dias_grava_expiracao_futura_no_banco():
+    remote_auth.register("trader@exemplo.com", SENHA)
+    token, _ = remote_auth.login("trader@exemplo.com", SENHA, remember_days=7)
+    with sqlite3.connect(remote_auth.DB_PATH) as db:
+        expira = db.execute("SELECT expires_at FROM sessions").fetchone()[0]
+    assert expira > int(time.time()) + 6 * 86400
+    assert remote_auth.authenticate(token) > 0
+
+
+def test_login_sem_lembrar_mantem_ttl_padrao():
+    remote_auth.register("trader@exemplo.com", SENHA)
+    antes = int(time.time())
+    remote_auth.login("trader@exemplo.com", SENHA)
+    with sqlite3.connect(remote_auth.DB_PATH) as db:
+        expira = db.execute("SELECT expires_at FROM sessions").fetchone()[0]
+    assert antes + 3600 - 5 <= expira <= antes + 3600 + 5

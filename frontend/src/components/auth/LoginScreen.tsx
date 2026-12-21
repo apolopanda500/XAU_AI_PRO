@@ -42,7 +42,7 @@ export default function LoginScreen({ onAutenticado }: Props) {
     if (enviando) return;
     setErro(null);
     setEnviando(true);
-    const r = await loginUser(email.trim(), senha);
+    const r = await loginUser(email.trim(), senha, lembrarDias);
     setEnviando(false);
     if (isLoginError(r)) {
       setErro(r.error);
