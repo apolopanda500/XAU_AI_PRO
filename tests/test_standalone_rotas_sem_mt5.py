@@ -20,6 +20,8 @@ modo nuvem continuam chamando o gateway MT5 — prova negativa inclusa.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -91,6 +93,32 @@ def test_standalone_historico_responde_lista_vazia_e_nao_toca_no_mt5(
     assert corpo["days"] == esperado_dias
     assert corpo["standalone"] is True
     assert corpo["source"] == "cloud_standalone"
+
+
+def test_standalone_universal_history_mt5_declara_terminal_ausente_e_nao_vira_erro(
+    client, monkeypatch
+):
+    """A aba Historico mostrava o texto cru `No module named 'MetaTrader5'`."""
+    monkeypatch.setenv("XAU_CLOUD_STANDALONE", "1")
+    monkeypatch.setattr(fgw, "_mt5_conectado", lambda: False)
+
+    def _proibido(*args, **kwargs):
+        raise AssertionError("modo nuvem chamou gw._universal_history")
+
+    monkeypatch.setattr(fgw.gw, "_universal_history", _proibido)
+
+    r = client.get(
+        "/api/universal/history?broker=mt5&market=other&days=30", headers=AUTH
+    )
+
+    assert r.status_code == 200, r.text
+    corpo = r.json()
+    assert corpo["ok"] is True
+    assert corpo["deals"] == []
+    assert corpo["count"] == 0
+    assert corpo["connected"] is False
+    assert corpo["source"] == "cloud_standalone"
+    assert "MetaTrader5" not in json.dumps(corpo)
 
 
 def test_fora_da_nuvem_ea_status_continua_usando_o_gateway_mt5(client, monkeypatch):

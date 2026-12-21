@@ -1997,6 +1997,20 @@ async def trade_cancel_all_orders(payload: dict) -> JSONResponse:
 # ---------------------------------------------------------------------------
 @app.get("/api/universal/history")
 async def universal_history(broker: str, market: str, symbol: str = "", days: int = 0, account_id: str = "") -> JSONResponse:
+    if broker.strip().lower() == "mt5" and _usar_standalone():
+        # Modo nuvem: sem terminal MT5 `gw._universal_history` estourava
+        # ModuleNotFoundError e a aba Historico mostrava o texto cru do erro
+        # ("mt5: No module named 'MetaTrader5'"). Sem terminal nao ha negocios
+        # locais: lista vazia com `connected=False` para a tela dizer que o
+        # terminal esta fechado, e nao fingir "nenhum registro no periodo".
+        result = {
+            "ok": True, "broker": "mt5", "market": (market or "other").lower(),
+            "endpoint": "history", "status": "ok", "source": "cloud_standalone",
+            "standalone": True, "deals": [], "count": 0, "days": days or 30,
+            "connected": False, "execucao": False,
+            "error": None,
+        }
+        return _send(result, 200)
     try:
         result = await _read_call(gw._universal_history, broker.lower(), market.lower(), symbol, days, account_id)
         return _send(result, gw._response_status(result))
