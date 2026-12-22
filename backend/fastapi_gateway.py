@@ -254,13 +254,13 @@ async def _auth_rate_limit(request, call_next):  # type: ignore[no-untyped-def]
             return _send({"ok": False, "error": "token invalido"}, 401)
     if gw.THIRD_PARTY_READ_ONLY and request.method.upper() not in {"GET", "HEAD", "OPTIONS"} and path != "/api/universal/emergency-stop":
         return _send({"ok": False, "status": "blocked", "error": "perfil de compatibilidade somente leitura", "commands_enabled": False, "execution_enabled": False, "withdrawals_enabled": False}, 403)
-    # Ponte MT5 (VM sem terminal -> gateway do PC, quando online). Só leitura:
-    # comandos continuam nesta VM, onde as travas de risco valem. Se o PC não
-    # responder, `None` e o handler local segue como antes.
-    if request.method.upper() in {"GET", "HEAD"}:
-        encaminhado = await mt5_bridge.encaminhar(request)
-        if encaminhado is not None:
-            return encaminhado
+    # Ponte MT5 (VM sem terminal -> gateway do PC, quando online). Leitura e
+    # a unica escrita segura (`/api/auto/config`): o resto dos comandos fica
+    # nesta VM, onde as travas de risco valem. O proprio `mt5_bridge` decide
+    # o que atravessa; se o PC nao responder, `None` e o handler local segue.
+    encaminhado = await mt5_bridge.encaminhar(request)
+    if encaminhado is not None:
+        return encaminhado
     if gw.RATE_LIMIT_MAX <= 0 and gw.RATE_LIMIT_CMD_MAX <= 0:
         return await call_next(request)
     is_command = request.method.upper() != "GET"
