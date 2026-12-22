@@ -59,6 +59,10 @@ def test_comando_nunca_atravessa(ponte):
     tk.write_text("token-do-pc", encoding="utf-8")
     assert not mt5_bridge.deve_encaminhar("/api/trade/order", "POST")
     assert not mt5_bridge.deve_encaminhar("/api/ea/close", "POST")
+    # start/stop do motor continua na VM: so a configuracao (sem ordem) passa.
+    assert not mt5_bridge.deve_encaminhar("/api/auto/start", "POST")
+    assert not mt5_bridge.deve_encaminhar("/api/auto/stop", "POST")
+    assert mt5_bridge.deve_encaminhar("/api/auto/config", "POST")
 
 
 def test_rotas_locais_nunca_atravessam(ponte):

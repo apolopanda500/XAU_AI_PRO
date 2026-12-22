@@ -55,6 +55,11 @@ PROXY_TIMEOUT = 10.0
 #: e leva ~6 s para montar no PC: timeout proprio, bem maior.
 TIMEOUT_POR_ROTA = {"/api/universal/assets": 25.0}
 
+#: Unica escrita que atravessa a ponte: configuracao do motor automatico
+#: (par/timeframe/limites), sem enviar ordem nenhuma. O proprio motor valida
+#: os campos; start/stop/ordem continuam na VM.
+ROTAS_ESCRITA_SEGURAS = {("/api/auto/config", "POST")}
+
 
 def timeout_para(path: str) -> float:
     for prefixo, segundos in TIMEOUT_POR_ROTA.items():
@@ -143,29 +148,44 @@ def habilitado() -> bool:
 def deve_encaminhar(path: str, method: str) -> bool:
     """Decide se a requisicao vai para o PC.
 
-    Somente leitura; o resto (comandos) continua tratado pela VM, onde as
-    travas de risco e o perfil somente-leitura seguem valendo.
+    Somente leitura (GET/HEAD), com UMA excecao segura: configurar o par,
+    periodo e limites em `/api/auto/config` (POST) precisa valer no mesmo
+    motor que responde `/api/auto/state`. Sem isso a escolha do par feita no
+    celular ficava so na VM e o GET (vindo do PC) devolvia o estado vazio.
+    Ordens, start/stop e qualquer outro comando continuam na VM, onde as
+    travas de risco valem.
     """
     metodo = (method or "GET").upper()
-    if metodo not in {"GET", "HEAD"}:
-        return False
     if any(path.startswith(p) for p in LOCAL_ONLY_PREFIXES):
         return False
-    if not any(path.startswith(p) for p in PROXY_PREFIXES):
-        return False
-    return habilitado()
+    if metodo in {"GET", "HEAD"}:
+        if not any(path.startswith(p) for p in PROXY_PREFIXES):
+            return False
+        return habilitado()
+    if (metodo, path) in ROTAS_ESCRITA_SEGURAS:
+        return habilitado()
+    return False
 
 
-def _requisitar(url: str, token: str, headers: dict[str, str], timeout: float) -> tuple[int, bytes, str]:
-    """GET no PC, sincrono (chamado via thread). Devolve (status, corpo, ctype).
+def _requisitar(
+    url: str,
+    token: str,
+    headers: dict[str, str],
+    timeout: float,
+    method: str = "GET",
+    body: bytes | None = None,
+) -> tuple[int, bytes, str]:
+    """Requisicao no PC, sincrona (chamada via thread). Devolve (status, corpo, ctype).
 
     `HTTPError` e resposta HTTP legitima do PC (401/503 etc.), nao falha de
     rede. Antes ele era capturado como `URLError` la em cima e todo 503 do PC
     (ex.: terminal sem conexao) derrubava a ponte inteira por 25 s.
     """
-    pedido = urllib.request.Request(url, method="GET")
+    pedido = urllib.request.Request(url, data=body, method=method)
     pedido.add_header("Authorization", f"Bearer {token}")
     pedido.add_header("Accept", headers.get("accept", "application/json"))
+    if body is not None:
+        pedido.add_header("Content-Type", headers.get("content-type", "application/json"))
     pedido.add_header("User-Agent", "XAU-VM-Bridge/1.0")
     try:
         with urllib.request.urlopen(pedido, timeout=timeout) as resposta:  # noqa: S310 - URL vem do arquivo de config
@@ -206,10 +226,14 @@ async def encaminhar(request: Request) -> Response | None:
 
     import asyncio
 
+    metodo = request.method.upper()
+    corpo_entrada = await request.body() if metodo not in {"GET", "HEAD"} else None
     timeout = timeout_para(path)
     try:
         status, corpo, ctype = await asyncio.wait_for(
-            asyncio.to_thread(_requisitar, destino, token, dict(request.headers), timeout),
+            asyncio.to_thread(
+                _requisitar, destino, token, dict(request.headers), timeout, metodo, corpo_entrada
+            ),
             timeout=timeout + 1.5,
         )
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
