@@ -990,14 +990,81 @@
    dias compactados e nowrap com ellipsis.
    ------------------------------------------------------------------------ */
 @media (max-width: 768px) {
+  /* Sem rolagem lateral: a lista vira cartoes curtos. MEDIDO no A05s
+     (1080x2400 @420dpi): com a grade de 7 colunas forcada a 462px, a coluna
+     flexivel do evento colapsava a zero e "EVENTO" era impresso POR CIMA de
+     "IMPORTANCIA"; os valores Anterior/Previsao/Real ficavam fora da tela. */
   .calendar-tab {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+    overflow-x: hidden;
   }
 
-  .cal-columns,
+  .cal-columns {
+    display: none;
+  }
+
   .cal-body {
-    min-width: 462px;
+    min-width: 0;
+    padding: 4px 8px 12px;
+  }
+
+  .cal-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    min-width: 0;
+    padding: 8px 6px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+
+  .cal-row-time {
+    order: 1;
+    font-weight: 700;
+  }
+
+  .cal-row-pais {
+    order: 2;
+  }
+
+  .cal-col-import {
+    order: 3;
+    margin-left: auto;
+  }
+
+  .cal-row-title {
+    order: 4;
+    flex: 1 1 100%;
+    min-width: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  /* Os tres valores numericos: rotulo curto antes do numero, na mesma linha. */
+  .cal-row > :nth-child(n + 5) {
+    order: 5;
+    font-size: 11.5px;
+  }
+
+  .cal-row > :nth-child(5):not(.cal-sem-valor)::before {
+    content: 'Ant ';
+    color: var(--muted);
+    font-size: 9px;
+    text-transform: uppercase;
+  }
+
+  .cal-row > :nth-child(6):not(.cal-sem-valor)::before {
+    content: 'Prev ';
+    color: var(--muted);
+    font-size: 9px;
+    text-transform: uppercase;
+  }
+
+  .cal-row > :nth-child(7):not(.cal-sem-valor)::before {
+    content: 'Real ';
+    color: var(--muted);
+    font-size: 9px;
+    text-transform: uppercase;
   }
 
   .cal-semana {

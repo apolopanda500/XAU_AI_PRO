@@ -222,6 +222,14 @@
     justify-content: flex-start;
   }
 
+  /* Tabela cujas celulas TEM data-label: o cabecalho vira redundante no
+     celular (cada linha ja carrega o rotulo). MEDIDO no A05s: o thead de 9
+     colunas quebrava em varias linhas e "SAQUES" aparecia solto acima da
+     primeira conta. */
+  .portfolio-page .compact-table thead {
+    display: none;
+  }
+
   /* Numeros alinhados a direita, legiveis, sem quebrar. */
   .tbl td.num,
   .tbl th.num,

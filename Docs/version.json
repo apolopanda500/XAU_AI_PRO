@@ -1,9 +1,10 @@
 {
-  "version": "1.2.192",
+  "version": "1.2.193",
   "name": "XAU AI PRO",
   "identifier": "com.xau-ai-pro.desktop",
   "mainBinaryName": "XAU AI PRO",
   "gateway_build_suffix": "universal",
   "updated_at": "2026-12-22"
 }
+
 
