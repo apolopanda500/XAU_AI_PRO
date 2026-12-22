@@ -21,6 +21,7 @@ services:
       # quando o quick tunnel dele estiver publicado (ver pc_upstream.txt).
       # Somente GET; comandos continuam nesta VM, onde as travas de risco ficam.
       XAU_PC_BRIDGE_DIR: "/app/config-xau"
+      XAU_PC_BRIDGE_TOKEN: "${XAU_PC_BRIDGE_TOKEN:-}"
     # Publica so no loopback da VM para diagnostico local; o acesso externo
     # passa pelo tunel cloudflared abaixo.
     ports:

@@ -112,7 +112,9 @@ def config() -> tuple[str, str]:
     if agora - float(_config_cache["at"]) < _CONFIG_TTL:  # type: ignore[arg-type]
         return str(_config_cache["url"]), str(_config_cache["token"])
     url = _ler_arquivo(UPSTREAM_FILE).rstrip("/")
-    token = _ler_arquivo(TOKEN_FILE)
+    # O token vem do ambiente do container (arquivo .env.cloud, modo 600),
+    # porque o processo roda como usuario sem permissao no diretorio do host.
+    token = os.environ.get("XAU_PC_BRIDGE_TOKEN", "").strip() or _ler_arquivo(TOKEN_FILE)
     if not url.startswith("https://"):
         url = ""
     _config_cache.update(at=agora, url=url, token=token)
