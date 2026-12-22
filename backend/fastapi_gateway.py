@@ -40,6 +40,7 @@ from Python.model_registry import model_catalog
 from backend.planos.social_paper import follow_strategy, following_strategies, list_strategies, unfollow_strategy
 from backend.planos.subscriptions import activate_local_plan, get_subscription, list_plans
 from backend import remote_auth
+from backend import mt5_bridge
 
 API_TOKEN = gw.API_TOKEN
 RATE_LIMIT_MAX = gw.RATE_LIMIT_MAX
@@ -253,6 +254,13 @@ async def _auth_rate_limit(request, call_next):  # type: ignore[no-untyped-def]
             return _send({"ok": False, "error": "token invalido"}, 401)
     if gw.THIRD_PARTY_READ_ONLY and request.method.upper() not in {"GET", "HEAD", "OPTIONS"} and path != "/api/universal/emergency-stop":
         return _send({"ok": False, "status": "blocked", "error": "perfil de compatibilidade somente leitura", "commands_enabled": False, "execution_enabled": False, "withdrawals_enabled": False}, 403)
+    # Ponte MT5 (VM sem terminal -> gateway do PC, quando online). Só leitura:
+    # comandos continuam nesta VM, onde as travas de risco valem. Se o PC não
+    # responder, `None` e o handler local segue como antes.
+    if request.method.upper() in {"GET", "HEAD"}:
+        encaminhado = await mt5_bridge.encaminhar(request)
+        if encaminhado is not None:
+            return encaminhado
     if gw.RATE_LIMIT_MAX <= 0 and gw.RATE_LIMIT_CMD_MAX <= 0:
         return await call_next(request)
     is_command = request.method.upper() != "GET"
@@ -298,6 +306,7 @@ async def health() -> dict:
             "mode": "cloud_standalone" if standalone else "local",
             "standalone": standalone,
             "terminal_connected": bool(conectado),
+            "pc_bridge": mt5_bridge.estado(),
             "public_market_fallback": standalone and not conectado}
 
 

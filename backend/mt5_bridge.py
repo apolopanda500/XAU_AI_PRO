@@ -1,0 +1,207 @@
+# -*- coding: utf-8 -*-
+"""Ponte MT5: a VM (24/7, sem terminal) repassa leituras ao gateway do PC.
+
+O APK fala com o Worker -> VM. A VM nao tem MetaTrader, entao as rotas que
+dependem do terminal respondiam "sem terminal" e o cabecalho do app mostrava
+`EA: sem terminal` / `MT5 desconectado` mesmo com o app conectado.
+
+O PC do operador tem o MT5. Um quick tunnel do PC publica o gateway local
+(`127.0.0.1:9027`) e escreve o endereco em `pc_upstream.txt`. Aqui as LEITURAS
+(GET/HEAD) sao encaminhadas para o PC com o token do PC injetado no
+`Authorization`. Se o PC estiver desligado/offline, a resposta local continua
+valendo - degradacao explicita, sem 500 e sem derrubar a sessao do usuario.
+
+Regras de seguranca:
+  - somente GET/HEAD: nenhum comando de trade atravessa a ponte;
+  - o token de sessao do usuario NUNCA vai para o PC; ele e trocado pelo
+    token do gateway do PC, lido de `pc_token.txt`;
+  - rotas de autenticacao, calendario publico, planos e docs ficam locais;
+  - falha do PC nao vira erro para o app: cai no handler local.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from fastapi import Request
+from fastapi.responses import Response
+
+#: Diretorio montado no container (host: /home/ubuntu/.config/xau).
+BRIDGE_DIR = Path(os.environ.get("XAU_PC_BRIDGE_DIR", "/app/config-xau"))
+UPSTREAM_FILE = BRIDGE_DIR / "pc_upstream.txt"
+TOKEN_FILE = BRIDGE_DIR / "pc_token.txt"
+
+#: Cache curto da configuracao: o contrato e um arquivo pequeno, e reler a
+#: cada polling de 2 s seria desperdicio.
+_CONFIG_TTL = 2.0
+_config_cache: dict[str, object] = {"at": 0.0, "url": "", "token": ""}
+
+#: Depois de uma falha, nao tenta de novo por este intervalo. Sem isso, com o
+#: PC desligado, cada polling esperaria o timeout inteiro.
+_FAIL_COOLDOWN = 25.0
+_fail_until = 0.0
+
+#: Timeout total da chamada ao PC (conexao + leitura).
+PROXY_TIMEOUT = 4.0
+
+#: Caminhos que NUNCA saem da VM: sessao, saude, dados publicos, planos,
+#: documentacao e a rota interna do Worker.
+LOCAL_ONLY_PREFIXES = (
+    "/api/auth",
+    "/api/health",
+    "/api/docs",
+    "/api/redoc",
+    "/api/openapi",
+    "/api/publico",
+    "/api/economic",
+    "/api/subscriptions",
+    "/api/mobile",
+    "/api/ai/predict",
+    "/api/copilot",
+    "/_internal",
+    "/docs",
+    "/redoc",
+    "/openapi.json",
+)
+
+#: Prefixos que fazem sentido vir do PC (dados do terminal). Qualquer outro
+#: GET continua na VM mesmo que a ponte esteja ativa.
+PROXY_PREFIXES = (
+    "/api/ea",
+    "/api/eas",
+    "/api/account",
+    "/api/positions",
+    "/api/mt5",
+    "/api/guardian",
+    "/api/watchdog",
+    "/api/queue",
+    "/api/journal",
+    "/api/risk",
+    "/api/auto/state",
+    "/api/auto/config",
+    "/api/trade",
+    "/api/latencia",
+    "/api/status",
+    "/api/boot",
+    "/api/core",
+    "/api/capabilities",
+    "/api/connections",
+    "/api/intents",
+    "/api/models",
+    "/api/events",
+    "/api/telemetry",
+    "/api/chart",
+)
+
+
+def _ler_arquivo(caminho: Path) -> str:
+    try:
+        return caminho.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def config() -> tuple[str, str]:
+    """(url, token) do PC, com cache curto. Vazio quando nao configurado."""
+    agora = time.time()
+    if agora - float(_config_cache["at"]) < _CONFIG_TTL:  # type: ignore[arg-type]
+        return str(_config_cache["url"]), str(_config_cache["token"])
+    url = _ler_arquivo(UPSTREAM_FILE).rstrip("/")
+    token = _ler_arquivo(TOKEN_FILE)
+    if not url.startswith("https://"):
+        url = ""
+    _config_cache.update(at=agora, url=url, token=token)
+    return url, token
+
+
+def habilitado() -> bool:
+    url, token = config()
+    return bool(url and token)
+
+
+def deve_encaminhar(path: str, method: str) -> bool:
+    """Decide se a requisicao vai para o PC.
+
+    Somente leitura; o resto (comandos) continua tratado pela VM, onde as
+    travas de risco e o perfil somente-leitura seguem valendo.
+    """
+    metodo = (method or "GET").upper()
+    if metodo not in {"GET", "HEAD"}:
+        return False
+    if any(path.startswith(p) for p in LOCAL_ONLY_PREFIXES):
+        return False
+    if not any(path.startswith(p) for p in PROXY_PREFIXES):
+        return False
+    return habilitado()
+
+
+def _requisitar(url: str, token: str, headers: dict[str, str]) -> tuple[int, bytes, str]:
+    """GET no PC, sincrono (chamado via thread). Devolve (status, corpo, ctype)."""
+    pedido = urllib.request.Request(url, method="GET")
+    pedido.add_header("Authorization", f"Bearer {token}")
+    pedido.add_header("Accept", headers.get("accept", "application/json"))
+    pedido.add_header("User-Agent", "XAU-VM-Bridge/1.0")
+    with urllib.request.urlopen(pedido, timeout=PROXY_TIMEOUT) as resposta:  # noqa: S310 - URL vem do arquivo de config
+        corpo = resposta.read()
+        ctype = resposta.headers.get("Content-Type", "application/json")
+        return int(resposta.status), corpo, ctype
+
+
+async def encaminhar(request: Request) -> Response | None:
+    """Encaminha a leitura ao PC. None = segue o handler local.
+
+    O chamador ja validou a sessao do usuario; aqui o token do PC substitui o
+    token do app para o gateway do PC, que tem banco de sessoes proprio.
+    """
+    global _fail_until
+    path = request.url.path
+    if not deve_encaminhar(path, request.method):
+        return None
+    if time.time() < _fail_until:
+        return None
+
+    url_base, token = config()
+    destino = f"{url_base}{path}"
+    if request.url.query:
+        destino += f"?{request.url.query}"
+
+    import asyncio
+
+    try:
+        status, corpo, ctype = await asyncio.wait_for(
+            asyncio.to_thread(_requisitar, destino, token, dict(request.headers)),
+            timeout=PROXY_TIMEOUT + 1.5,
+        )
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        _fail_until = time.time() + _FAIL_COOLDOWN
+        return None
+
+    # 401/403 do PC significam token do PC desatualizado: nao adianta insistir
+    # e a resposta local (401 de sessao) seria confusa. Cai no local e marca a
+    # ponte como instavel por um tempo.
+    if status in {401, 403}:
+        _fail_until = time.time() + _FAIL_COOLDOWN
+        return None
+    if status >= 500:
+        _fail_until = time.time() + _FAIL_COOLDOWN
+        return None
+
+    headers = {"Content-Type": ctype, "Cache-Control": "no-store", "X-XAU-Bridge": "pc"}
+    return Response(content=corpo, status_code=status, headers=headers, media_type=None)
+
+
+def estado() -> dict[str, object]:
+    """Diagnostico legivel da ponte (usado por /api/health da VM)."""
+    url, token = config()
+    return {
+        "enabled": bool(url and token),
+        "upstream_host": (url.split("//", 1)[-1] if url else ""),
+        "cooling_down": time.time() < _fail_until,
+        "cooldown_sec": max(0, int(_fail_until - time.time())),
+        "json_ok": bool(json.dumps({"ok": True})),
+    }

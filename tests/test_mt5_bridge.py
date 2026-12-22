@@ -1,0 +1,112 @@
+# -*- coding: utf-8 -*-
+"""Ponte MT5 da VM: contratos que nao podem regredir.
+
+Contexto (22/12/2026): o APK fala com o Worker -> VM, mas a VM nao tem MT5, e
+o cabecalho mostrava "EA: sem terminal" com o app conectado. A ponte resolve
+isso encaminhando somente LEITURAS ao gateway do PC. Estes testes travam:
+
+  - comando (POST) nunca atravessa a ponte;
+  - rotas de sessao/publicas nunca saem da VM;
+  - PC offline nao vira erro para o app (None = handler local) nem insiste a
+    cada polling (cooldown).
+"""
+
+from __future__ import annotations
+
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from backend import mt5_bridge  # noqa: E402
+
+
+@pytest.fixture()
+def ponte(tmp_path, monkeypatch):
+    up = tmp_path / "pc_upstream.txt"
+    tk = tmp_path / "pc_token.txt"
+    monkeypatch.setattr(mt5_bridge, "UPSTREAM_FILE", up)
+    monkeypatch.setattr(mt5_bridge, "TOKEN_FILE", tk)
+    monkeypatch.setattr(mt5_bridge, "_config_cache", {"at": 0.0, "url": "", "token": ""})
+    monkeypatch.setattr(mt5_bridge, "_fail_until", 0.0)
+    return up, tk
+
+
+def test_sem_configuracao_nao_encaminha(ponte):
+    assert not mt5_bridge.habilitado()
+    assert not mt5_bridge.deve_encaminhar("/api/ea/status", "GET")
+
+
+def test_leitura_de_terminal_vai_para_o_pc(ponte):
+    up, tk = ponte
+    up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+    assert mt5_bridge.habilitado()
+    assert mt5_bridge.deve_encaminhar("/api/ea/status", "GET")
+    assert mt5_bridge.deve_encaminhar("/api/account", "GET")
+
+
+def test_comando_nunca_atravessa(ponte):
+    up, tk = ponte
+    up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+    assert not mt5_bridge.deve_encaminhar("/api/trade/order", "POST")
+    assert not mt5_bridge.deve_encaminhar("/api/ea/close", "POST")
+
+
+def test_rotas_locais_nunca_atravessam(ponte):
+    up, tk = ponte
+    up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+    for caminho in (
+        "/api/auth/me",
+        "/api/health",
+        "/api/economic/calendar",
+        "/api/subscriptions/plans",
+        "/api/publico/ohlc",
+    ):
+        assert not mt5_bridge.deve_encaminhar(caminho, "GET"), caminho
+
+
+def test_url_sem_https_e_ignorada(ponte):
+    up, tk = ponte
+    up.write_text("http://192.168.0.10:9027", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+    assert not mt5_bridge.habilitado()
+
+
+def test_pc_offline_devolve_none_e_entra_em_cooldown(ponte, monkeypatch):
+    up, tk = ponte
+    up.write_text("https://pc-offline.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+
+    def explode(*_a, **_k):
+        raise OSError("sem rede")
+
+    monkeypatch.setattr(mt5_bridge, "_requisitar", explode)
+
+    class FakeURL:
+        path = "/api/ea/status"
+        query = ""
+
+    class FakeReq:
+        url = FakeURL()
+        method = "GET"
+        headers: dict[str, str] = {}
+
+    import asyncio
+
+    assert asyncio.run(mt5_bridge.encaminhar(FakeReq())) is None  # type: ignore[arg-type]
+    assert mt5_bridge._fail_until > time.time()
+
+
+def test_estado_devolve_diagnostico(ponte):
+    up, tk = ponte
+    up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+    estado = mt5_bridge.estado()
+    assert estado["enabled"] is True
+    assert estado["upstream_host"] == "pc-teste.trycloudflare.com"

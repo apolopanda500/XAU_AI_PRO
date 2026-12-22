@@ -17,12 +17,17 @@ services:
       XAU_GATEWAY_HOST: "0.0.0.0"
       XAU_GATEWAY_PORT: "9027"
       XAU_AUTH_DB: "/app/Data/auth.sqlite3"
+      # Ponte MT5: leituras que dependem do terminal vao para o gateway do PC
+      # quando o quick tunnel dele estiver publicado (ver pc_upstream.txt).
+      # Somente GET; comandos continuam nesta VM, onde as travas de risco ficam.
+      XAU_PC_BRIDGE_DIR: "/app/config-xau"
     # Publica so no loopback da VM para diagnostico local; o acesso externo
     # passa pelo tunel cloudflared abaixo.
     ports:
       - "127.0.0.1:9027:9027"
     volumes:
       - xau_cloud_data:/app/Data
+      - /home/ubuntu/.config/xau:/app/config-xau:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9027/api/auth/ping', timeout=4)"]
       interval: 30s
