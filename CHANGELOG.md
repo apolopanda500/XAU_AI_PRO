@@ -1,4 +1,28 @@
 
+## [Unreleased] - 22/12/2026 - app: leituras do celular sem termos de desktop
+
+### Corrigido
+- `frontend/src/components/SystemHealthOnly.tsx`: a aba Sistema no celular
+  nao invoca mais `hardware_telemetry` (WMI/PowerShell). A deteccao
+  `isMobileClient()` cobre UA Android/iOS, gateway remoto (Worker/VM) e
+  aparelho por toque; a tela mostra Cores "Conexao" e "Aplicativo" com
+  latencia do gateway, sem texto de Windows/PC/CPU. MEDIDO no A05s.
+- `frontend/src/components/MobileBottomNav.tsx` e
+  `frontend/src/theme/mobile-readability.css`: barra inferior fixa de 64px +
+  safe-area, 6 alvos iguais, rotulos com `nowrap` + ellipsis (nao invadem o
+  vizinho), sem faixa vazia abaixo dela e com espaco reservado no conteudo.
+- `frontend/src/theme/calendar.css`: o Calendario economico vira cartoes no
+  celular; o cabecalho de 7 colunas nao sobrepoe mais "EVENTO" em
+  "IMPORTANCIA" e os valores Ant/Prev/Real ganham rotulo proprio.
+- `frontend/src/components/tabs/PortfolioHomeSafe.tsx` e
+  `frontend/src/theme/mobile-readability.css`: tabela da Carteira com
+  `data-label` e sem o `min-width: 800px` do desktop - o valor nao fica mais
+  fora da tela.
+- `frontend/src/components/DeclaracoesConfianca.tsx`: o selo declara a
+  plataforma real (Android no APK) e o aviso de instalador do Windows so
+  aparece no desktop.
+- Versionados 9 portadores em 1.2.195 (`scripts/sync_version.py --check`).
+
 ## [Unreleased] - 13/11/2026 - app: ROBO sem scroll emperrado, grafico acessivel
 
 ### Corrigido
