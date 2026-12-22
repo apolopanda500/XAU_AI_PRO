@@ -173,7 +173,7 @@
 }
 
 /* Em janela estreita o detalhe cai para baixo em vez de ser espremido em uma
-   coluna de 0 px — o número continua legível, que é o que importa. */
+   coluna de 0 px — o numero continua legivel, que e o que importa. */
 @media (max-width: 760px) {
   .sys-recurso {
     grid-template-columns: 68px minmax(70px, 1fr) 40px;
@@ -182,5 +182,36 @@
   .sys-recurso-detalhe {
     grid-column: 1 / -1;
     text-align: left;
+  }
+}
+
+/* Celular: rotulo de largura fixa (150px) e valor com ellipsis cortavam
+   "respondendo" e "Cliente movel". Em tela estreita os dois dividem a linha
+   e o valor pode quebrar, sem nunca esconder leitura. */
+@media (max-width: 700px) {
+  .sys-core > h2 {
+    flex-wrap: wrap;
+    padding: 6px 10px;
+  }
+
+  .sys-medida {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .sys-medida-rotulo {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .sys-medida-valor {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    text-align: right;
   }
 }
