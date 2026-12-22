@@ -472,6 +472,14 @@
     max-width: 100% !important;
     min-height: 240px;
   }
+
+  /* Grafico com altura numerica (PriceChart) e teto duro no celular. */
+  .grafico-viewport .market-chart-wrap {
+    height: auto !important;
+  }
+  .grafico-viewport .price-chart:not(:fullscreen) .market-chart-canvas {
+    max-height: 420px !important;
+  }
 }
 
 /*

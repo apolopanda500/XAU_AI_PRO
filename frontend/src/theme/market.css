@@ -298,8 +298,11 @@
   flex-direction: column;
 }
 .grafico-viewport .market-chart-wrap {
-  height: 100%;
-  min-height: 340px;
+  /* Altura definida pelo canvas (px via PriceChart). `height: 100%` aqui
+     fechava um ciclo com o ResizeObserver e fazia o canvas crescer sem
+     limite no WebView (app morto por memoria em 22/12/2026). */
+  height: auto;
+  min-height: 0;
 }
 
 /*

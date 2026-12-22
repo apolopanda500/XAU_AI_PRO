@@ -1,4 +1,30 @@
 
+# Changelog
+
+## [1.2.196] - 22/12/2026 - celular: ponte MT5 da VM e fim do crash por memoria
+
+### Corrigido
+- `frontend/src/components/charts/PriceChart.tsx`, `theme/market.css` e
+  `theme/mobile-readability.css`: o grafico deixava o canvas crescer sem
+  limite no WebView (10.107 px -> 281.382 px em 12 s; memoria Graphics
+  53 MB -> 1,7 GB), e o Android matava o app por `lmkd`. `height="100%"`
+  agora vira altura numerica calculada pela viewport (418 px no A05s,
+  495 px no desktop), o CSS nao usa mais `height: 100%` em cascata, o
+  `ResizeObserver` ignora medidas repetidas e tem teto de 1400 px.
+- `backend/mt5_bridge.py`: 5xx do PC (ex.: terminal sem conexao) e
+  repassado como resposta real do PC, sem ativar cooldown de 25 s.
+
+### Adicionado
+- Ponha MT5 somente leitura da VM Oracle para o gateway do PC
+  (`backend/mt5_bridge.py`, middleware em `backend/fastapi_gateway.py`,
+  mount `/home/ubuntu/.config/xau` no compose, token do PC via
+  `XAU_PC_BRIDGE_TOKEN` em `.env.cloud`). Rotas de sessao/publicas ficam
+  na VM; comandos (POST) nunca atravessam a ponte. Com o PC online, o app
+  mostra `EA: no grafico` com o heartbeat real (conta XMGlobal-MT5 6,
+  saldo 12.429,03); sem o PC, cai no handler local.
+- `tests/test_mt5_bridge.py`: 7 testes travando whitelist, somente
+  leitura, rotas locais e cooldown.
+
 ## [Unreleased] - 22/12/2026 - app: leituras do celular sem termos de desktop
 
 ### Corrigido

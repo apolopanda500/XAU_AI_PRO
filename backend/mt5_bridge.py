@@ -189,9 +189,9 @@ async def encaminhar(request: Request) -> Response | None:
     if status in {401, 403}:
         _fail_until = time.time() + _FAIL_COOLDOWN
         return None
-    if status >= 500:
-        _fail_until = time.time() + _FAIL_COOLDOWN
-        return None
+    # 5xx do PC (ex.: terminal sem conexao) e resposta REAL do PC: repassa
+    # como esta, sem cooldown - senao um instante sem terminal derrubaria a
+    # ponte por 25 s e o app passaria a mostrar o estado da VM (sem MT5).
 
     headers = {"Content-Type": ctype, "Cache-Control": "no-store", "X-XAU-Bridge": "pc"}
     return Response(content=corpo, status_code=status, headers=headers, media_type=None)

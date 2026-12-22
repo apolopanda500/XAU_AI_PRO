@@ -15,7 +15,7 @@
 ; ============================================================
 #define MyAppName "XAU AI PRO"
 #ifndef MyAppVersion
-#define MyAppVersion "1.2.3"
+#define MyAppVersion "1.2.196"
 #endif
 #define MyAppPublisher "XAU AI PRO"
 #define MyAppExeName "XAU_AI_PRO.exe"
