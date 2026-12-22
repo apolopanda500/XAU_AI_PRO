@@ -47,6 +47,10 @@ def test_leitura_de_terminal_vai_para_o_pc(ponte):
     assert mt5_bridge.habilitado()
     assert mt5_bridge.deve_encaminhar("/api/ea/status", "GET")
     assert mt5_bridge.deve_encaminhar("/api/account", "GET")
+    # Dados de mercado/terminal da corretora tambem vem do PC (22/12/2026):
+    # sem isso o grafico caia em "yahoo - dados publicos" mesmo com MT5 online.
+    assert mt5_bridge.deve_encaminhar("/api/universal/candles?broker=mt5&market=forex", "GET")
+    assert mt5_bridge.deve_encaminhar("/api/universal/account?broker=mt5&market=forex", "GET")
 
 
 def test_comando_nunca_atravessa(ponte):

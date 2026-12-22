@@ -72,6 +72,7 @@ LOCAL_ONLY_PREFIXES = (
 #: Prefixos que fazem sentido vir do PC (dados do terminal). Qualquer outro
 #: GET continua na VM mesmo que a ponte esteja ativa.
 PROXY_PREFIXES = (
+    "/api/universal",
     "/api/ea",
     "/api/eas",
     "/api/account",
