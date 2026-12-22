@@ -162,7 +162,7 @@ def deve_encaminhar(path: str, method: str) -> bool:
         if not any(path.startswith(p) for p in PROXY_PREFIXES):
             return False
         return habilitado()
-    if (metodo, path) in ROTAS_ESCRITA_SEGURAS:
+    if (path, metodo) in ROTAS_ESCRITA_SEGURAS:
         return habilitado()
     return False
 
