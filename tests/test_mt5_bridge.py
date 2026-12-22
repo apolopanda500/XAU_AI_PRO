@@ -107,6 +107,69 @@ def test_pc_offline_devolve_none_e_entra_em_cooldown(ponte, monkeypatch):
     assert mt5_bridge._fail_until > time.time()
 
 
+def _fake_request(path: str = "/api/ea/status"):
+    class FakeURL:
+        pass
+
+    class FakeReq:
+        pass
+
+    req = FakeReq()
+    req.url = FakeURL()
+    req.url.path = path  # type: ignore[attr-defined]
+    req.url.query = ""  # type: ignore[attr-defined]
+    req.method = "GET"
+    req.headers = {}
+    return req
+
+
+def test_http_error_do_pc_e_resposta_http_nao_falha_de_rede(ponte, monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+
+    def fake_urlopen(*_a, **_k):
+        raise urllib.error.HTTPError(
+            "https://pc/api/universal/account", 503, "Service Unavailable",
+            {"Content-Type": "application/json"}, io.BytesIO(b'{"ok":false}'),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    status, corpo, ctype = mt5_bridge._requisitar("https://pc/x", "tok", {}, 5.0)
+    assert status == 503
+    assert corpo == b'{"ok":false}'
+    assert ctype == "application/json"
+
+
+def test_5xx_do_pc_e_repassado_sem_cooldown(ponte, monkeypatch):
+    up, tk = ponte
+    up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+    monkeypatch.setattr(mt5_bridge, "_requisitar", lambda *_a, **_k: (503, b'{"ok":false}', "application/json"))
+    import asyncio
+
+    resposta = asyncio.run(mt5_bridge.encaminhar(_fake_request()))  # type: ignore[arg-type]
+    assert resposta is not None
+    assert resposta.status_code == 503
+    assert resposta.headers.get("x-xau-bridge") == "pc"
+    assert mt5_bridge._fail_until == 0.0
+
+
+def test_timeout_de_uma_rota_nao_derruba_a_ponte(ponte, monkeypatch):
+    up, tk = ponte
+    up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+
+    def estoura(*_a, **_k):
+        raise TimeoutError("lento")
+
+    monkeypatch.setattr(mt5_bridge, "_requisitar", estoura)
+    import asyncio
+
+    assert asyncio.run(mt5_bridge.encaminhar(_fake_request())) is None  # type: ignore[arg-type]
+    assert mt5_bridge._fail_until == 0.0
+
+
 def test_estado_devolve_diagnostico(ponte):
     up, tk = ponte
     up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")

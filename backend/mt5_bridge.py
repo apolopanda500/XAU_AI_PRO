@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -46,8 +47,20 @@ _config_cache: dict[str, object] = {"at": 0.0, "url": "", "token": ""}
 _FAIL_COOLDOWN = 25.0
 _fail_until = 0.0
 
-#: Timeout total da chamada ao PC (conexao + leitura).
-PROXY_TIMEOUT = 4.0
+#: Timeout total da chamada ao PC (conexao + leitura). O terminal do PC as
+#: vezes demora alguns segundos para responder o heartbeat; 4 s era curto.
+PROXY_TIMEOUT = 10.0
+
+#: `/api/universal/assets` devolve o catalogo completo da corretora (~4,5 MB)
+#: e leva ~6 s para montar no PC: timeout proprio, bem maior.
+TIMEOUT_POR_ROTA = {"/api/universal/assets": 25.0}
+
+
+def timeout_para(path: str) -> float:
+    for prefixo, segundos in TIMEOUT_POR_ROTA.items():
+        if path.startswith(prefixo):
+            return segundos
+    return PROXY_TIMEOUT
 
 #: Caminhos que NUNCA saem da VM: sessao, saude, dados publicos, planos,
 #: documentacao e a rota interna do Worker.
@@ -143,16 +156,34 @@ def deve_encaminhar(path: str, method: str) -> bool:
     return habilitado()
 
 
-def _requisitar(url: str, token: str, headers: dict[str, str]) -> tuple[int, bytes, str]:
-    """GET no PC, sincrono (chamado via thread). Devolve (status, corpo, ctype)."""
+def _requisitar(url: str, token: str, headers: dict[str, str], timeout: float) -> tuple[int, bytes, str]:
+    """GET no PC, sincrono (chamado via thread). Devolve (status, corpo, ctype).
+
+    `HTTPError` e resposta HTTP legitima do PC (401/503 etc.), nao falha de
+    rede. Antes ele era capturado como `URLError` la em cima e todo 503 do PC
+    (ex.: terminal sem conexao) derrubava a ponte inteira por 25 s.
+    """
     pedido = urllib.request.Request(url, method="GET")
     pedido.add_header("Authorization", f"Bearer {token}")
     pedido.add_header("Accept", headers.get("accept", "application/json"))
     pedido.add_header("User-Agent", "XAU-VM-Bridge/1.0")
-    with urllib.request.urlopen(pedido, timeout=PROXY_TIMEOUT) as resposta:  # noqa: S310 - URL vem do arquivo de config
-        corpo = resposta.read()
-        ctype = resposta.headers.get("Content-Type", "application/json")
-        return int(resposta.status), corpo, ctype
+    try:
+        with urllib.request.urlopen(pedido, timeout=timeout) as resposta:  # noqa: S310 - URL vem do arquivo de config
+            corpo = resposta.read()
+            ctype = resposta.headers.get("Content-Type", "application/json")
+            return int(resposta.status), corpo, ctype
+    except urllib.error.HTTPError as erro:
+        corpo = erro.read()
+        ctype = (erro.headers.get("Content-Type", "application/json") if erro.headers else "application/json")
+        return int(erro.code), corpo, ctype
+
+
+def _e_timeout(exc: BaseException) -> bool:
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return True
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, (TimeoutError, socket.timeout)):
+        return True
+    return False
 
 
 async def encaminhar(request: Request) -> Response | None:
@@ -175,19 +206,28 @@ async def encaminhar(request: Request) -> Response | None:
 
     import asyncio
 
+    timeout = timeout_para(path)
     try:
         status, corpo, ctype = await asyncio.wait_for(
-            asyncio.to_thread(_requisitar, destino, token, dict(request.headers)),
-            timeout=PROXY_TIMEOUT + 1.5,
+            asyncio.to_thread(_requisitar, destino, token, dict(request.headers), timeout),
+            timeout=timeout + 1.5,
         )
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        _fail_until = time.time() + _FAIL_COOLDOWN
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        # Timeout de UMA rota lenta nao derruba a ponte inteira: so falha de
+        # conexao (PC desligado/tunel morto) merece cooldown global.
+        if not _e_timeout(exc):
+            _fail_until = time.time() + _FAIL_COOLDOWN
         return None
 
     # 401/403 do PC significam token do PC desatualizado: nao adianta insistir
     # e a resposta local (401 de sessao) seria confusa. Cai no local e marca a
     # ponte como instavel por um tempo.
     if status in {401, 403}:
+        _fail_until = time.time() + _FAIL_COOLDOWN
+        return None
+    # 530 = Cloudflare sem tunel ativo (cloudflared do PC fora do ar). Trata
+    # como PC offline: cooldown curto e handler local.
+    if status == 530:
         _fail_until = time.time() + _FAIL_COOLDOWN
         return None
     # 5xx do PC (ex.: terminal sem conexao) e resposta REAL do PC: repassa
