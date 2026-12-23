@@ -487,13 +487,13 @@ export default function HistoryTab() {
                       }
                     >
                       {/* Horario de ABERTURA. A data completa fica no `title`. */}
-                      <td className="history-when" title={stampDaLinha(linha)}>
+                      <td className="history-when" data-label="Hora" title={stampDaLinha(linha)}>
                         {horaDaLinha(linha)}
                       </td>
-                      <td>
+                      <td data-label="Ativo">
                         <strong>{linha.ativo || '—'}</strong>
                       </td>
-                      <td className="num mono">{linha.bilhete || '—'}</td>
+                      <td className="num mono" data-label="Bilhete">{linha.bilhete || '—'}</td>
                       {/*
                         O TIPO como a corretora classifica, e o texto cru ao lado.
                         MEDIDO: as tres movimentacoes da conta 391773676 vieram
@@ -513,12 +513,12 @@ export default function HistoryTab() {
                         Movimentacao e amarela, compra e verde, venda e
                         vermelha, e o que nao tem lado conhecido e amarelo.
                       */}
-                      <td>
+                      <td data-label="Tipo">
                         <span className={`chip ${corDaOperacao(linha.tipo, linha.movimentacao)}`}>
                           {linha.tipo || '—'}
                         </span>
                       </td>
-                      <td className="muted hist-comentario">
+                      <td className="muted hist-comentario" data-label="Comentário">
                         {/*
                           A FORMA do depósito ou do saque, lida do comentário da
                           corretora. MEDIDO: o deal de movimentação não tem campo
@@ -545,16 +545,17 @@ export default function HistoryTab() {
                         )}
                         {linha.comentario || '—'}
                       </td>
-                      <td className="num">{volume(linha.volume)}</td>
-                      <td className="num">{preco(linha.preco)}</td>
+                      <td className="num" data-label="Volume">{volume(linha.volume)}</td>
+                      <td className="num" data-label="Preço">{preco(linha.preco)}</td>
                       {/* Vazio = a mercado. "--" diria que o gateway nao mandou. */}
-                      <td className="num">{preco(linha.sl)}</td>
-                      <td className="num">{preco(linha.tp)}</td>
+                      <td className="num" data-label="S/L">{preco(linha.sl)}</td>
+                      <td className="num" data-label="T/P">{preco(linha.tp)}</td>
                       {/* Horario e preco do FECHAMENTO. Vazios enquanto a
                           posicao estiver aberta — repetir a hora de abertura
                           diria que ela fechou no minuto em que abriu. */}
                       <td
                         className="history-when"
+                        data-label="Hora fech."
                         title={
                           linha.horarioFim
                             ? linha.horarioFimServidor || stamp(linha.horarioFim)
@@ -565,7 +566,7 @@ export default function HistoryTab() {
                           ? linha.horarioFimServidor.slice(11, 19)
                           : hora(linha.horarioFim)}
                       </td>
-                      <td className="num">{preco(linha.precoFim)}</td>
+                      <td className="num" data-label="Preço fech.">{preco(linha.precoFim)}</td>
                       {/*
                         Lucro e MUDANCA so existem em operacao. Numa
                         movimentacao nao ha preco de entrada, preco de saida nem
@@ -580,11 +581,12 @@ export default function HistoryTab() {
                       */}
                       <td
                         className={`num ${ehPos ? 'pos' : ehNeg ? 'neg' : ''}`}
+                        data-label="Lucro"
                         title={linha.lucro === null ? 'movimentação de saldo: não é resultado' : undefined}
                       >
                         {linha.lucro === null ? '' : money(linha.lucro)}
                       </td>
-                      <td className="num">{linha.mudanca}</td>
+                      <td className="num" data-label="Mudança">{linha.mudanca}</td>
                     </tr>
                   );
                 })}

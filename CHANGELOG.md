@@ -1,6 +1,31 @@
 
 # Changelog
 
+## [1.2.197] - 22/12/2026 - celular: leitura limpa (letras, espacos, modos vertical e horizontal)
+
+### Corrigido
+- `frontend/src/theme/mobile-readability.css`: barra superior nao
+  sobrepoe mais o relogio de fuso ("FLEET" encostava em "UTC-3"); ela quebra
+  em linhas curtas com o relogio alinhado a direita. Sub-abas do robo rolam na
+  horizontal em vez de cortar "Operacoes". Chips, botoes `xs`/`sm` e titulos
+  de cartao com a mesma altura e a mesma fonte (antes cada um vinha de uma
+  folha e a fileira parecia bolhas de tamanhos aleatorios). Faixa de conta do
+  terminal vira grade 2 colunas com rotulo em caixa alta 10px e valor 13px.
+  Cabecalhos de tabela nunca mais sao cortados letra a letra ("T A L ·
+  ABERTUR"); tabelas com `data-label` em cada celula escondem o cabecalho
+  redundante. Novo bloco para celular DEITADO (barra quebravel, rolagem
+  controlada, 4 celulas por linha) e para telas <=380px.
+- `frontend/src/components/UniversalLiveTerminal.tsx` e
+  `frontend/src/components/tabs/HistoryTab.tsx`: todas as celulas das tabelas
+  de posicoes, eventos e historico carregam `data-label`, entao no celular
+  cada linha vira um cartao rotulo/valor legivel em vez de numeros soltos.
+  "EA viva · 1.4s" virou "EA ativo · 1,4s" (concordancia e virgula pt-BR).
+- `frontend/src/components/AcompanharModelos.tsx`: "1 sinais no grafico"
+  virou "1 sinal" (plural acompanha o numero).
+- `frontend/src/components/tabs/HistoryTab.tsx` (CSS): filtros do Historico
+  em uma coluna; a contagem "Exibindo N operacoes" deixa de flutuar ao lado
+  do Periodo e vira bloco proprio; faixa de dia com largura inteira.
+
 ## [1.2.196] - 22/12/2026 - celular: ponte MT5 da VM e fim do crash por memoria
 
 ### Corrigido

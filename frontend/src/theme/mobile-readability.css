@@ -181,12 +181,26 @@
   .tbl thead th,
   table thead th {
     display: inline-block;
-    width: auto;
-    font-size: 11px;
+    width: auto !important;
+    max-width: none !important;
+    font-size: 10.5px;
+    line-height: 1.3;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--muted);
-    padding: 2px 6px !important;
+    padding: 2px 8px 2px 0 !important;
+    /* O cabecalho vira legenda: pode quebrar linha, mas NUNCA ser cortado
+       letra a letra ("T A L ... ABERTUR" era isso). */
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+
+  /* Tabela cujas celulas carregam data-label: o cabecalho e redundante e no
+     celular so ocupava espaco com colunas espremidas. */
+  .mt5-table thead,
+  .mt-events thead {
+    display: none !important;
   }
 
   .tbl tbody,
@@ -211,11 +225,13 @@
     justify-content: space-between;
     gap: 10px;
     width: 100% !important;
-    padding: 4px 10px !important;
+    min-height: 26px;
+    padding: 3px 10px !important;
     border: 0 !important;
     text-align: left !important;
     font-size: 14px;
-    line-height: 1.35;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 
   /* Rotulo vem do data-label quando existe; senao o valor fica sozinho
@@ -223,15 +239,57 @@
   .tbl tbody td[data-label]::before,
   table tbody td[data-label]::before {
     content: attr(data-label);
-    flex: 0 0 42%;
+    flex: 0 0 40%;
+    min-width: 0;
     color: var(--muted);
-    font-size: 11px;
+    font-size: 10.5px;
+    line-height: 1.3;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
   }
 
   .tbl tbody td:not([data-label]) {
     justify-content: flex-start;
+  }
+
+  /* ---------- 3.1 Terminal MT5 em cartoes curtos ---------- */
+  /* Com data-label em cada celula, a linha vira um cartao rotulo/valor. O
+     cartao do terminal e mais denso que o generico: o operador le dezenas
+     de posicoes seguidas. */
+  .mt5-table tbody tr,
+  .mt-events tbody tr {
+    padding: 6px 0 !important;
+    margin-bottom: 6px !important;
+    border-radius: 10px !important;
+  }
+
+  .mt5-table tbody td,
+  .mt-events tbody td {
+    padding: 2px 10px !important;
+    font-size: 13.5px !important;
+    min-height: 24px;
+  }
+
+  .mt5-table tbody td[data-label]::before,
+  .mt-events tbody td[data-label]::before {
+    flex: 0 0 34%;
+  }
+
+  .mt5-table .mt-actions-cell {
+    justify-content: flex-end !important;
+    padding-top: 6px !important;
+  }
+
+  .mt5-table .mt-close-btn {
+    min-height: 34px !important;
+    padding: 4px 14px !important;
+  }
+
+  .mt-empty {
+    display: block !important;
+    padding: 8px 10px !important;
+    font-size: 13px !important;
+    color: var(--muted);
   }
 
   /* Tabela cujas celulas TEM data-label: o cabecalho vira redundante no
@@ -285,8 +343,40 @@
 
   .btn.sm,
   button.sm {
-    min-height: 40px !important;
-    padding: 8px 12px !important;
+    min-height: 38px !important;
+    padding: 6px 12px !important;
+  }
+
+  /* Chips e botoes de cabecalho com a MESMA altura e a MESMA fonte: antes
+     cada um vinha de uma folha diferente e a fileira parecia uma pilha de
+     bolhas de tamanhos aleatorios. */
+  .chip {
+    min-height: 0 !important;
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+    padding: 3px 8px !important;
+  }
+
+  .section-head .btn-row,
+  .mini-terminal-head .btn-row {
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  .section-head .btn.xs,
+  .mini-terminal-head .btn.xs,
+  .btn.xs {
+    min-height: 34px !important;
+    padding: 4px 12px !important;
+    font-size: 12px !important;
+  }
+
+  .card h2,
+  .section-head h2 {
+    font-size: 13px !important;
+    line-height: 1.3 !important;
+    letter-spacing: 0.05em !important;
   }
 
   /* Texto never abaixo de 12px no celular (evita "leitura horrivel"). */
@@ -313,34 +403,53 @@
      em linhas legiveis e a tabela de posicoes pode rolar horizontalmente
      (com indicacao) em vez de esconder o numero. */
   .mt-status-strip {
-    overflow: visible !important;
-    gap: 6px 0 !important;
-    padding: 4px 0 !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    border: 1px solid var(--border);
+    border-radius: 8px;
   }
 
   .mt-status-strip > span,
   .mt-celula {
-    flex: 1 1 calc(50% - 1px);
-    min-width: calc(50% - 1px) !important;
+    flex: none !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
     white-space: normal !important;
-    flex-wrap: wrap;
-    padding: 4px 8px !important;
+    padding: 5px 9px !important;
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
 
+  /* A ultima coluna nao ganha borda direita dupla com o container. */
+  .mt-status-strip > span:nth-child(2n),
+  .mt-celula:nth-child(2n) {
+    border-right: 0;
+  }
+
   .mt-celula em,
   .mt-status-strip em {
-    font-size: 11px !important;
+    font-size: 10px !important;
+    font-style: normal;
+    line-height: 1.2 !important;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
   }
 
   .mt-celula strong,
   .mt-status-strip strong {
     font-size: 13px !important;
+    line-height: 1.3 !important;
     white-space: normal !important;
     overflow: visible !important;
     text-overflow: clip !important;
-    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .mt-celula-auto strong {
@@ -384,13 +493,47 @@
     line-height: 1.35 !important;
   }
 
-  /* O relogio "UTC auto" no topo darfoid nao pode ser cortado na direita. */
-  .topnav-status,
+  /* TOPO: em 360px os tres estados + o relogio nao cabem numa linha so.
+     A barra passa a quebrar em linhas curtas, com o relogio alinhado a
+     direita, em vez de o texto invadir o chip de fuso (MEDIDO: "FLEET"
+     encostava no "UTC-3"). */
+  .topbar {
+    height: auto !important;
+    min-height: 48px !important;
+    flex-wrap: wrap !important;
+    gap: 4px 10px !important;
+    padding: 6px 12px !important;
+  }
+
+  .topnav-status {
+    flex: 1 1 auto !important;
+    flex-wrap: wrap !important;
+    min-width: 0 !important;
+    gap: 2px 10px !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    white-space: normal !important;
+  }
+
+  /* Cada estado pode quebrar dentro de si: "EA: no gráfico · FLEET" e uma
+     frase, nao um token unico. Nada de nowrap forcado. */
+  .topnav-status > *,
+  .topnav-status span {
+    white-space: normal !important;
+    min-width: 0 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .topnav-fuso {
+    flex: 0 0 auto !important;
+    margin-left: auto;
+  }
+
   .utc-clock,
   .clock-chip {
     flex-shrink: 1 !important;
     min-width: 0 !important;
-    white-space: normal !important;
+    white-space: nowrap !important;
     overflow: visible !important;
   }
 
@@ -402,26 +545,42 @@
   }
 
   .sidebar .nav-label {
+    /* 6 itens em 360px = ~58px por rotulo. 10px com -0.2px de kerning cabe
+       "Calendário" inteiro; 9px era ilegivel (relato do dono). */
     font-size: 10px !important;
-    line-height: 1.1 !important;
+    line-height: 1.15 !important;
     white-space: nowrap !important;
-    /* "Configuracao" cortado em "Configurac..." na barra de 6 itens:
-       reduzir 1px e permitir encolher o texto evita o ellipsis. */
-    font-size: 9px !important;
-    letter-spacing: -0.3px !important;
+    letter-spacing: -0.2px !important;
     max-width: 100% !important;
     overflow: hidden !important;
-    text-overflow: clip !important;
+    text-overflow: ellipsis !important;
   }
 
-  /* Topo: "WS Offline" e "IA: Inativo" nao podem quebrar em duas linhas. */
-  .topnav-status > *,
-  .topnav-status span {
-    white-space: nowrap !important;
+  /* ---------- 7.1 Sub-abas do robo: rolagem lateral curta ---------- */
+  /* Em 360px, "Operação Modelos Risco Operações" nao cabe: a ultima aba era
+     cortada na borda. A faixa rola na horizontal (toque), cada aba mantem o
+     rotulo inteiro e a ativa continua visivel. */
+  .robo-sub-abas {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 2px !important;
   }
-  .topnav-status {
-    gap: 8px !important;
-    font-size: 11px !important;
+
+  .robo-sub-abas::-webkit-scrollbar {
+    display: none;
+  }
+
+  .robo-sub-aba {
+    flex: 0 0 auto !important;
+    min-height: 38px !important;
+    padding: 8px 12px !important;
+    font-size: 12.5px !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    letter-spacing: 0.01em !important;
   }
 
   /* Barra inferior fixa (MobileBottomNav): 6 alvos iguais, sem rotulo
@@ -549,6 +708,41 @@
     font-size: 12px !important;
   }
 
+  /* FILTROS DO HISTORICO: uma coluna. Em duas, o campo Ativo ficava
+     espremido e a contagem ("Exibindo 157 operacoes...") ocupava a quarta
+     celula ao lado do Periodo, parecendo texto solto no meio do cartao. */
+  .history-filter-card .history-filters {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+    align-items: stretch !important;
+  }
+
+  .history-filter-card .history-count {
+    grid-column: 1 / -1;
+    border-left: 0 !important;
+    padding: 2px 0 0 !important;
+    font-size: 12px;
+    gap: 3px 6px;
+  }
+
+  /* Cada linha da tabela carrega data-label: o cabecalho de 13 colunas so
+     virava uma legenda enorme antes dos dados. */
+  .history-deals thead {
+    display: none !important;
+  }
+
+  .history-deals .hist-dia-faixa th {
+    display: block !important;
+    width: 100% !important;
+    padding: 6px 10px !important;
+    font-size: 12px !important;
+    letter-spacing: 0.06em;
+  }
+
+  .history-deals tbody tr:not(.hist-dia-faixa) {
+    padding: 6px 0 !important;
+  }
+
   /* A faixa de dia e a legenda do cabecalho nao podem rolar junto nem
      sombrar a linha: o `top` das regras do desktop e inutil quando o thead
      virou bloco. */
@@ -638,5 +832,102 @@
   .tabela-conexoes .conexao-acoes {
     justify-content: flex-start !important;
     margin-top: 4px;
+  }
+}
+
+/*
+  CELULAR DEITADO (modo horizontal) - 22/12/2026
+  ==============================================
+  As regras de cima foram escritas para a leitura VERTICAL (coluna unica).
+  Deitado, o aparelho tem ~760px de largura utila: tabela de verdade cabe e
+  o operador prefere comparar colunas a empilhar cartoes. Aqui so o que e
+  necessario para a tela deitada nao virar desktop espremido:
+  - a barra superior continua quebravel (mesmo defeito de sobreposicao);
+  - o conteudo reserva a altura da barra inferior fixa (64px);
+  - tabelas largas rolam DENTRO do proprio wrap, sem empurrar a pagina.
+*/
+@media (max-width: 900px) and (orientation: landscape) {
+  .topbar {
+    height: auto !important;
+    min-height: 44px !important;
+    flex-wrap: wrap !important;
+    gap: 2px 10px !important;
+    padding: 4px 12px !important;
+  }
+
+  .topnav-status {
+    flex-wrap: wrap !important;
+    min-width: 0 !important;
+    gap: 2px 10px !important;
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+    white-space: normal !important;
+  }
+
+  .topnav-status > *,
+  .topnav-status span {
+    white-space: normal !important;
+    min-width: 0 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .topnav-fuso {
+    margin-left: auto;
+  }
+
+  .content {
+    padding: 8px 12px calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Deitado ha largura: rolagem horizontal controlada em vez de cartoes. */
+  .table-scroll,
+  .tbl-wrap {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .mt-status-strip {
+    display: flex !important;
+    flex-wrap: wrap !important;
+  }
+
+  .mt-status-strip > span,
+  .mt-celula {
+    flex: 1 1 25% !important;
+    min-width: 25% !important;
+  }
+}
+
+/* CELULAR ESTREITO (<=380px): a escala desce ao minimo legivel sem cortar
+   texto. Vale para aparelhos como o A05s em modo economico de tela. */
+@media (max-width: 380px) and (orientation: portrait) {
+  .content {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    font-size: 14.5px;
+  }
+
+  .content .card {
+    padding: 10px !important;
+  }
+
+  .robo-sub-aba {
+    padding: 8px 9px !important;
+    font-size: 12px !important;
+  }
+
+  .mt-status-strip > span,
+  .mt-celula {
+    padding: 4px 7px !important;
+  }
+
+  .mt-celula strong,
+  .mt-status-strip strong {
+    font-size: 12.5px !important;
+  }
+
+  .mobile-bottom-nav-label {
+    font-size: 9.5px !important;
+    letter-spacing: -0.3px !important;
   }
 }
