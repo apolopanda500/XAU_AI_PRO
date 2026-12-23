@@ -461,7 +461,7 @@
   .mt5-table th,
   .mt5-table td {
     white-space: normal !important;
-    font-size: 13px !important;
+    font-size: 13.5px !important;
   }
 
   /* Tabela de posicoes: rolagem horizontal controlada, com sombra lateral
@@ -638,6 +638,39 @@
   }
   .grafico-viewport .price-chart:not(:fullscreen) .market-chart-canvas {
     max-height: 420px !important;
+  }
+
+  /* CALENDARIO: a faixa de dias rola com encaixe e cartao inteiro visivel
+     (antes o proximo dia aparecia cortado pela metade na borda). */
+  .cal-dias {
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    gap: 6px !important;
+    padding: 6px 10px !important;
+  }
+
+  .cal-dias::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cal-dia {
+    scroll-snap-align: start;
+    flex: 0 0 auto;
+    min-width: 92px !important;
+    min-height: 62px;
+    padding: 5px 8px !important;
+  }
+
+  .cal-dia-relato {
+    font-size: 9.5px !important;
+  }
+
+  .cal-dia-nome {
+    font-size: 10.5px !important;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
