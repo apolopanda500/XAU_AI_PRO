@@ -49,8 +49,11 @@ _FAIL_COOLDOWN = 25.0
 _fail_until = 0.0
 
 #: Timeout total da chamada ao PC (conexao + leitura). O terminal do PC as
-#: vezes demora alguns segundos para responder o heartbeat; 4 s era curto.
-PROXY_TIMEOUT = 10.0
+#: vezes demora alguns segundos para responder o heartbeat; 4 s era curto e
+#: 10 s ficou no limite: MEDIDO 23/12/2026, a primeira chamada fria de
+#: /api/ea/status pelo Worker levou 9,98 s (depois, 0,3 s). 15 s da folga
+#: sem prender o app, porque falha de conexao real ainda cai no cooldown.
+PROXY_TIMEOUT = 15.0
 
 #: `/api/universal/assets` devolve o catalogo completo da corretora (~4,5 MB)
 #: e leva ~6 s para montar no PC: timeout proprio, bem maior.
