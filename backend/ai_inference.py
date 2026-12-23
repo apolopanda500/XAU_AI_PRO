@@ -334,11 +334,29 @@ def candidatos_de_simbolo(simbolo: str) -> list[str]:
     """Formas do mesmo ativo onde pode haver artefato (`BTCUSDT_H1`...).
 
     Ordem: o pedido literal primeiro (um `BTCUSDT_H1.pkl` treinado na
-    exchange vence o alias); depois as formas no quote do terminal.
+    exchange vence o alias); depois as formas no quote do terminal; por
+    ultimo o MULTI da CLASSE (23/12/2026).
+
+    O MULTI vem por ultimo porque e o mais generico: um `GOLD_M15.pkl`
+    proprio sempre vence o `MULTI_METALS`. Sem ele na lista, o GOLD (ouro da
+    XM) dizia "modelo nao publicado ou ausente" mesmo com o modelo da classe
+    treinado e publicavel - a IA nunca ligava para os ativos negociados.
     """
     from backend.symbols import formas as _formas
 
-    return _formas(simbolo)
+    saida = _formas(simbolo)
+    try:
+        from backend import asset_classes as _ac
+
+        classe = _ac.classe_de(simbolo)
+        if classe in _ac.CLASSES_COM_DADO:
+            multi = _ac.nome_do_modelo_multi(classe)
+            if multi not in saida:
+                saida.append(multi)
+    except (KeyError, ValueError):
+        # Classe desconhecida nao inventa candidato: fica so o que existe.
+        pass
+    return saida
 
 
 def _nome_de_artefato(simbolo: str, timeframe: str) -> str | None:
