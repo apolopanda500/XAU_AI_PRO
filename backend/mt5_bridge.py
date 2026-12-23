@@ -28,6 +28,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import Request
 from fastapi.responses import Response
@@ -225,7 +226,10 @@ async def encaminhar(request: Request) -> Response | None:
         return None
 
     url_base, token = config()
-    destino = f"{url_base}{path}"
+    # `request.url.path` ja vem DECODIFICADO pelo Starlette (espacos, @, :)
+    # e http.client recusa URL com espaco ("URL can't contain control
+    # characters" - medido no teste de conexao). Reencoda mantendo as barras.
+    destino = f"{url_base}{quote(path, safe='/')}"
     if request.url.query:
         destino += f"?{request.url.query}"
 

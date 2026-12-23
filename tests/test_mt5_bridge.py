@@ -180,6 +180,41 @@ def test_timeout_de_uma_rota_nao_derruba_a_ponte(ponte, monkeypatch):
     assert mt5_bridge._fail_until == 0.0
 
 
+def test_path_com_espaco_e_reencodado_na_url_do_pc(ponte, monkeypatch):
+    """Caminho decodificado (espaco, @, :) nao pode virar URL invalida."""
+    up, tk = ponte
+    up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
+    tk.write_text("token-do-pc", encoding="utf-8")
+    visto: dict[str, str] = {}
+
+    def captura(url, *_a, **_k):
+        visto["url"] = url
+        return (200, b"{}", "application/json")
+
+    monkeypatch.setattr(mt5_bridge, "_requisitar", captura)
+
+    class FakeURL:
+        path = "/api/connections/mt5:forex:Demo Account @ XMGlobal-MT5 6/test"
+        query = ""
+
+    class FakeReq:
+        url = FakeURL()
+        method = "POST"
+        headers = {}
+
+        async def body(self):
+            return b"{}"
+
+    import asyncio
+
+    resposta = asyncio.run(mt5_bridge.encaminhar(FakeReq()))  # type: ignore[arg-type]
+    assert resposta is not None
+    vista_url = visto["url"]
+    assert vista_url
+    assert " " not in vista_url
+    assert "mt5%3Aforex%3ADemo%20Account%20%40%20XMGlobal-MT5%206/test" in vista_url
+
+
 def test_estado_devolve_diagnostico(ponte):
     up, tk = ponte
     up.write_text("https://pc-teste.trycloudflare.com", encoding="utf-8")
