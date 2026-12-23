@@ -63,6 +63,12 @@ def test_comando_nunca_atravessa(ponte):
     assert not mt5_bridge.deve_encaminhar("/api/auto/start", "POST")
     assert not mt5_bridge.deve_encaminhar("/api/auto/stop", "POST")
     assert mt5_bridge.deve_encaminhar("/api/auto/config", "POST")
+    # Teste de conexao e leitura contra o terminal: so o PC tem MT5.
+    assert mt5_bridge.deve_encaminhar("/api/connections/mt5%3Aforex%3ADemo/test", "POST")
+    # O resto de /api/connections continua na VM (nao ha escrita passando).
+    assert not mt5_bridge.deve_encaminhar("/api/connections", "POST")
+    assert not mt5_bridge.deve_encaminhar("/api/connections/mt5%3Aforex%3ADemo", "PUT")
+    assert not mt5_bridge.deve_encaminhar("/api/connections/mt5%3Aforex%3ADemo", "DELETE")
 
 
 def test_rotas_locais_nunca_atravessam(ponte):

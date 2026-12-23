@@ -148,10 +148,13 @@ def habilitado() -> bool:
 def deve_encaminhar(path: str, method: str) -> bool:
     """Decide se a requisicao vai para o PC.
 
-    Somente leitura (GET/HEAD), com UMA excecao segura: configurar o par,
-    periodo e limites em `/api/auto/config` (POST) precisa valer no mesmo
-    motor que responde `/api/auto/state`. Sem isso a escolha do par feita no
-    celular ficava so na VM e o GET (vindo do PC) devolvia o estado vazio.
+    Somente leitura (GET/HEAD), com excecoes que NAO enviam ordem:
+    - `/api/auto/config` (POST): configurar par, periodo e limites precisa
+      valer no mesmo motor que responde `/api/auto/state`; sem isso a escolha
+      do par feita no celular ficava so na VM e o GET (do PC) vinha vazio.
+    - `/api/connections/<id>/test` (POST): valida a conexao contra o terminal,
+      que so existe no PC. Na VM o handler estourava (502) porque nao tem MT5.
+
     Ordens, start/stop e qualquer outro comando continuam na VM, onde as
     travas de risco valem.
     """
@@ -163,6 +166,8 @@ def deve_encaminhar(path: str, method: str) -> bool:
             return False
         return habilitado()
     if (path, metodo) in ROTAS_ESCRITA_SEGURAS:
+        return habilitado()
+    if metodo == "POST" and path.startswith("/api/connections/") and path.endswith("/test"):
         return habilitado()
     return False
 
