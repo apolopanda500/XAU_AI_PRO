@@ -632,12 +632,19 @@
     min-height: 240px;
   }
 
-  /* Grafico com altura numerica (PriceChart) e teto duro no celular. */
+  /* Grafico com altura numerica (PriceChart). SEM teto de CSS: o teto aqui
+     RECORTAVA o canvas (o JS podia criar 502px e a regra cortava em 420 -
+     grafico quebrado na tela). Quem limita e o proprio JS (clamp 280-640). */
   .grafico-viewport .market-chart-wrap {
     height: auto !important;
   }
-  .grafico-viewport .price-chart:not(:fullscreen) .market-chart-canvas {
-    max-height: 420px !important;
+
+  /* Descricao do indicador: quebra em linhas em vez de sumir no corte. */
+  .indicador-item-mede {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    max-width: 100% !important;
   }
 
   /* CALENDARIO: a faixa de dias rola com encaixe e cartao inteiro visivel
@@ -687,6 +694,18 @@
   .num,
   .kpi-value {
     font-variant-numeric: tabular-nums;
+  }
+  /* MEDIDO 23/12/2026 em 800x1280: o piso de 800px do `.compact-table` mais o
+     padding do cartao deixava a tabela com 958px - a ultima coluna ficava
+     fora da tela. Aqui ela encolhe e o texto quebra em vez de vazar. */
+  .compact-table {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .tbl th,
+  .tbl td {
+    white-space: normal !important;
   }
 }
 
@@ -962,5 +981,17 @@
   .mobile-bottom-nav-label {
     font-size: 9.5px !important;
     letter-spacing: -0.3px !important;
+  }
+}
+
+/* TELAS ESTREITAS EM QUALQUER ORIENTACAO (paisagem/tablet): a descricao do
+   indicador quebra em linhas em vez de sumir no corte. Medido 23/12/2026:
+   em 760x360 e 800x1280 o texto era cortado com overflow escondido. */
+@media (max-width: 900px) {
+  .indicador-item-mede {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    max-width: 100% !important;
   }
 }

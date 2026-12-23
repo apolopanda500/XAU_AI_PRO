@@ -229,6 +229,31 @@ export default function ConnectionSettings() {
     linha.broker === escopo.broker &&
     (idEscolhido ? idEscolhido === linha.id : linha.market === escopo.market);
 
+  /*
+    UMA CONTA, NOVE MERCADOS (23/12/2026)
+    =====================================
+    O MT5 expoe a MESMA conta numa conexao por mercado (forex, metais,
+    indices...). A tabela listava "Demo Account @ XMGlobal-MT5 6 ·
+    1302510369" NOVE vezes, cada uma com o proprio "Usar esta conta" - o dono
+    leu como CONTAS FANTASMAS, e com razao: nada na tela dizia que era a
+    mesma conta.
+
+    Agrupado por conta: os mercados viram chips (trocam o mercado ativo do
+    app) e as acoes valem para o mercado escolhido. Nenhuma linha e
+    escondida - continua sendo possivel testar, desativar ou excluir cada
+    mercado, mas a tela mostra UMA conta.
+  */
+  const gruposMt5 = useMemo(() => {
+    const mapa = new Map<string, Connection[]>();
+    for (const row of rows) {
+      if (row.broker !== 'mt5') continue;
+      const conta = row.id.split(':').slice(2).join(':') || row.id;
+      mapa.set(conta, [...(mapa.get(conta) ?? []), row]);
+    }
+    return [...mapa.entries()];
+  }, [rows]);
+  const outrasLinhas = useMemo(() => rows.filter((row) => row.broker !== 'mt5'), [rows]);
+
   const action = async (id: string, command: 'test' | 'activate' | 'deactivate') => {
     setVerified((values) => ({ ...values, [id]: 'Não verificada' }));
     await connectionAction(id, command);
@@ -525,7 +550,80 @@ export default function ConnectionSettings() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
+            {gruposMt5.map(([conta, linhas]) => {
+              const atual = linhas.find((l) => l.market === market) ?? linhas[0];
+              const uso = linhas.some((l) => emUso(l));
+              return (
+                <tr key={`mt5:${conta}`}>
+                  <td data-label="Conexão">{conta}</td>
+                  <td data-label="Corretora">MT5</td>
+                  <td data-label="Mercado">
+                    <span className="mercados-chips">
+                      {linhas.map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          className={`chip chip-mercado${l.market === atual.market ? ' ok' : ''}`}
+                          onClick={() => setMarket(l.market)}
+                          title={
+                            emUso(l)
+                              ? `${l.market} (em uso pelo app)`
+                              : `Escolher o mercado ${l.market}`
+                          }
+                        >
+                          {l.market}
+                        </button>
+                      ))}
+                    </span>
+                  </td>
+                  <td data-label="Estado">
+                    {uso
+                      ? 'Em uso'
+                      : atual.active === false
+                        ? 'Desativada'
+                        : (verified[atual.id] ?? 'Salva · não verificada')}
+                  </td>
+                  <td data-label="Ações">
+                    <div className="conexao-acoes">
+                      <button
+                        disabled={busy}
+                        className="btn xs ghost"
+                        onClick={() => void run(() => action(atual.id, 'test'))}
+                      >
+                        Testar leitura
+                      </button>
+                      <EditarConexao linha={atual} aoTerminar={load} />
+                      {emUso(atual) ? (
+                        <span className="chip ok" title="A conta que o ROBÔ usa">
+                          Em uso
+                        </span>
+                      ) : (
+                        <button
+                          disabled={busy}
+                          className="btn xs"
+                          onClick={() => escolherConta(atual)}
+                          title="O ROBÔ passa a usar esta conta no mercado escolhido"
+                        >
+                          Usar esta conta
+                        </button>
+                      )}
+                      <button
+                        disabled={busy}
+                        className="btn xs ghost"
+                        onClick={() =>
+                          void run(() =>
+                            action(atual.id, atual.active === false ? 'activate' : 'deactivate'),
+                          )
+                        }
+                      >
+                        {atual.active === false ? 'Ativar' : 'Desativar'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {outrasLinhas.map((row) => (
               <tr key={row.id}>
                 {/*
                   ROTULO POR CELULA (25/11/2026): no celular a tabela vira
