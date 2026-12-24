@@ -1583,6 +1583,7 @@ useEffect(() => {
       const ts = chart?.timeScale();
       if (!chart || !ts) return;
       if (e.cancelable) e.preventDefault();
+      e.stopImmediatePropagation();
       const faixa = ts.getVisibleLogicalRange();
       if (!faixa) return;
 
@@ -1621,8 +1622,9 @@ useEffect(() => {
         ts.setVisibleLogicalRange({ from: faixa.from + barras, to: faixa.to + barras });
       }
     };
-    el.addEventListener('wheel', aoRolar, { passive: false });
-    return () => el.removeEventListener('wheel', aoRolar);
+    // capture:true garante que o zoom roda antes de qualquer scroll pai/WebView2.
+    el.addEventListener('wheel', aoRolar, { passive: false, capture: true });
+    return () => el.removeEventListener('wheel', aoRolar, { capture: true } as EventListenerOptions);
   }, [larguraEscalaPreco, precoPorPixel, sobreEscalaDePreco, recalcularEscalaPreco]);
 
   /*
