@@ -68,6 +68,19 @@ import './theme/guardian.css';
 // vence as folhas que inventaram valores proprios. Ver theme/scale.css.
 import './theme/scale.css';
 
+// Bloqueia o menu genérico do WebView/navegador em áreas não editáveis.
+// O gráfico abre o próprio menu e já chama preventDefault no contextmenu.
+if (typeof document !== 'undefined') {
+  document.addEventListener('contextmenu', (e) => {
+    const target = e.target as HTMLElement | null;
+    const isEditable =
+      target?.tagName === 'INPUT' ||
+      target?.tagName === 'TEXTAREA' ||
+      target?.isContentEditable === true;
+    if (!isEditable) e.preventDefault();
+  });
+}
+
 // TOKENS DA FIGMA — carregados por ULTIMO de todos.
 //
 // A ordem e o que faz a Figma ganhar: este arquivo vem depois do

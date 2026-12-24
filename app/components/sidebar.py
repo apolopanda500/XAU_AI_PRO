@@ -13,10 +13,26 @@ Design:
 """
 from __future__ import annotations
 
+import json
 import tkinter as tk
+from pathlib import Path
 from typing import Callable
 
 from app.theme.xau_dark import Theme
+
+
+def _read_version() -> str:
+    root = Path(__file__).resolve().parent.parent.parent
+    try:
+        return str(json.loads((root / "Docs" / "version.json").read_text(encoding="utf-8")).get("version", ""))
+    except Exception:
+        try:
+            return (root / "VERSION").read_text(encoding="utf-8").strip()
+        except Exception:
+            return ""
+
+
+_VERSION = _read_version()
 
 # (chave, rótulo, ícone)
 NAV_ITEMS: list[tuple[str, str, str]] = [
@@ -126,7 +142,7 @@ class Sidebar(tk.Frame):
         self.logo_label = tk.Label(logo, text="XAU", bg=Theme.PANEL,
                                    fg=Theme.PRIMARY, font=(Theme.FONT_FAMILY, 16, "bold"))
         self.logo_label.pack(anchor="w", padx=16)
-        self.brand_label = tk.Label(logo, text="v1.2.4", bg=Theme.PANEL,
+        self.brand_label = tk.Label(logo, text=(f"v{_VERSION}" if _VERSION else ""), bg=Theme.PANEL,
                                     fg=Theme.TEXT_MUTED, font=(Theme.FONT_FAMILY, 8))
         self.brand_label.pack(anchor="w", padx=16)
         tk.Frame(self, bg=Theme.BORDER, height=1).pack(fill="x", padx=10, pady=8)
@@ -199,11 +215,12 @@ class Sidebar(tk.Frame):
         self.configure(width=self._widths[expanded])
         for _key, item in self._items.items():
             item.show_text(expanded)
+        ver = f"v{_VERSION}" if _VERSION else ""
         if expanded:
-            self.brand_label.configure(text="v1.2.4 · Trading Desk")
+            self.brand_label.configure(text=(f"{ver} - Trading Desk" if ver else "Trading Desk"))
             self.logo_label.configure(text="XAU AI PRO")
         else:
-            self.brand_label.configure(text="v1.2.4")
+            self.brand_label.configure(text=ver)
             self.logo_label.configure(text="XAU")
 
     # ------------------------------------------------------------------

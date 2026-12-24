@@ -1586,8 +1586,21 @@ useEffect(() => {
       const faixa = ts.getVisibleLogicalRange();
       if (!faixa) return;
 
-      if (e.ctrlKey || e.metaKey) {
-        if (e.deltaY === 0) return;
+      if (sobreEscalaDePreco(e.clientX)) {
+        const px = precoPorPixel();
+        if (px > 0) {
+          // Roda pra BAIXO = escala desce = precos menores na tela, como a
+          // barra de rolagem de qualquer janela.
+          deslocamentoPreco.current -= e.deltaY * px;
+          recalcularEscalaPreco();
+        }
+        return;
+      }
+
+      // ZOOM DIRETO NA RODA (sem Shift/Ctrl): roda para cima aproxima, para
+      // baixo afasta, ancorado na posicao do cursor. O arraste com botao
+      // esquerdo continua responsavel pelo pan horizontal (pressedMouseMove).
+      if (e.deltaY !== 0) {
         const rect = el.getBoundingClientRect();
         const largura = Math.max(1, rect.width - larguraEscalaPreco());
         const rel = Math.min(1, Math.max(0, (e.clientX - rect.left) / largura));
@@ -1600,22 +1613,8 @@ useEffect(() => {
         return;
       }
 
-      if (sobreEscalaDePreco(e.clientX)) {
-        const px = precoPorPixel();
-        if (px > 0) {
-          // Roda pra BAIXO = escala desce = precos menores na tela, como a
-          // barra de rolagem de qualquer janela.
-          deslocamentoPreco.current -= e.deltaY * px;
-          recalcularEscalaPreco();
-        }
-        return;
-      }
-
-      // Rolar o grafico. `deltaX` (touchpad) manda quando existe; a roda
-      // comum so manda `deltaY`. VELOCIDADE_ROLAGEM: 1,5px por unidade contra
-      // os 0,8px da rolagem nativa — quase o dobro, e roda de VERDADE onde
-      // antes so existia zoom.
-      const bruto = e.deltaX !== 0 ? -e.deltaX : e.deltaY;
+      // Touchpad horizontal (deltaX) rola o tempo.
+      const bruto = e.deltaX !== 0 ? -e.deltaX : 0;
       const barra = ts.options().barSpacing || 6;
       const barras = (bruto * VELOCIDADE_ROLAGEM) / barra;
       if (barras !== 0) {

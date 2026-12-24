@@ -33,7 +33,7 @@ class DataPipeline:
 
     def remove_duplicates(self) -> DataPipeline:
         self.df.drop_duplicates(
-            subset=["Time", "Open", "High", "Low", "Close"],
+            subset=[c for c in ("Time", "Symbol", "Open", "High", "Low", "Close") if c in self.df.columns],
             inplace=True,
         )
         return self

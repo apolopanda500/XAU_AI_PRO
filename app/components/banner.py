@@ -29,6 +29,8 @@ class TabBanner(tk.Canvas):
     """Banner com arte tematica + particulas interativas."""
 
     N_PARTICLES = 0
+    TICK_MS = 33
+    IDLE_TICK_MS = 250
 
     def __init__(self, parent, key: str, height: int = 110, **kw):
         self._neon = NEON.get(key, "#00e5ff")

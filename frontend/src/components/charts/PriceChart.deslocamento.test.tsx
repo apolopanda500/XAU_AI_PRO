@@ -208,24 +208,26 @@ describe('as opcoes que deixam o grafico SOLTO', () => {
   });
 });
 
-describe('a roda sobre o GRAFICO: rolagem do tempo, rapida', () => {
-  it('deltaY rola 25 barras por passada (1,5px/unidade contra 0,8px do nativo)', async () => {
+describe('a roda sobre o GRAFICO: zoom direto (sem Shift)', () => {
+  it('deltaY da zoom na janela visivel ancorado no ponteiro (sem precisar de Ctrl)', async () => {
     const el = await renderarEPronto();
     const ev = rolar(el, { deltaY: 100, clientX: 400, clientY: 300 });
     // Sem preventDefault a pagina rola junto com o grafico.
     expect(ev.defaultPrevented).toBe(true);
-    // 100 * 1.5 / barSpacing(6) = 25 barras a mais (pra frente no tempo).
-    expect(precos()).toEqual({ from: 25, to: 75 });
+    // Zoom out (deltaY>0): ancora = 27.027 (rel=400/740), fator=1.12.
+    const faixa = precos() as { from: number; to: number };
+    expect(faixa.from).toBeCloseTo(-3.2432432432432456, 5);
+    expect(faixa.to).toBeCloseTo(52.75675675675676, 5);
   });
 
-  it('deltaX (touchpad) rola o mesmo eixo, com o sinal natural', async () => {
+  it('deltaX (touchpad) rola o tempo no eixo horizontal', async () => {
     const el = await renderarEPronto();
     rolar(el, { deltaX: -60, deltaY: 0, clientX: 400, clientY: 300 });
     // 60 * 1.5 / 6 = 15 barras.
     expect(precos()).toEqual({ from: 15, to: 65 });
   });
 
-  it('PROVA NEGATIVA: rolar o grafico NAO mexe na escala vertical', async () => {
+  it('PROVA NEGATIVA: zoom com a roda NAO mexe na escala vertical', async () => {
     const el = await renderarEPronto();
     rolar(el, { deltaY: 100, clientX: 400, clientY: 300 });
     expect(provedor()(() => faixaBase())).toEqual(faixaBase());

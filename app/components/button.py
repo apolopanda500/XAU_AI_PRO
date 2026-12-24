@@ -46,6 +46,7 @@ class ProButton(tk.Canvas):
         super().__init__(parent, bg=parent["bg"], highlightthickness=0,
                          cursor="hand2" if command else "arrow")
         self._command = command
+        self._variant = variant
         self._spec = spec
         self._radius = radius
         self._text = text
@@ -125,6 +126,25 @@ class ProButton(tk.Canvas):
 
     def set_text(self, text: str) -> None:
         self._text = text
+        self._draw(self._spec["bg"])
+
+    def _refresh_theme(self) -> None:
+        """Reconstroi cores a partir do Theme atual (troca de tema em runtime)."""
+        variants = {
+            "PRIMARY": {"bg": Theme.PRIMARY_DARK, "bg_hover": Theme.PRIMARY,
+                        "bg_pressed": "#005ecb", "fg": "#ffffff", "outline": Theme.BORDER_LIGHT},
+            "SUCCESS": {"bg": Theme.SUCCESS_DARK, "bg_hover": Theme.SUCCESS,
+                        "bg_pressed": "#0a9a43", "fg": "#ffffff", "outline": Theme.BORDER_LIGHT},
+            "DANGER": {"bg": Theme.DANGER_DARK, "bg_hover": Theme.DANGER,
+                       "bg_pressed": "#a02038", "fg": "#ffffff", "outline": Theme.BORDER_LIGHT},
+            "GHOST": {"bg": Theme.PANEL, "bg_hover": Theme.CARD_HOVER,
+                      "bg_pressed": Theme.CARD, "fg": Theme.TEXT_SECONDARY, "outline": Theme.BORDER},
+        }
+        self._spec = variants.get(self._variant, variants["PRIMARY"])
+        try:
+            self.configure(bg=self.master["bg"])
+        except Exception:
+            pass
         self._draw(self._spec["bg"])
 
 

@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from app.theme.xau_dark import Theme
+from app.components.button import BuyButton, SellButton
 
 
 class Card(tk.Frame):
@@ -206,27 +207,5 @@ class AccentButton(tk.Button):
         )
 
 
-class BuyButton(tk.Button):
-    """Botão de compra (verde)."""
+# BuyButton/SellButton reexportados de app.components.button (fonte unica).
 
-    def __init__(self, parent, text: str = "COMPRAR", command=None, width: int = 14, **kwargs):
-        super().__init__(
-            parent, text=text, command=command, width=width,
-            bg=Theme.SUCCESS, fg=Theme.TEXT, font=(Theme.FONT_FAMILY, 9, "bold"),
-            relief="flat", cursor="hand2", borderwidth=0, highlightthickness=0,
-            activebackground=Theme.SUCCESS_DARK, activeforeground=Theme.TEXT,
-            **kwargs
-        )
-
-
-class SellButton(tk.Button):
-    """Botão de venda (vermelho)."""
-
-    def __init__(self, parent, text: str = "VENDER", command=None, width: int = 14, **kwargs):
-        super().__init__(
-            parent, text=text, command=command, width=width,
-            bg=Theme.DANGER, fg=Theme.TEXT, font=(Theme.FONT_FAMILY, 9, "bold"),
-            relief="flat", cursor="hand2", borderwidth=0, highlightthickness=0,
-            activebackground=Theme.DANGER_DARK, activeforeground=Theme.TEXT,
-            **kwargs
-        )
