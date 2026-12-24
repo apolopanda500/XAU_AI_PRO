@@ -2,6 +2,6 @@
   "name": "MetaTrader 5 Gateway MCP Server",
   "description": "Gateway local entre MCP e o terminal MetaTrader 5 (contas, posicoes, historico).",
   "type": "http",
-  "default_endpoint": "http://127.0.0.1:9001",
+  "default_endpoint": "http://127.0.0.1:9027",
   "enabled": true
 }

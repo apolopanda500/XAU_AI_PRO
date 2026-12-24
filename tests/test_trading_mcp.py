@@ -177,11 +177,11 @@ def test_gateway_explicito_vence_a_porta():
 def test_porta_invalida_volta_para_o_padrao():
     for estranho in ("9011abc", "0", "70000", "-1", " "):
         url = mcp.gateway_padrao({"XAU_GATEWAY_PORT": estranho})
-        assert url == "http://127.0.0.1:9001", (estranho, url)
+        assert url == "http://127.0.0.1:9027", (estranho, url)
 
 
 def test_ambiente_sem_nada_cai_no_padrao():
-    assert mcp.gateway_padrao({}) == "http://127.0.0.1:9001"
+    assert mcp.gateway_padrao({}) == "http://127.0.0.1:9027"
 
 
 def test_gateway_do_modulo_coerente_com_o_ambiente():

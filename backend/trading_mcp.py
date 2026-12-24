@@ -39,7 +39,7 @@ def gateway_padrao(environ) -> str:
     investigar o "gateway fora do ar" que estava no ar.
 
     A porta so e aceita se for numerica e pertencer a faixa valida; valor
-    estranho volta para 9001, que e o padrao do proprio gateway.
+    estranho volta para 9027, que e o padrao do proprio gateway.
     """
     explicito = str(environ.get("XAU_MCP_GATEWAY", "")).strip().rstrip("/")
     if explicito:
@@ -47,7 +47,7 @@ def gateway_padrao(environ) -> str:
     bruto = str(environ.get("XAU_GATEWAY_PORT", "")).strip()
     if bruto.isdigit() and 1 <= int(bruto) <= 65535:
         return f"http://127.0.0.1:{int(bruto)}"
-    return "http://127.0.0.1:9001"
+    return "http://127.0.0.1:9027"
 
 
 def _token_do_dotenv() -> str:

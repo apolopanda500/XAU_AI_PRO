@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Gestao do MT5 Gateway local (porta 9001).
+"""Gestao do MT5 Gateway local (porta do gateway).
 
 Inicia o servico backend/mt5_gateway.py em background junto com o app
 e garante que nao haja processo duplicado.
@@ -15,7 +15,11 @@ import time
 from pathlib import Path
 
 GATEWAY_HOST = "127.0.0.1"
-GATEWAY_PORT = 9001
+# A porta vem do ambiente (XAU_GATEWAY_PORT), padrao 9027.
+try:
+    GATEWAY_PORT = int(os.getenv("XAU_GATEWAY_PORT", "9027"))
+except ValueError:
+    GATEWAY_PORT = 9027
 
 
 def _gateway_script() -> Path:
@@ -152,7 +156,7 @@ def stop_gateway() -> None:
             out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=5)
             texto = (out.stdout or "").lower()
             for line in texto.splitlines():
-                if ":9001" in line and ("listening" in line or "escutando" in line):
+                if f":{GATEWAY_PORT}" in line and ("listening" in line or "escutando" in line):
                     pid = line.split()[-1].strip()
                     if pid.isdigit() and pid != str(os.getpid()):
                         subprocess.run(["taskkill", "/PID", pid, "/F"],

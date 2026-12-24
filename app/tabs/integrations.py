@@ -31,7 +31,7 @@ from app.integrations_client import (
 from app import updater
 from app.market_data import MarketData
 from app.mt5_robot import MT5Robot
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 ROOT = Path(__file__).resolve().parent.parent

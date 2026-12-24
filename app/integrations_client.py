@@ -303,7 +303,7 @@ def _endpoint_gateway_mt5(default_endpoint: str, salvo: str) -> str:
     MEDIDO em 25/10/2026: o gateway ativo escutava em **9011**
     (`XAU_GATEWAY_PORT` no ambiente, processo `mt5-gateway` pid 12044,
     `/health` -> 401) enquanto o catalogo e a config salva apontavam para
-    `http://127.0.0.1:9001` - que aqui estava LIVRE. O conector consultava a
+    `http://127.0.0.1:9027` - que aqui estava LIVRE. O conector consultava a
     porta errada, dois lados do mesmo dado divergindo (AGENTS.md §5), e o
     sintoma seria "gateway fora do ar" para um gateway no ar.
 
@@ -311,19 +311,19 @@ def _endpoint_gateway_mt5(default_endpoint: str, salvo: str) -> str:
     puro, e o mesmo resolver que ja corrigiu o lado do MCP em 22/10/2026.
     Nao ha segunda copia da regra de porta aqui.
 
-    So mexe no que ainda e DEFAULT DE FABRICA (o `9001` do `.json`, ou vazio).
+    So mexe no que ainda e DEFAULT DE FABRICA (o `http://127.0.0.1:9027` do `.json`, ou vazio).
     Porta que o operador digitou e respeitada: o ambiente vence o padrao, nao
     a escolha explicita.
     """
     atual = (salvo or default_endpoint or "").strip().rstrip("/")
-    if atual and atual != "http://127.0.0.1:9001":
+    if atual and atual != "http://127.0.0.1:9027":
         return atual
     try:
         from backend.trading_mcp import gateway_padrao  # noqa: PLC0415
 
         return gateway_padrao(os.environ)
     except Exception:  # noqa: BLE001
-        return "http://127.0.0.1:9001"
+        return "http://127.0.0.1:9027"
 
 
 def load_mcp_servers(

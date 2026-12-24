@@ -15,7 +15,7 @@ from app.config_manager import get_config
 from app.learning_engine import get_learning_engine
 from app.market_data import MarketData
 from app.mt5_robot import MT5Robot
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class RobotTab:

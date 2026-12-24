@@ -187,6 +187,7 @@ a = Analysis(
         'backend.guardian_engine',
         'backend.persistent_queue',
         'backend.trading_mcp',
+        'backend.mt5_bridge',
         'backend.copilot',
         'backend.copilot_data',
         'backend.backtest',

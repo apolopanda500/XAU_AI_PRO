@@ -20,7 +20,7 @@ def test_import_core_app() -> None:
     from app.core import XAUAProApp
     from app.components.sidebar import Sidebar
     from app.components.animated_bg import AnimatedBackground
-    from app.theme.mexc import Theme
+    from app.theme.xau_dark import Theme
     assert XAUAProApp
     assert Sidebar
     assert AnimatedBackground
@@ -139,7 +139,7 @@ def test_mcp_servers_arquivo_invalido_nao_vira_servidor_anonimo(tmp_path: Path) 
 
     (tmp_path / "bom.json").write_text(json.dumps({
         "name": "Servidor Bom", "description": "d", "type": "http",
-        "default_endpoint": "http://127.0.0.1:9001", "enabled": True,
+        "default_endpoint": "http://127.0.0.1:9027", "enabled": True,
     }), encoding="utf-8")
     (tmp_path / "quebrado.json").write_text("{isto nao e json", encoding="utf-8")
     (tmp_path / "lista.json").write_text(json.dumps(["nao", "e", "objeto"]), encoding="utf-8")
@@ -196,7 +196,7 @@ def test_catalogo_defeitos_da_o_motivo_de_arquivo_recusado(tmp_path: Path) -> No
     (tmp_path / "lista.json").write_text(json.dumps(["nao", "e", "objeto"]), encoding="utf-8")
     (tmp_path / "bom.json").write_text(json.dumps({
         "name": "Bom", "description": "d", "type": "http",
-        "default_endpoint": "http://127.0.0.1:9001", "enabled": True,
+        "default_endpoint": "http://127.0.0.1:9027", "enabled": True,
     }), encoding="utf-8")
 
     with patch(
@@ -273,7 +273,7 @@ def test_mcp_servers_endpoint_do_gateway_segue_o_ambiente(tmp_path: Path, monkey
     pasta.mkdir()
     (pasta / "mt5_gateway.json").write_text(json.dumps({
         "name": "MT5", "description": "d", "type": "http",
-        "default_endpoint": "http://127.0.0.1:9001", "enabled": True,
+        "default_endpoint": "http://127.0.0.1:9027", "enabled": True,
     }), encoding="utf-8")
 
     cfg = ConfigManager(tmp_path / "cfg" / "config.json")
@@ -295,7 +295,7 @@ def test_mcp_servers_endpoint_do_gateway_segue_o_ambiente(tmp_path: Path, monkey
     assert endpoint_salvo("http://127.0.0.1:9001") == "http://127.0.0.1:9001"
 
     monkeypatch.delenv("XAU_GATEWAY_PORT", raising=False)
-    assert endpoint_salvo("") == "http://127.0.0.1:9001"
+    assert endpoint_salvo("") == "http://127.0.0.1:9027"
 
 
 def test_mcp_tools_dispatcher_has_operational_connectors() -> None:

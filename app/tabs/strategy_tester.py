@@ -18,7 +18,7 @@ from typing import Callable
 
 from app.components.cards import Card, PrimaryButton, SecondaryButton, AccentButton
 from app.data.indicators import calculate, ALL_INDICATORS
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class StrategyTester(tk.Frame):

@@ -33,7 +33,7 @@ from app.market_store import (
     store_quotes,
 )
 from app.mt5_robot import MT5Robot
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 from app.components.button import ProButton
 from app.tabs.charts import ChartCanvas
 from app.data.assets import (get_default_symbols, search_assets, get_categories,

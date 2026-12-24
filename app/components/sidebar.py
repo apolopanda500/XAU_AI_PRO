@@ -16,7 +16,7 @@ from __future__ import annotations
 import tkinter as tk
 from typing import Callable
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 # (chave, rótulo, ícone)
 NAV_ITEMS: list[tuple[str, str, str]] = [

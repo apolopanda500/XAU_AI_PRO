@@ -220,6 +220,16 @@ class MT5Robot:
                    comment: str = "XAU_AI_PRO") -> dict[str, Any]:
         if not self.connected or not self.mt5:
             return {"ok": False, "error": "MT5 nao conectado"}
+        # Guardrails de risco: ordem sem Stop Loss e ordem com volume
+        # fora do limite configurado (trading.max_lot) sao recusadas.
+        if sl <= 0:
+            return {"ok": False, "error": "Stop Loss obrigatorio (> 0)"}
+        try:
+            max_lot = float(get_config().get("trading", "max_lot", default=0.5) or 0.5)
+        except (TypeError, ValueError):
+            max_lot = 0.5
+        if not (0 < float(volume) <= max_lot):
+            return {"ok": False, "error": f"Volume fora do limite (0 < volume <= {max_lot})"}
         try:
             magic = get_config().get("mt5", "magic_number", default=2026001)
             with mt5_lock:

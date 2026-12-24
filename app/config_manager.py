@@ -17,7 +17,7 @@ from backend.planos.caminhos import get_config_path
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "app_version": "1.2.4",
-    "theme": "mexc_dark",
+    "theme": "xau_dark",
     "language": "pt_BR",
     "session": None,
     "remember_me": False,
@@ -28,7 +28,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "futures": [],
         "mode": "spot",
         "provider": "auto",
-        "crypto_provider": "binance",
         "refresh_seconds": 1,
         "alert_change_pct": 2.0,
     },
@@ -80,7 +79,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "backend_port": 8000,
         "dashboard_port": 8501,
         "litellm_port": 4000,
-        "backend_url": "http://127.0.0.1:9001",
+        "backend_url": "http://127.0.0.1:9027",
         "backend_api_key": "",
         "ai_enabled": False,
         "ai_base_url": "",
@@ -105,8 +104,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "mcp": {
             "endpoint": "",
             "servers": {
-                "mt5_gateway": {"enabled": True, "endpoint": "http://127.0.0.1:9001", "api_key": ""},
-                "tradingview": {"enabled": True, "endpoint": "https://scanner.tradingview.com", "api_key": ""},
+                "mt5_gateway": {"enabled": True, "endpoint": "http://127.0.0.1:9027", "api_key": ""},
             },
         },
         "plugins_dir": "plugins",

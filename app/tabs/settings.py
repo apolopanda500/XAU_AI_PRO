@@ -15,7 +15,7 @@ from app.config_manager import get_config
 from app.market_data import MarketData
 from app.mt5_robot import MT5Robot
 from backend.planos.subscriptions import activate_local_plan, get_subscription, list_plans
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class SettingsTab:

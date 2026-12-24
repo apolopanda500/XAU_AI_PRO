@@ -1,4 +1,4 @@
-"""Testes de atualização diferencial da tabela (MexcTreeview.set_rows).
+"""Testes de atualização diferencial da tabela (XauTreeview.set_rows).
 
 Confirma que preço/PNL alterado, inclusão e remoção de linhas preservam a
 seleção e a fração de yview, sem destruir/recriar o conteúdo desnecessariamente.
@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from app.components.tables import MexcTreeview
+from app.components.tables import XauTreeview
 
 
 def _make(root_tk):
     columns = [("s", "Simbolo", 100), ("p", "Preco", 110)]
-    tv = MexcTreeview(root_tk, columns=columns, height=10)
+    tv = XauTreeview(root_tk, columns=columns, height=10)
     tv.pack(fill="both", expand=True)
     root_tk.update_idletasks()
     return tv

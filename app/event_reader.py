@@ -109,12 +109,26 @@ def read_events(limit: int = 10) -> list[dict[str, Any]]:
 
     rows: list[dict[str, Any]] = []
     try:
-        with p.open("r", encoding="utf-16", errors="replace") as f:
-            raw = f.read()
+        if p.stat().st_size > 65536:
+            # Arquivo grande (logs append-only): le apenas o cabecalho
+            # (primeira linha) e os ultimos 32 KB do arquivo, sem ler o resto.
+            with p.open("r", encoding="utf-16", errors="replace") as f:
+                f.seek(0)
+                header_line = f.readline()
+                f.seek(max(0, p.stat().st_size - 32768))
+                raw = f.read()
+            lines = [ln for ln in raw.splitlines() if ln.strip()]
+            if lines and "\ufffd" in lines[0]:
+                # o corte no meio de uma linha: descarta a parcial
+                lines = lines[1:]
+            if header_line.strip():
+                lines = [header_line.rstrip("\r\n")] + lines
+        else:
+            with p.open("r", encoding="utf-16", errors="replace") as f:
+                raw = f.read()
+            lines = [ln for ln in raw.splitlines() if ln.strip()]
     except Exception:
         return []
-
-    lines = [ln for ln in raw.splitlines() if ln.strip()]
     if not lines:
         return []
 

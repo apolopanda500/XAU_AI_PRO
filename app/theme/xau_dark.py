@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 
-class MexcTheme:
+class XauDarkTheme:
     # === FUNDOS ===
     BG = "#0a0b0e"
     BG_SECONDARY = "#0d1117"
@@ -99,7 +99,7 @@ class MexcTheme:
 
 
 # Alias para importação mais curta
-Theme = MexcTheme
+Theme = XauDarkTheme
 
 _THEME_CALLBACKS: list[Callable[[], None]] = []
 
@@ -173,7 +173,7 @@ _THEMES: dict[str, dict[str, str]] = {
 
 
 def apply_theme(name: str) -> None:
-    """Aplica um tema: atualiza os atributos da classe MexcTheme in-place."""
+    """Aplica um tema: atualiza os atributos da classe XauDarkTheme in-place."""
     name = (name or "dark").strip().lower()
     palette = _THEMES.get(name)
     if palette is None:
