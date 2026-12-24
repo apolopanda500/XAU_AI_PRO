@@ -164,10 +164,27 @@ class ChartCanvas(tk.Canvas):
         self.bind("<Button-1>", self._on_click)
         self.bind("<B1-Motion>", self._on_drag)
         self.bind("<ButtonRelease-1>", self._on_release)
+        # Zoom direto na roda (sem Shift) - Windows/macOS + Linux (Button-4/5)
         self.bind("<MouseWheel>", self._on_wheel)
+        self.bind("<Button-4>", lambda _e: self._zoom_by(1.1))
+        self.bind("<Button-5>", lambda _e: self._zoom_by(0.9))
         self.bind("<Motion>", self._on_motion)
         self.bind("<Leave>", self._on_leave)
         self.bind("<Delete>", lambda e: self.delete_selected())
+        # Menu de contexto profissional (botao direito)
+        self._ctx_menu = tk.Menu(
+            self, tearoff=0, bg=Theme.CARD, fg=Theme.TEXT,
+            activebackground=Theme.CARD_HOVER, activeforeground=Theme.PRIMARY,
+        )
+        self._ctx_menu.add_command(label="Aumentar zoom", command=lambda: self._zoom_by(1.2))
+        self._ctx_menu.add_command(label="Diminuir zoom", command=lambda: self._zoom_by(0.8))
+        self._ctx_menu.add_command(label="Centralizar / Resetar zoom", command=self._reset_view)
+        self._ctx_menu.add_separator()
+        self._ctx_menu.add_command(label="Alternar grade", command=self._toggle_grid)
+        self._ctx_menu.add_command(label="Alternar volume", command=self._toggle_volume)
+        self._ctx_menu.add_separator()
+        self._ctx_menu.add_command(label="Limpar desenhos", command=self.clear_drawings)
+        self.bind("<Button-3>", self._open_context_menu)
 
     # ---------------- API publica ----------------
     def set_data(self, candles, kind="candles"):
@@ -614,8 +631,36 @@ class ChartCanvas(tk.Canvas):
         self._drag_anchor = None
 
     def _on_wheel(self, event):
-        self._zoom = max(0.5, min(3.0, self._zoom * (1.1 if event.delta > 0 else 0.9)))
+        delta = getattr(event, "delta", 0)
+        if delta == 0:
+            return
+        self._zoom_by(1.1 if delta > 0 else 0.9)
+
+    def _zoom_by(self, factor: float) -> None:
+        self._zoom = max(0.5, min(3.0, self._zoom * factor))
         self._draw()
+
+    def _reset_view(self) -> None:
+        self._pan_x = 0.0
+        self._zoom = 1.0
+        self._draw()
+
+    def _toggle_grid(self) -> None:
+        self._grid = not self._grid
+        self._draw()
+
+    def _toggle_volume(self) -> None:
+        self._show_volume = not self._show_volume
+        self._draw()
+
+    def _open_context_menu(self, event) -> None:
+        try:
+            self._ctx_menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            try:
+                self._ctx_menu.grab_release()
+            except Exception:
+                pass
 
     def _on_motion(self, event):
         self._hover = (event.x, event.y)
