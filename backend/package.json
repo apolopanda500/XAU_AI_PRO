@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "eslint": "^10.16.0",
-    "globals": "^17.14.0"
+    "globals": "^17.15.0"
   },
   "overrides": {
     "nanoid": "5.1.16",
