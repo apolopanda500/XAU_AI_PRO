@@ -11,6 +11,7 @@ Seguranca: so baixa assets do repositorio oficial (owner/repo fixos).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -100,6 +101,9 @@ def find_update_asset(assets: list) -> dict[str, Any] | None:
         "name": chosen.get("name", ""),
         "url": chosen.get("browser_download_url", ""),
         "size": chosen.get("size", 0),
+        # GitHub passou a expor `digest` ("sha256:<hex>") por asset da API.
+        # Quando presente, o download e conferido antes de executar.
+        "digest": chosen.get("digest", "") or "",
     }
 
 
@@ -139,13 +143,26 @@ def check_update() -> dict[str, Any]:
 
 
 def download_asset(url: str, dest: Path,
-                   progress: Callable[[int, int], None] | None = None) -> dict[str, Any]:
-    """Baixa o asset com callback de progresso (baixados, total)."""
+                   progress: Callable[[int, int], None] | None = None,
+                   expected_digest: str = "") -> dict[str, Any]:
+    """Baixa o asset com callback de progresso (baixados, total).
+
+    `expected_digest` no formato "sha256:<hex>" (campo `digest` da API do
+    GitHub). Quando informado, o arquivo baixado e conferido por SHA-256 e
+    removido se divergir. Ausente nao bloqueia releases antigos sem digest.
+    """
     if not url.startswith(f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/"):
         return _res(False, error="URL de origem nao autorizada")
+    digest_esperado = ""
+    if expected_digest:
+        algo, _, hexdigest = str(expected_digest).partition(":")
+        if algo.lower() != "sha256" or len(hexdigest) != 64:
+            return _res(False, error="Digest do asset invalido")
+        digest_esperado = hexdigest.lower()
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
     req = urllib.request.Request(url, headers=_UA)
+    sha = hashlib.sha256()
     try:
         with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as fh:
             total = int(resp.headers.get("Content-Length", 0))
@@ -155,11 +172,17 @@ def download_asset(url: str, dest: Path,
                 if not chunk:
                     break
                 fh.write(chunk)
+                sha.update(chunk)
                 done += len(chunk)
                 if progress:
                     progress(done, total)
+        obtido = sha.hexdigest()
+        if digest_esperado and obtido != digest_esperado:
+            tmp.unlink(missing_ok=True)
+            return _res(False, error="Digest SHA-256 do atualizador nao confere")
         tmp.replace(dest)
-        return _res(True, path=str(dest), size=dest.stat().st_size)
+        return _res(True, path=str(dest), size=dest.stat().st_size,
+                    sha256=obtido, verified=bool(digest_esperado))
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
         return _res(False, error=f"Falha no download: {e}")
@@ -196,10 +219,10 @@ class AppUpdater:
         return check_update()
 
     @staticmethod
-    def download_asset(url: str, dest, progress=None) -> dict:
+    def download_asset(url: str, dest, progress=None, expected_digest: str = "") -> dict:
         if isinstance(dest, str):
             dest = Path(dest)
-        return download_asset(url, dest, progress)
+        return download_asset(url, dest, progress, expected_digest)
 
     @staticmethod
     def install_update(setup_path) -> dict:

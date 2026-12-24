@@ -64,6 +64,7 @@
   padding: 4px 8px;
   background: var(--panel2, #1c2437);
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 .indicador-item.ligado {
@@ -73,24 +74,27 @@
 .indicador-item-info {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   min-width: 0;
+  flex: 1 1 160px;
   font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .indicador-item-info strong {
   font-size: 12px;
 }
 
+/* O texto "mede" e ajuda, nao etiqueta de largura fixa: antes era nowrap +
+   ellipsis e aparecia cortado em 1024/768/390. Agora quebra em vez de cortar. */
 .indicador-item-mede {
   color: var(--muted);
   font-size: 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
 .painel-indicadores-roteiro {

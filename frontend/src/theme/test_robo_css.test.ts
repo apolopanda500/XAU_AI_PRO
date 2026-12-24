@@ -254,7 +254,10 @@ describe('robo.css — a pagina e uma coluna que nao encavilita', () => {
     // O elemento que não pode ficar estreito é o botão AUTO: é onde o clique
     // errado custa dinheiro.
     const folha = await lerCss('robo.css');
-    const estreito = folha.slice(folha.indexOf('@media (max-width: 860px)'));
+    // O breakpoint subiu de 860px para 1240px (23/12/2026): o ticket tem
+    // largura minima real de ~800px e quebrava para fora do card em 1024px.
+    // A medida continua a mesma: janela estreita = botao desce inteiro.
+    const estreito = folha.slice(folha.indexOf('@media (max-width: 1240px)'));
     expect(estreito).toMatch(/\.robo-ticket-enviar\s*\{[^}]*width:\s*100%/);
   });
 });

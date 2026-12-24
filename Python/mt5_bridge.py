@@ -9,8 +9,26 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Optional
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Grava texto por arquivo temporario + os.replace (nunca deixa JSON pela metade)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 # ============================================================
 # CONFIGURACOES
@@ -149,16 +167,10 @@ def save_prediction_json(result, output_dir=None):
     normalized = normalize_symbol(symbol)
 
     primary_path = output_dir / f"prediction_{normalized}.json"
-    primary_path.write_text(
-        json.dumps(result, indent=4, ensure_ascii=False),
-        encoding="utf-8"
-    )
+    _atomic_write_text(primary_path, json.dumps(result, indent=4, ensure_ascii=False))
 
     if symbol != normalized:
         alt_path = output_dir / f"prediction_{symbol}.json"
-        alt_path.write_text(
-            json.dumps(result, indent=4, ensure_ascii=False),
-            encoding="utf-8"
-        )
+        _atomic_write_text(alt_path, json.dumps(result, indent=4, ensure_ascii=False))
 
     return str(primary_path)

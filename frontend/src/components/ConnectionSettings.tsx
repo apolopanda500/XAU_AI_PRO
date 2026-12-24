@@ -14,6 +14,13 @@ import {
   type TerminalAccount,
 } from '../lib/connections';
 import {
+  idPreferidoDaLinha,
+  linhaEmUso,
+  linhasDeConexao,
+  rotuloDaConexao,
+  type LinhaConexaoExibida,
+} from '../lib/contasMt5';
+import {
   resumoSincronizacaoMt5,
   sincronizarMercadosMt5,
 } from '../lib/sincronizarMt5';
@@ -216,22 +223,34 @@ export default function ConnectionSettings() {
     o que o motor le depois. Nao mexe em `active` do gateway: desativar uma
     conta e outra coisa, e o codigo ja tratava as duas como uma so.
   */
-  const escolherConta = (linha: { id: string; broker: string; market: string }) => {
-    definirEscopoAtivo(linha.broker, linha.market, linha.id);
-    setStatus(`${linha.id.split(':').slice(2).join(':') || linha.id} passa a ser a conta usada pelo app.`);
+  /*
+    UMA CONTA MT5 = UMA LINHA NA TABELA (23/12/2026)
+    ================================================
+    O gateway devolve uma conexao por mercado (contrato do motor). A tabela
+    mostrava as nove conexoes da MESMA conta como nove contas com "Usar esta
+    conta" cada - "opcoes fantasma de contas". Agora a tabela agrupa por
+    identidade da conta; as acoes (testar, ativar/desativar, usar, excluir)
+    valem para todas as conexoes do grupo. Exchanges seguem linha a linha.
+  */
+  const linhas = useMemo(() => linhasDeConexao(rows), [rows]);
+
+  const escolherConta = (linha: LinhaConexaoExibida) => {
+    const id = idPreferidoDaLinha(linha, escopoAtivo(), contaAtivaId());
+    if (!id) return;
+    const market = id.split(':')[1] || linha.market;
+    definirEscopoAtivo(linha.broker, market, id);
+    setStatus(`${linha.rotulo ?? rotuloDaConexao(linha.id)} passa a ser a conta usada pelo app.`);
     void load();
   };
 
   const escopo = escopoAtivo();
   const idEscolhido = contaAtivaId();
-  const emUso = (linha: { id: string; broker: string; market: string }) =>
-    Boolean(escopo.broker) &&
-    linha.broker === escopo.broker &&
-    (idEscolhido ? idEscolhido === linha.id : linha.market === escopo.market);
+  const emUso = (linha: LinhaConexaoExibida) => linhaEmUso(linha, escopo, idEscolhido);
 
-  const action = async (id: string, command: 'test' | 'activate' | 'deactivate') => {
-    setVerified((values) => ({ ...values, [id]: 'Não verificada' }));
-    await connectionAction(id, command);
+  const action = async (alvo: string | string[], command: 'test' | 'activate' | 'deactivate') => {
+    const ids = Array.isArray(alvo) ? alvo : [alvo];
+    for (const id of ids) setVerified((values) => ({ ...values, [id]: 'Não verificada' }));
+    for (const id of ids) await connectionAction(id, command);
     await load();
     /*
       ATIVAR NA TABELA TAMBEM ESCOLHE (11/10/2026, mesmo beco sem saida do
@@ -242,21 +261,32 @@ export default function ConnectionSettings() {
       motivo inverso: senao a ROBO falaria da corretora que acabou de cair.
     */
     if (command === 'activate') {
-      const linha = rows.find((r) => r.id === id);
+      const linha = linhas.find((r) => r.ids.includes(ids[0]));
       // O ID da linha e a escolha EXPLICITA de conta (22/10/2026): duas
       // contas MT5 ativas se distinguem so pelo ID, e e ele que o motor
       // recebe via `/api/auto/config` na hora de ligar.
-      if (linha) definirEscopoAtivo(linha.broker, linha.market, linha.id);
+      if (linha) {
+        const id = idPreferidoDaLinha(linha, escopoAtivo(), contaAtivaId()) ?? linha.id;
+        definirEscopoAtivo(linha.broker, id.split(':')[1] || linha.market, id);
+      }
     } else if (command === 'deactivate') {
-      const linha = rows.find((r) => r.id === id);
+      const linha = linhas.find((r) => r.ids.includes(ids[0]));
       const atual = escopoAtivo();
-      if (linha && linha.broker === atual.broker && linha.market === atual.market) {
+      const idAtual = contaAtivaId();
+      if (
+        linha &&
+        linha.broker === atual.broker &&
+        linha.mercados.includes(atual.market) &&
+        (!idAtual || !idAtual.startsWith(`${linha.broker}:`) || linha.ids.includes(idAtual))
+      ) {
         limparEscopoAtivo();
       }
     }
     setVerified((values) => ({
       ...values,
-      [id]: command === 'deactivate' ? 'Desativada' : 'Leitura validada',
+      ...Object.fromEntries(
+        ids.map((id) => [id, command === 'deactivate' ? 'Desativada' : 'Leitura validada']),
+      ),
     }));
     setStatus(
       command === 'deactivate' ? 'Conexão desativada no aplicativo.' : 'Leitura da conta validada.',
@@ -525,8 +555,14 @@ export default function ConnectionSettings() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
+            {linhas.map((linha) => {
+              const row = rows.find((item) => item.id === linha.id) ?? rows.find((item) => linha.ids.includes(item.id))!;
+              const estado =
+                linha.active === false
+                  ? 'Desativada'
+                  : (linha.ids.map((id) => verified[id]).find(Boolean) ?? 'Salva · não verificada');
+              return (
+              <tr key={linha.id}>
                 {/*
                   ROTULO POR CELULA (25/11/2026): no celular a tabela vira
                   bloco e o `thead` some; sem `data-label` o valor fica solto
@@ -534,25 +570,27 @@ export default function ConnectionSettings() {
                   lido por `mobile-readability.css` (`attr(data-label)`),
                   entao nao existe rotulo duplicado em CSS.
                 */}
-                <td data-label="Conexão">{row.id.split(':').slice(2).join(':')}</td>
-                <td data-label="Corretora">{row.broker.toUpperCase()}</td>
-                <td data-label="Mercado">{row.market}</td>
-                <td data-label="Estado">
-                  {row.active === false
-                    ? 'Desativada'
-                    : (verified[row.id] ?? 'Salva · não verificada')}
+                <td data-label="Conexão">{linha.rotulo ?? rotuloDaConexao(linha.id)}</td>
+                <td data-label="Corretora">{linha.broker.toUpperCase()}</td>
+                <td data-label="Mercado">
+                  {linha.agrupada
+                    ? `todos (${linha.mercados.join(', ')})`
+                    : linha.market}
                 </td>
+                <td data-label="Estado">{estado}</td>
                 <td data-label="Ações">
                   <div className="conexao-acoes">
                   <button
                     disabled={busy}
                     className="btn xs ghost"
-                    onClick={() => void run(() => action(row.id, 'test'))}
+                    onClick={() => void run(() => action(linha.ids, 'test'))}
                   >
                     Testar leitura
                   </button>
-                  <EditarConexao linha={row} aoTerminar={load} />
-                  {emUso(row) ? (
+                  {!linha.agrupada && (
+                    <EditarConexao linha={row} aoTerminar={load} />
+                  )}
+                  {emUso(linha) ? (
                     <span className="chip ok" title="A conta que o ROBÔ usa">
                       Em uso
                     </span>
@@ -560,7 +598,7 @@ export default function ConnectionSettings() {
                     <button
                       disabled={busy}
                       className="btn xs"
-                      onClick={() => escolherConta(row)}
+                      onClick={() => escolherConta(linha)}
                       title="O ROBÔ passa a usar esta conta"
                     >
                       Usar esta conta
@@ -571,11 +609,11 @@ export default function ConnectionSettings() {
                     className="btn xs ghost"
                     onClick={() =>
                       void run(() =>
-                        action(row.id, row.active === false ? 'activate' : 'deactivate'),
+                        action(linha.ids, linha.active === false ? 'activate' : 'deactivate'),
                       )
                     }
                   >
-                    {row.active === false ? 'Ativar' : 'Desativar'}
+                    {linha.active === false ? 'Ativar' : 'Desativar'}
                   </button>
                   <button
                     disabled={busy}
@@ -584,10 +622,12 @@ export default function ConnectionSettings() {
                       if (!window.confirm('Excluir as credenciais desta conexão do aplicativo?'))
                         return;
                       void run(async () => {
-                        await requestConnection(
-                          `/api/connections/${encodeURIComponent(row.id)}`,
-                          'DELETE',
-                        );
+                        for (const id of linha.ids) {
+                          await requestConnection(
+                            `/api/connections/${encodeURIComponent(id)}`,
+                            'DELETE',
+                          );
+                        }
                         await load();
                         setStatus('Conexão excluída.');
                       });
@@ -598,7 +638,8 @@ export default function ConnectionSettings() {
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

@@ -1039,18 +1039,18 @@ class ChartsTab:
             # reconhecido virava M5 sem aviso, e o operador via um grafico de
             # um timeframe que nao pediu, sem como descobrir. Aqui timeframe
             # desconhecido e recusa com motivo, e a tela mostra a razao.
-            tf = tfmap.get(minutes)
-            if tf is None:
+            mt5_tf = tfmap.get(minutes)
+            if mt5_tf is None:
                 raise ValueError(
                     f"timeframe nao suportado: {minutes} minutos. "
                     f"use um de {sorted(tfmap)}"
                 )
             with mt5_lock:
                 mt5.symbol_select(symbol, True)
-                rates = mt5.copy_rates_from_pos(symbol, tf, 0, limit)
+                rates = mt5.copy_rates_from_pos(symbol, mt5_tf, 0, limit)
                 if rates is None and mt5.initialize():
                     mt5.symbol_select(symbol, True)
-                    rates = mt5.copy_rates_from_pos(symbol, tf, 0, limit)
+                    rates = mt5.copy_rates_from_pos(symbol, mt5_tf, 0, limit)
             if rates is not None and len(rates):
                 for r in rates[-limit:]:
                     candles.append({"symbol": symbol,

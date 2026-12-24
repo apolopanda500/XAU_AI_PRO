@@ -220,6 +220,8 @@ class MT5Robot:
                    comment: str = "XAU_AI_PRO") -> dict[str, Any]:
         if not self.connected or not self.mt5:
             return {"ok": False, "error": "MT5 nao conectado"}
+        if sl <= 0 and not bool(get_config().get("trading", "allow_zero_sl", default=False)):
+            return {"ok": False, "error": "SL obrigatorio: informe sl > 0"}
         try:
             magic = get_config().get("mt5", "magic_number", default=2026001)
             with mt5_lock:

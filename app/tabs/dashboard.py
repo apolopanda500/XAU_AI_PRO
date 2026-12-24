@@ -33,6 +33,10 @@ class DashboardTab:
         self._next_detail_refresh = 0.0
         self._system_signature: tuple[tuple[str, str, str], ...] | None = None
         self._ops_signature: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] | None = None
+        self._banner_pil = None
+        self._banner_label = None
+        self._banner_photo = None
+        self._banner_last_w: int | None = None
         self._build()
 
     def _build(self) -> None:
@@ -145,7 +149,7 @@ class DashboardTab:
                         pass
                     time.sleep(interval)
                     if self._auto_running:
-                        self.refresh()
+                        self.frame.after(0, self.refresh)
                 except Exception:
                     time.sleep(10)
 

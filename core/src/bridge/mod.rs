@@ -46,7 +46,7 @@ impl MT5Bridge {
             .ok()
             .and_then(|v| v.trim().parse::<u16>().ok())
             .filter(|p| *p > 0)
-            .unwrap_or(9001);
+            .unwrap_or(9027);
         format!("http://127.0.0.1:{porta}")
     }
 

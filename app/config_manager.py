@@ -46,6 +46,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "max_spread_points": 50,
         "stop_loss_points": 300,
         "take_profit_points": 600,
+        # Por padrao toda ordem manual exige SL > 0; ligar explicitamente
+        # apenas se o operador aceitar ordens sem stop.
+        "allow_zero_sl": False,
         "max_daily_loss_pct": 5.0,
         "max_drawdown_pct": 15.0,
     },
@@ -80,7 +83,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "backend_port": 8000,
         "dashboard_port": 8501,
         "litellm_port": 4000,
-        "backend_url": "http://127.0.0.1:9001",
+        "backend_url": "http://127.0.0.1:9027",
         "backend_api_key": "",
         "ai_enabled": False,
         "ai_base_url": "",
@@ -105,7 +108,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "mcp": {
             "endpoint": "",
             "servers": {
-                "mt5_gateway": {"enabled": True, "endpoint": "http://127.0.0.1:9001", "api_key": ""},
+                "mt5_gateway": {"enabled": True, "endpoint": "http://127.0.0.1:9027", "api_key": ""},
                 "tradingview": {"enabled": True, "endpoint": "https://scanner.tradingview.com", "api_key": ""},
             },
         },

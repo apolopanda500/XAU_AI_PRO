@@ -599,6 +599,115 @@ html[data-leitura='auditoria'] .secao-recolhivel-titulo {
   font-size: 13px;
 }
 
+/* ==========================================================================
+   6.1 DENSIDADE REAL EM TODAS AS ABAS (23/12/2026)
+   --------------------------------------------------------------------------
+   A barra de modos so existia dentro de `InstitutionalDesk` (nao montado) e as
+   regras de densidade cobriam so `.secao-recolhivel`/tabela. Agora a barra e
+   global (App.tsx) e os tres modos mudam de verdade o conteudo de qualquer
+   aba: altura do grafico, paddings de card, gaps, fonte de tabela/ajuda e
+   botoes. `mesa` e o padrao de operacao no PC.
+   ========================================================================== */
+:root {
+  --grafico-altura: clamp(320px, 48vh, 620px);
+  --leitura-card-pad: 12px;
+  --leitura-card-gap: 12px;
+  --leitura-fonte: 12px;
+  --leitura-ajuda: 12px;
+}
+html[data-leitura='compacto'] {
+  --grafico-altura: clamp(280px, 42vh, 520px);
+  --leitura-card-pad: 9px;
+  --leitura-card-gap: 8px;
+  --leitura-fonte: 11.5px;
+  --leitura-ajuda: 11px;
+}
+html[data-leitura='auditoria'] {
+  --grafico-altura: clamp(380px, 56vh, 720px);
+  --leitura-card-pad: 16px;
+  --leitura-card-gap: 16px;
+  --leitura-fonte: 13.5px;
+  --leitura-ajuda: 13px;
+}
+
+html[data-leitura] .content .card {
+  padding: var(--leitura-card-pad);
+}
+html[data-leitura] .content .card h2 {
+  margin-bottom: 10px;
+  padding-bottom: 7px;
+  font-size: calc(var(--leitura-fonte) + 3px);
+}
+html[data-leitura] .content .hint,
+html[data-leitura] .content .muted,
+html[data-leitura] .content .field,
+html[data-leitura] .content label {
+  font-size: var(--leitura-ajuda);
+}
+html[data-leitura] .content .tbl th,
+html[data-leitura] .content .tbl td,
+html[data-leitura] .content table th,
+html[data-leitura] .content table td {
+  font-size: var(--leitura-fonte);
+}
+html[data-leitura] .content .grid {
+  gap: var(--leitura-card-gap);
+}
+html[data-leitura='compacto'] .content .card {
+  margin-bottom: 8px;
+}
+html[data-leitura='compacto'] .content .btn.sm,
+html[data-leitura='compacto'] .content .btn.xs {
+  min-height: 30px;
+  padding: 3px 8px;
+}
+html[data-leitura='compacto'] .robo-sub-aba,
+html[data-leitura='compacto'] .modo-leitura-botao {
+  padding-top: 3px;
+  padding-bottom: 3px;
+  min-height: 26px;
+}
+html[data-leitura='auditoria'] .content .btn.sm,
+html[data-leitura='auditoria'] .content .btn.xs {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+html[data-leitura='auditoria'] .content .field input,
+html[data-leitura='auditoria'] .content .field select {
+  min-height: 42px;
+  font-size: 14px;
+}
+
+/* A barra de modos: compacta no topo, sem criar rolagem horizontal em
+   nenhuma resolucao (ela quebra em linhas em vez de cortar o estado). */
+.modo-leitura-barra {
+  max-width: 100%;
+  min-width: 0;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+}
+.modo-leitura-barra > * {
+  min-width: 0;
+}
+.modo-leitura-estado {
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.modo-leitura-canal,
+.modo-leitura-fps,
+.modo-leitura-hora {
+  overflow-wrap: anywhere;
+}
+html[data-leitura='compacto'] .modo-leitura-barra {
+  padding: 3px 8px;
+  margin-bottom: 6px;
+}
+html[data-leitura='auditoria'] .modo-leitura-botao {
+  min-height: 34px !important;
+  font-size: 12.5px !important;
+}
+
 /* ---------- 7. ANDROID ---------- */
 @media (max-width: 768px) {
   .modo-leitura-barra {

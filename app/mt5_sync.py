@@ -8,6 +8,7 @@ dashboard. Tudo devolvido em JSON pronto para GUI, dashboard web e chat IA.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import csv
 from datetime import datetime
@@ -57,11 +58,16 @@ def _ensure_tables() -> None:
 
 
 def _http_get(path: str) -> dict[str, Any] | None:
-    """Consulta o MT5 Gateway local (127.0.0.1:9001). Retorna dict ou None."""
+    """Consulta o MT5 Gateway local (porta de XAU_GATEWAY_PORT, padrao 9027)."""
     import urllib.request
     import urllib.error
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:9001{path}",
+        from backend.trading_mcp import gateway_padrao
+        base = gateway_padrao(os.environ)
+    except Exception:
+        base = f"http://127.0.0.1:{os.environ.get('XAU_GATEWAY_PORT', '9027')}"
+    try:
+        req = urllib.request.Request(f"{base.rstrip('/')}{path}",
                                      headers={"User-Agent": "XAU_AI_PRO/1.3.2"})
         with urllib.request.urlopen(req, timeout=5) as r:
             return json.loads(r.read().decode("utf-8", "replace"))

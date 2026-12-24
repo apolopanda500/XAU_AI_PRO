@@ -527,9 +527,9 @@ DISCO_MINIMO_GB = 4.0
 DISCO_MINIMO_ANDROID_GB = 8.0
 
 # Portas do produto. Todas precisam estar livres antes de subir o app.
-PORTAS = {"gateway": 9001, "websocket": 9002, "core": 9003}
+PORTAS = {"gateway": 9027, "websocket": 9002, "core": 9003}
 
-PORTA_GATEWAY_PADRAO = 9001
+PORTA_GATEWAY_PADRAO = 9027
 
 
 def porta_do_gateway() -> int:

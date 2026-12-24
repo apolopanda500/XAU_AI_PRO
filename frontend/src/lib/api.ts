@@ -42,7 +42,7 @@ export function isMobileRuntime(): boolean {
 
 // Base HTTP do gateway.
 //   Desktop: a base que o Tauri mandou no boot (ver `lib/portas.ts`) — e o
-//            gateway local empacotado com o app. Sem o Tauri, 127.0.0.1:9001.
+//            gateway local empacotado com o app. Sem o Tauri, 127.0.0.1:9027.
 //   Android: VITE_API_BASE (servidor remoto) — fallback para o gateway padrão.
 //
 // MEDIDO em 09/10/2026: aqui estava `'http://127.0.0.1:9001'` escrito à mão,

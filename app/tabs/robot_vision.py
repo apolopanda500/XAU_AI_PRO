@@ -175,6 +175,7 @@ class RobotVision(tk.Frame):
                     "adx": adx["adx"][-1] if adx["adx"] else 0,
                     "plus_di": adx["plus_di"][-1] if adx["plus_di"] else 0,
                     "minus_di": adx["minus_di"][-1] if adx["minus_di"] else 0,
+                    "last_close": closes[-1],
                     "closes": closes,
                     "highs": highs,
                     "lows": lows,
@@ -256,13 +257,16 @@ class RobotVision(tk.Frame):
             self.risk_labels["Tendencia"].configure(text=f"Forte {trend}", fg=Theme.WARNING)
         else:
             self.risk_labels["Tendencia"].configure(text="Lateral", fg=Theme.TEXT_MUTED)
-        # Volatilidade
-        if d["atr"] > 20:
-            self.risk_labels["Volatilidade"].configure(text="Alta", fg=Theme.DANGER)
-        elif d["atr"] > 10:
-            self.risk_labels["Volatilidade"].configure(text="Media", fg=Theme.WARNING)
+        # Volatilidade medida em percentual do preco (ATR absoluto nao tem
+        # escala comum entre ativos: 20 no XAUUSD e ~0,7%; 20 em EURUSD e 0,018%).
+        last_close = float(d.get("last_close") or (d.get("closes") or [0])[-1] or 0)
+        atr_pct = (float(d["atr"]) / last_close * 100.0) if last_close > 0 else 0.0
+        if atr_pct > 0.60:
+            self.risk_labels["Volatilidade"].configure(text=f"Alta ({atr_pct:.2f}%)", fg=Theme.DANGER)
+        elif atr_pct > 0.25:
+            self.risk_labels["Volatilidade"].configure(text=f"Media ({atr_pct:.2f}%)", fg=Theme.WARNING)
         else:
-            self.risk_labels["Volatilidade"].configure(text="Baixa", fg=Theme.SUCCESS)
+            self.risk_labels["Volatilidade"].configure(text=f"Baixa ({atr_pct:.2f}%)", fg=Theme.SUCCESS)
         # Forca do sinal
         if d["adx"] > 40:
             self.risk_labels["Forca do Sinal"].configure(text="Muito Forte", fg=Theme.BID)

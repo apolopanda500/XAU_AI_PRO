@@ -286,16 +286,24 @@ def test_mcp_servers_endpoint_do_gateway_segue_o_ambiente(tmp_path: Path, monkey
 
     monkeypatch.setenv("XAU_GATEWAY_PORT", "9011")
     assert endpoint_salvo("") == "http://127.0.0.1:9011", "default de fabrica deve seguir o ambiente"
+    assert endpoint_salvo("http://127.0.0.1:9027") == "http://127.0.0.1:9011", (
+        "default atual do catalogo tambem deve seguir o ambiente"
+    )
+    assert endpoint_salvo("http://127.0.0.1:9001") == "http://127.0.0.1:9011", (
+        "9001 legado de config salva deve migrar para a porta do ambiente"
+    )
 
     assert endpoint_salvo("http://127.0.0.1:9005") == "http://127.0.0.1:9005", (
         "porta escolhida pelo operador foi sobrescrita"
     )
 
     monkeypatch.setenv("XAU_GATEWAY_PORT", "nao-e-porta")
-    assert endpoint_salvo("http://127.0.0.1:9001") == "http://127.0.0.1:9001"
+    assert endpoint_salvo("http://127.0.0.1:9001") == "http://127.0.0.1:9027"
 
     monkeypatch.delenv("XAU_GATEWAY_PORT", raising=False)
-    assert endpoint_salvo("") == "http://127.0.0.1:9001"
+    assert endpoint_salvo("") == "http://127.0.0.1:9027"
+    assert endpoint_salvo("http://127.0.0.1:9001") == "http://127.0.0.1:9027"
+    assert endpoint_salvo("http://127.0.0.1:9027") == "http://127.0.0.1:9027"
 
 
 def test_mcp_tools_dispatcher_has_operational_connectors() -> None:

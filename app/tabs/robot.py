@@ -44,7 +44,7 @@ class RobotTab:
                     interval = max(30, interval_sec)
                     time.sleep(interval)
                     if self._auto_running:
-                        self.check_ea()
+                        self.frame.after(0, self.check_ea)
                 except Exception:
                     time.sleep(10)
 
@@ -468,6 +468,9 @@ class RobotTab:
         if not self.robot.connected:
             self.on_status("Ordem nao enviada: MT5 desconectado")
             return
+        if sl <= 0 and not bool(get_config().get("trading", "allow_zero_sl", default=False)):
+            self.on_status("Ordem recusada: SL obrigatorio (informe SL > 0)")
+            return
         account = self.robot.account_info()
         if not account or not account.get("trade_allowed"):
             self.on_status("Ordem nao enviada: negociacao nao autorizada no terminal")
@@ -487,9 +490,18 @@ class RobotTab:
         self.on_status("Iniciando treinamento...")
         def run():
             result = get_learning_engine().full_cycle()
-            self.ai_status.configure(text="Concluido" if result.get("ok") else "Erro",
-                                     fg=Theme.SUCCESS if result.get("ok") else Theme.DANGER)
-            self.on_status(result.get("predict", {}).get("sync", {}).get("error", "Treinamento finalizado"))
+            ok = bool(result.get("ok"))
+            msg = result.get("predict", {}).get("sync", {}).get("error", "Treinamento finalizado")
+
+            def apply() -> None:
+                self.ai_status.configure(text="Concluido" if ok else "Erro",
+                                         fg=Theme.SUCCESS if ok else Theme.DANGER)
+                self.on_status(msg)
+            try:
+                self.frame.after(0, apply)
+            except Exception:
+                # Janela fechada durante o treino: nada a atualizar.
+                pass
         threading.Thread(target=run, daemon=True).start()
 
     def sync_predictions(self) -> None:

@@ -31,7 +31,7 @@ describe('isMobileRuntime', () => {
 describe('apiBase', () => {
   it('padrão desktop: localhost 9001 quando não há storage', () => {
     stubWindowWithStorage(undefined);
-    expect(apiBase()).toBe('http://127.0.0.1:9001');
+    expect(apiBase()).toBe('http://127.0.0.1:9027');
   });
 
   it('override em runtime via localStorage (ajuste no app Android)', () => {
@@ -47,7 +47,7 @@ describe('apiBase', () => {
         throw new Error('bloqueado');
       },
     });
-    expect(apiBase()).toBe('http://127.0.0.1:9001');
+    expect(apiBase()).toBe('http://127.0.0.1:9027');
   });
 
   it('prioridade: localStorage vence o fallback embutido', () => {
@@ -60,7 +60,7 @@ describe('apiBase', () => {
   it('Android sem configuracao: avisa e mantem o fallback (sem loopback silencioso)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     stubWindowWithStorage(undefined, 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36');
-    expect(apiBase()).toBe('http://127.0.0.1:9001');
+    expect(apiBase()).toBe('http://127.0.0.1:9027');
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -90,9 +90,10 @@ describe('wsUrl', () => {
 
 describe('gateway auth', () => {
   it('aceita somente o gateway HTTP local na porta esperada', () => {
-    expect(isLocalGatewayRequest('http://127.0.0.1:9001/api/health')).toBe(true);
-    expect(isLocalGatewayRequest('http://localhost:9001/api/health')).toBe(true);
-    expect(isLocalGatewayRequest('https://127.0.0.1:9001/api/health')).toBe(false);
+    expect(isLocalGatewayRequest('http://127.0.0.1:9027/api/health')).toBe(true);
+    expect(isLocalGatewayRequest('http://localhost:9027/api/health')).toBe(true);
+    expect(isLocalGatewayRequest('https://127.0.0.1:9027/api/health')).toBe(false);
+    expect(isLocalGatewayRequest('http://127.0.0.1:9001/api/health')).toBe(false);
     expect(isLocalGatewayRequest('http://127.0.0.1:9002/health')).toBe(false);
     expect(isLocalGatewayRequest('https://gateway.exemplo.com/api/health')).toBe(false);
   });
@@ -100,7 +101,7 @@ describe('gateway auth', () => {
   it('adiciona o token somente ao gateway local', () => {
     const token = 'a'.repeat(64);
     const [, localInit] = gatewayFetchArgs(
-      'http://127.0.0.1:9001/api/account',
+      'http://127.0.0.1:9027/api/account',
       { headers: { 'Content-Type': 'application/json' } },
       token,
     );

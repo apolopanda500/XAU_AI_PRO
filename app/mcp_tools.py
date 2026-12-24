@@ -100,7 +100,7 @@ def _act_tradingview(action: str, **params: Any) -> dict[str, Any]:
 
 def _act_mt5_gateway(action: str, **params: Any) -> dict[str, Any]:
     server = _server("mt5_gateway")
-    base = str(params.get("endpoint") or server.get("endpoint") or "http://127.0.0.1:9001").rstrip("/")
+    base = str(params.get("endpoint") or server.get("endpoint") or "http://127.0.0.1:9027").rstrip("/")
     paths = {"health": "/api/health", "status": "/api/status", "system": "/api/status",
              "positions": "/api/positions", "account": "/api/account", "history": "/api/history"}
     try:

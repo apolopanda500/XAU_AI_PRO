@@ -206,7 +206,7 @@ def main() -> int:
     parser.add_argument(
         "--gate",
         choices=("edge", "expectancy"),
-        default="expectancy",
+        default=None,  # P1-D: None = nao pedida; resolve-se pela feature-set (ver [PORTA] no arranque).
         help="Porta de publicacao. expectancy = dinheiro: retorno futuro em "
         "ATR ja descontado o spread, positivo em >= 4/5 dobras e com minimo "
         "de sinais. edge = accuracy - classe maioritaria (porta antiga, so "
@@ -266,6 +266,22 @@ def main() -> int:
         simbolos = [args.symbol]
     timeframes = [x.strip() for x in args.timeframes.split(",") if x.strip()]
 
+    # --- P1-D: a porta que se pede e a porta que corre. ---
+    # Antes desta resolucao o --gate era aceito e depois ignorado em silencio:
+    # com feature-set v2 as dobras nao medem dinheiro, logo a porta por
+    # expectancy nao e aplicavel e o treino caia na porta por edge sem o dizer.
+    # Nenhum limiar muda aqui; muda a HONESTIDADE do que se imprime.
+    porta_aplicavel = "expectancy" if args.feature_set == "v3" else "edge"
+    if args.gate is None:
+        args.gate = porta_aplicavel
+        print(f"[PORTA] nao pedida | feature-set={args.feature_set} | efectiva={args.gate}")
+    elif args.gate != porta_aplicavel:
+        print(f"[PORTA] ATENCAO: --gate {args.gate} NAO se aplica ao feature-set"
+              f" {args.feature_set} | a correr com a porta por {porta_aplicavel}")
+        args.gate = porta_aplicavel
+    else:
+        print(f"[PORTA] pedida={args.gate} | feature-set={args.feature_set} | efectiva={args.gate}")
+
     MODELOS.mkdir(parents=True, exist_ok=True)
     resumo: list[dict] = []
     publicados = 0
@@ -309,11 +325,10 @@ def main() -> int:
                     min_sinais=args.min_sinais,
                 )
             else:
-                if args.gate == "expectancy" and tf == timeframes[0] and simbolo == simbolos[0]:
-                    print(
-                        "  [PORTA] --gate expectancy nao se aplica ao feature-set v2:"
-                        " as dobras do v2 nao medem dinheiro. A usar a porta por edge."
-                    )
+                # P1-D (DELTA 03/12): o aviso de porta subiu para o arranque e e
+                # impresso UMA vez, fora do laco. Dentro do laco so aparecia no
+                # primeiro simbolo/timeframe e podia nunca aparecer (se o primeiro
+                # simbolo fosse recusado antes). O treino nao mudou.
                 r = t.treinar(
                     base, simbolo, tf,
                     min_amostras=args.min_amostras,

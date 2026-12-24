@@ -20,9 +20,12 @@ Uso:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
 import sys
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,6 +52,23 @@ DATASET_FALLBACK = DATA_DIR / "dataset.csv"
 
 SYMBOL = "XAUUSD"
 TIMEFRAMES = ("M5", "M15", "H1", "H4")
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Grava JSON/texto por arquivo temporario + os.replace."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 MIN_EDGE = 0.02
 # A acuracia contra a classe maioritaria pune o modelo que reconhece a classe
 # minoritaria: no ouro o periodo tem deriva de alta, entao "apostar sempre na
@@ -456,7 +476,9 @@ def walk_forward(
     return folds, last_model
 
 
-def train_timeframe(df_tf: pd.DataFrame, timeframe: str) -> dict[str, Any]:
+def train_timeframe(df_tf: pd.DataFrame, timeframe: str,
+                    symbol: str | None = None) -> dict[str, Any]:
+    sym = symbol or SYMBOL
     lookahead = LOOKAHEAD[timeframe]
     feats = build_features(df_tf)
     feats["target"] = build_target(feats, lookahead)
@@ -523,8 +545,18 @@ def train_timeframe(df_tf: pd.DataFrame, timeframe: str) -> dict[str, Any]:
     final.fit(X[:train_hi], y[:train_hi])
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    model_path = MODELS_DIR / f"{SYMBOL}_{timeframe}.pkl"
-    dump(final, model_path)
+    model_path = MODELS_DIR / f"{sym}_{timeframe}.pkl"
+    fd, tmp_model = tempfile.mkstemp(dir=str(MODELS_DIR), prefix=f".{model_path.name}.", suffix=".tmp")
+    os.close(fd)
+    try:
+        dump(final, tmp_model)
+        os.replace(tmp_model, model_path)
+    except Exception:
+        try:
+            os.unlink(tmp_model)
+        except OSError:
+            pass
+        raise
 
     # previsao da ultima barra fechada
     last_row = data.iloc[[-1]]
@@ -538,7 +570,7 @@ def train_timeframe(df_tf: pd.DataFrame, timeframe: str) -> dict[str, Any]:
     p_neutral = 0.0
 
     meta = {
-        "symbol": SYMBOL,
+        "symbol": sym,
         "timeframe": timeframe,
         "feature_version": "XAU-30F-v4",
         "feature_hash": str(abs(hash(tuple(FEATURES))) % (10**16)),
@@ -593,9 +625,10 @@ def train_timeframe(df_tf: pd.DataFrame, timeframe: str) -> dict[str, Any]:
         "atr": float(last_row["atr_pct"].iloc[0] * last_row["close"].iloc[0]),
         "proba": {"sell": round(p_sell, 4), "neutral": round(p_neutral, 4), "buy": round(p_buy, 4)},
         "last_bar": str(last_row["time"].iloc[0]),
+        "sha256": hashlib.sha256(model_path.read_bytes()).hexdigest(),
     }
     meta_path = model_path.with_suffix(".meta.json")
-    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_text(meta_path, json.dumps(meta, indent=2, ensure_ascii=False))
 
     return {"timeframe": timeframe, "status": "ok", "edge": edge, "accuracy": acc,
             "baseline": baseline, "bal_acc": bal_acc, "auc": auc,
@@ -608,7 +641,9 @@ def train_timeframe(df_tf: pd.DataFrame, timeframe: str) -> dict[str, Any]:
 # JSON DE PREDICAO (contrato lido pelo EA)
 # ============================================================
 
-def build_prediction(tf: str, meta: dict[str, Any], prior: dict[str, Any] | None) -> dict[str, Any]:
+def build_prediction(tf: str, meta: dict[str, Any], prior: dict[str, Any] | None,
+                     symbol: str | None = None) -> dict[str, Any]:
+    sym = symbol or SYMBOL
     price = float(meta["price"])
     atr = float(meta["atr"]) or max(price * 0.001, 0.01)
     proba = meta["proba"]
@@ -632,7 +667,7 @@ def build_prediction(tf: str, meta: dict[str, Any], prior: dict[str, Any] | None
     tp = round(price + atr * 3.0, 2)
 
     return {
-        "symbol": SYMBOL,
+        "symbol": sym,
         "category": "Metals",
         "signal": signal,
         "confidence": round(conf, 2),
@@ -642,7 +677,7 @@ def build_prediction(tf: str, meta: dict[str, Any], prior: dict[str, Any] | None
         "risk": "LOW" if conf >= 85 else "MEDIUM" if conf >= 70 else "HIGH" if conf >= 55 else "VERY_HIGH",
         "model": "random_forest_xau_v3",
         "model_version": f"xau-{tf}-v3",
-        "model_id": f"RF_{SYMBOL}_{tf}",
+        "model_id": f"RF_{sym}_{tf}",
         "feature_hash": meta["feature_hash"],
         "feature_count": meta["feature_count"],
         "inference_ms": 0,
@@ -801,7 +836,7 @@ def validate_all() -> dict[str, Any]:
         "exit_code": 0 if not errors else 1,
     }
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    _atomic_write_text(REPORT_PATH, json.dumps(report, indent=2, ensure_ascii=False))
     return report
 
 
@@ -878,7 +913,9 @@ def fallback_payload(sym: str, df: pd.DataFrame, tf: str) -> dict[str, Any]:
     last_time = df["time"].iloc[-1]
     return {
         "symbol": sym,
-        "category": "Metals" if sym == SYMBOL else "FX",
+        # Classe nao e adivinhada pelo nome do simbolo: o fallback nao consulta
+        # a hierarquia da corretora e deixa explicito que nao sabe.
+        "category": "unknown",
         "signal": "NEUTRAL",
         "confidence": conf,
         "score": conf,
@@ -948,7 +985,7 @@ def cmd_regen() -> None:
             skipped.append((path.name, f"barras insuficientes ({len(df)})"))
             continue
         payload = fallback_payload(dsym, df, tf)
-        path.write_text(json.dumps(payload, indent=4, ensure_ascii=False), encoding="utf-8")
+        _atomic_write_text(path, json.dumps(payload, indent=4, ensure_ascii=False))
         written.append(path.name)
 
     for name in written:
@@ -971,16 +1008,19 @@ def cmd_probe() -> None:
     print(f"[probe] JSON de predicao em {DATA_DIR}: {len(list(DATA_DIR.glob('prediction*.json')))}")
 
 
-def cmd_train() -> None:
+def cmd_train(symbol: str | None = None) -> None:
+    sym = (symbol or SYMBOL).strip().upper()
+    if not sym:
+        raise SystemExit("--symbol vazio")
     src = DATASET_PRIMARY if DATASET_PRIMARY.exists() else DATASET_FALLBACK
-    df = load_bars(src)
+    df = load_bars(src, symbol=sym)
     if len(df) < 1000:
-        raise SystemExit(f"dataset insuficiente: {len(df)} barras de {SYMBOL} em {src}")
+        raise SystemExit(f"dataset insuficiente: {len(df)} barras de {sym} em {src}")
 
-    print(f"[train] {SYMBOL} | {len(df)} barras M5 | {df['time'].iloc[0]} -> {df['time'].iloc[-1]}")
+    print(f"[train] {sym} | {len(df)} barras M5 | {df['time'].iloc[0]} -> {df['time'].iloc[-1]}")
     for tf in TIMEFRAMES:
         tf_df = resample(df, tf)
-        res = train_timeframe(tf_df, tf)
+        res = train_timeframe(tf_df, tf, symbol=sym)
         if res.get("status") == "ok":
             print(
                 f"[train] {tf}: acc={res['accuracy']:.4f} base={res['baseline']:.4f} "
@@ -992,11 +1032,14 @@ def cmd_train() -> None:
             print(f"[train] {tf}: ERRO {res.get('error')}")
 
 
-def cmd_publish() -> None:
-    prior = read_json(DATA_DIR / f"prediction_{SYMBOL}.json") or {}
+def cmd_publish(symbol: str | None = None) -> None:
+    sym = (symbol or SYMBOL).strip().upper()
+    if not sym:
+        raise SystemExit("--symbol vazio")
+    prior = read_json(DATA_DIR / f"prediction_{sym}.json") or {}
     metas: dict[str, dict[str, Any]] = {}
     for tf in TIMEFRAMES:
-        meta_path = MODELS_DIR / f"{SYMBOL}_{tf}.meta.json"
+        meta_path = MODELS_DIR / f"{sym}_{tf}.meta.json"
         if not meta_path.exists():
             print(f"[publish] {tf}: meta em falta ({meta_path.name})")
             continue
@@ -1012,10 +1055,9 @@ def cmd_publish() -> None:
     written = []
     per_tf: dict[str, dict[str, Any]] = {}
     for tf, meta in metas.items():
-        payload = build_prediction(tf, meta, prior)
-        out = DATA_DIR / f"prediction_{SYMBOL}_{tf}.json"
-        out.write_text(json.dumps(payload, indent=4, ensure_ascii=False), encoding="utf-8")
-        per_symbol = DATA_DIR / f"prediction_{SYMBOL}.json"
+        payload = build_prediction(tf, meta, prior, symbol=sym)
+        out = DATA_DIR / f"prediction_{sym}_{tf}.json"
+        _atomic_write_text(out, json.dumps(payload, indent=4, ensure_ascii=False))
         written.append(out.name)
         per_tf[tf] = payload
 
@@ -1037,7 +1079,7 @@ def cmd_publish() -> None:
             "signal": signal,
             "model": "random_forest_xau_v3",
             "model_version": f"xau-multi-v3 ({'+'.join(sorted(per_tf))})",
-            "model_id": f"RF_{SYMBOL}_ENSEMBLE",
+            "model_id": f"RF_{sym}_ENSEMBLE",
             "timeframes_used": sorted(per_tf),
             "timeframe": best_tf,
             "publicable": bool(publicable),
@@ -1045,8 +1087,8 @@ def cmd_publish() -> None:
             "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
         }
     )
-    out = DATA_DIR / f"prediction_{SYMBOL}.json"
-    out.write_text(json.dumps(chosen, indent=4, ensure_ascii=False), encoding="utf-8")
+    out = DATA_DIR / f"prediction_{sym}.json"
+    _atomic_write_text(out, json.dumps(chosen, indent=4, ensure_ascii=False))
     written.append(out.name)
 
     for name in written:
@@ -1089,22 +1131,40 @@ def cmd_stamp() -> None:
         payload["timestamp_source"] = "file_mtime"
         payload["publicable"] = False
         payload.setdefault("publish_reason", "sem timestamp original; idade medida pela data do ficheiro")
-        path.write_text(json.dumps(payload, indent=4, ensure_ascii=False), encoding="utf-8")
+        _atomic_write_text(path, json.dumps(payload, indent=4, ensure_ascii=False))
         stamped += 1
         print(f"[stamp] {path.name}: timestamp_utc={payload['timestamp_utc']} (mtime)")
     print(f"[stamp] carimbados={stamped} ja_tinham={skipped}")
 
 
 if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "validate"
+    argv = sys.argv[1:]
+    symbol_arg: str | None = None
+    rest: list[str] = []
+    i = 0
+    while i < len(argv):
+        item = argv[i]
+        if item == "--symbol" and i + 1 < len(argv):
+            symbol_arg = argv[i + 1]
+            i += 2
+            continue
+        if item.startswith("--symbol="):
+            symbol_arg = item.split("=", 1)[1]
+            i += 1
+            continue
+        rest.append(item)
+        i += 1
+    if symbol_arg:
+        SYMBOL = symbol_arg.strip().upper()
+    cmd = rest[0] if rest else "validate"
     if cmd == "probe":
         cmd_probe()
     elif cmd == "regen":
         cmd_regen()
     elif cmd == "train":
-        cmd_train()
+        cmd_train(symbol_arg)
     elif cmd == "publish":
-        cmd_publish()
+        cmd_publish(symbol_arg)
     elif cmd == "validate":
         cmd_validate()
     elif cmd == "stamp":

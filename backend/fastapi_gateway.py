@@ -6,6 +6,7 @@ Reusa os 36 helpers puros de mt5_gateway e expõe os mesmos
 """
 from __future__ import annotations
 
+import hmac
 import sys
 import time
 import os
@@ -244,7 +245,17 @@ async def _auth_rate_limit(request, call_next):  # type: ignore[no-untyped-def]
         # Paridade com mt5_gateway.py (_autorizado), que ja e fail-closed.
         return _send({"ok": False, "error": "sem token configurado"}, 401)
     auth = request.headers.get("authorization", "")
-    if auth != f"Bearer {API_TOKEN}":
+    # Aceita tambem x-token / X-Copilot-Token com o MESMO API_TOKEN: e o esquema
+    # usado pelo app Android (5 pontos) e pelo EA Copilot. Sem esta paridade o
+    # cliente recebe 401 mesmo com o token correto, porque o middleware so lia
+    # o cabecalho "authorization".
+    auth_alt = (request.headers.get("x-token", "")
+                or request.headers.get("x-copilot-token", "")).strip()
+    # Comparacao em tempo constante (bytes para cabecalhos nao-ASCII nao
+    # levantarem TypeError e virarem 500).
+    bearer_ok = hmac.compare_digest(auth.encode("utf-8"), f"Bearer {API_TOKEN}".encode("utf-8"))
+    alt_ok = bool(auth_alt) and hmac.compare_digest(auth_alt.encode("utf-8"), API_TOKEN.encode("utf-8"))
+    if not (bearer_ok or alt_ok):
         # Token de sessao emitido por /api/auth/login (usado pelo app
         # Android, que nao tem o Tauri desktop para injetar API_TOKEN).
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
@@ -273,7 +284,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(gw.CORS_ORIGINS),
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        "x-token",
+        "X-Copilot-Token",
+    ],
 )
 
 
@@ -1143,6 +1159,7 @@ async def auto_tick() -> dict:
     import pandas as pd
 
     from backend.mt5_gateway import _trade_order, _mt5, _mt5_candles, _risk_state
+    from backend.symbol_aliases import para_corretora
 
     m = auto_engine.motor
 
@@ -1152,8 +1169,25 @@ async def auto_tick() -> dict:
     def enviar(payload: dict[str, Any]) -> dict[str, Any]:
         return _trade_order(payload)
 
-    candles = _mt5_candles(m.simbolo, m.timeframe, 600)
-    df = pd.DataFrame(candles or [])
+    # Mesmo alias da previsao real: o modelo usa XAUUSD, a corretora pode
+    # chamar GOLD; sem isso o tick automatico pedia o nome do modelo ao MT5.
+    candles = _mt5_candles(para_corretora("mt5", m.simbolo), m.timeframe, 600)
+    # `_mt5_candles` devolve a RESPOSTA canonica (ok, status, provenance,
+    # candles, ...), nao a lista de linhas: passar o dict inteiro ao
+    # DataFrame misturava escalares com a lista e estourava em
+    # "Mixing dicts with non-Series may lead to ambiguous ordering".
+    linhas = candles.get("candles") if isinstance(candles, dict) else candles
+    if not linhas:
+        return {"ok": False, "error": f"serie vazia para {m.simbolo} {m.timeframe}"}
+    df = pd.DataFrame(linhas)
+    # Mesmos ajustes da previsao real (bloco de linhas acima): colunas
+    # em minusculo viram PascalCase e Time vira datetime index.
+    df = df.rename(columns={c: c.capitalize() for c in df.columns})
+    if "Time" in df.columns:
+        df["Time"] = pd.to_datetime(df["Time"], unit="s", errors="coerce", utc=True)
+        df = df.dropna(subset=["Time"]).sort_values("Time").set_index("Time", drop=False)
+    if df.empty:
+        return {"ok": False, "error": f"serie vazia para {m.simbolo} {m.timeframe}"}
     inf = ai_inference.inferir(m.simbolo, df, m.timeframe)
     decisao = m.ciclo_unico(lambda s, t: inf, enviar, risk_state)
     return {"ok": True, "decision": decisao.para_dict()}
@@ -1419,6 +1453,8 @@ async def market_quotes(symbols: str = Query(..., min_length=1), broker: str = Q
 
 @app.get("/api/assets/{symbol}/quote")
 async def asset_quote(symbol: str) -> dict:
+    if _usar_standalone():
+        return await _read_call(_public_quote, symbol, timeout=20.0)
     result = await _read_call(gw._quote, symbol)
     return result
 
@@ -2350,8 +2386,6 @@ def boot_status() -> dict[str, Any]:
 
 
 # --- vigia do terminal: quem mantem o terminal vivo nao pode ser o EA ---
-import threading
-import time
 
 def _vigia_passo(medir, reanimar) -> str:
     """Um passo do vigia. Devolve o que aconteceu, sem efeito escondido.

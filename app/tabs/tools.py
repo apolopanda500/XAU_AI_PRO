@@ -12,8 +12,10 @@ Auto-refresh: a cada 1 min (nao trava a GUI - coleta em thread daemon).
 from __future__ import annotations
 
 import csv
+import io
 import os
 import json
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -100,9 +102,25 @@ def _load_alerts_disk() -> list[dict]:
     return []
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Grava texto por temporario + os.replace (nunca deixa arquivo pela metade)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def _save_alerts_disk(alerts: list[dict]) -> None:
     try:
-        _alerts_path().write_text(json.dumps(alerts, ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_write_text(_alerts_path(), json.dumps(alerts, ensure_ascii=False, indent=2))
     except Exception:
         pass
 
@@ -454,11 +472,12 @@ class ToolsTab:
         rows = [r for r in self._last_rows if r != ["--"] * 9]
         path = Path.home() / "Desktop" / f"historico_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
         try:
-            with open(path, "w", newline="", encoding="utf-8") as fh:
-                w = csv.writer(fh)
-                w.writerow(["Time", "Ticket", "Symbol", "Price", "Side", "Confidence",
-                            "Entry Reason", "Exit Reason", "Result"])
-                w.writerows(rows)
+            buf = io.StringIO(newline="")
+            w = csv.writer(buf)
+            w.writerow(["Time", "Ticket", "Symbol", "Price", "Side", "Confidence",
+                        "Entry Reason", "Exit Reason", "Result"])
+            w.writerows(rows)
+            _atomic_write_text(path, buf.getvalue())
             self.on_status(f"Historico exportado: {len(rows)} registro(s) -> {path.name}")
         except Exception as e:
             self.on_status(f"Erro ao exportar: {e}")
@@ -588,7 +607,7 @@ class ToolsTab:
     def save_notes(self) -> None:
         text = self.notes.get("1.0", "end")
         try:
-            self._notes_path().write_text(text, encoding="utf-8")
+            _atomic_write_text(self._notes_path(), text)
             self.on_status(f"Notas salvas ({len(text)} caracteres)")
         except Exception as e:
             self.on_status(f"Erro ao salvar notas: {e}")

@@ -147,8 +147,23 @@
   .tbl,
   table {
     width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
     display: block;
     border-collapse: collapse !important;
+    overflow-wrap: anywhere;
+  }
+
+  /* O desktop tem `.app-shell .content .table-scroll .compact-table {
+     min-width: 800px }` (especificidade maior). Sem este reset a tabela
+     continuava com 800px no celular e era recortada / exigia rolagem
+     horizontal, mesmo com o <tr> virado bloco acima. */
+  .app-shell .content .table-scroll .compact-table,
+  .app-shell .content .table-scroll table {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    table-layout: auto !important;
   }
 
   .tbl thead,

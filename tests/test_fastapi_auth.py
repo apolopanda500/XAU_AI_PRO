@@ -133,6 +133,36 @@ def test_header_sem_prefixo_bearer_e_recusado(client):
     assert r.status_code == 401
 
 
+def test_x_token_com_token_estatico_abre_rota(client):
+    """Paridade com o EA, que envia `x-token: CopilotHubToken`."""
+    r = client.get("/api/health", headers={"x-token": "token-estatico-do-desktop"})
+    assert r.status_code == 200
+
+
+def test_x_copilot_token_com_token_estatico_abre_rota(client):
+    r = client.get("/api/health", headers={"X-Copilot-Token": "token-estatico-do-desktop"})
+    assert r.status_code == 200
+
+
+def test_x_token_errado_recusa(client):
+    assert client.get("/api/health", headers={"x-token": "errado"}).status_code == 401
+    assert client.get("/api/health", headers={"X-Copilot-Token": "errado"}).status_code == 401
+
+
+def test_cors_preflight_permite_os_cabecalhos_de_token(client):
+    r = client.options(
+        "/api/health",
+        headers={
+            "Origin": "http://tauri.localhost",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-token, x-copilot-token",
+        },
+    )
+    assert r.status_code == 200
+    permitidos = r.headers.get("access-control-allow-headers", "").lower()
+    assert "x-token" in permitidos and "x-copilot-token" in permitidos
+
+
 def test_me_confere_o_token(client):
     remote_auth.register("trader@exemplo.com", SENHA)
     token = _login(client)

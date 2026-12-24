@@ -170,8 +170,8 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
       este `expect`, o app de hoje ficaria preto para sempre depois da
       atualizacao: o `invoke` rejeitaria e a base resolveria para `''`.
     */
-    expect(porta()).toBe(9001);
-    expect(apiBase()).toBe('http://127.0.0.1:9001');
+    expect(porta()).toBe(9027);
+    expect(apiBase()).toBe('http://127.0.0.1:9027');
   });
 
   it('PROVA: o TOKEN entra na porta nova — sem isto e 401 em tudo', () => {
@@ -300,10 +300,10 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
       proibe.
     */
     definir('http://exemplo.invalido:9011');
-    expect(porta()).toBe(9001);
+    expect(porta()).toBe(9027);
 
     definir('https://127.0.0.1:9011');
-    expect(porta()).toBe(9001);
+    expect(porta()).toBe(9027);
 
     definir('http://127.0.0.1:9011');
     expect(porta()).toBe(9011);

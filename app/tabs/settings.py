@@ -5,8 +5,10 @@ Aba Configuracoes do app XAU_AI_PRO.
 from __future__ import annotations
 
 import tkinter as tk
+import json
 import shutil
 import threading
+from pathlib import Path
 
 from typing import Callable
 
@@ -16,6 +18,25 @@ from app.market_data import MarketData
 from app.mt5_robot import MT5Robot
 from backend.planos.subscriptions import activate_local_plan, get_subscription, list_plans
 from app.theme.mexc import Theme
+
+
+def _versao_produto() -> str:
+    """Le a versao de Docs/version.json (fonte oficial) ou do arquivo VERSION."""
+    raiz = Path(__file__).resolve().parents[2]
+    try:
+        dados = json.loads((raiz / "Docs" / "version.json").read_text(encoding="utf-8"))
+        versao = str(dados.get("version") or "").strip()
+        if versao:
+            return versao
+    except (OSError, ValueError):
+        pass
+    try:
+        versao = (raiz / "VERSION").read_text(encoding="utf-8").strip()
+        if versao:
+            return versao
+    except OSError:
+        pass
+    return "dev"
 
 
 class SettingsTab:
@@ -165,7 +186,7 @@ class SettingsTab:
         req_card = Card(self.frame, title="Sobre o Robo + Requisitos Minimos e Recomendados")
         req_card.pack(fill="x", padx=24, pady=10)
         req_text = (
-            "XAU AI PRO v1.2.4 - robo + desk operacional para MetaTrader 5 (Windows 64-bit).\n"
+            f"XAU AI PRO v{_versao_produto()} - robo + desk operacional para MetaTrader 5 (Windows 64-bit).\n"
             "O EA (.ex5) executa a estrategia no MT5; este app monitora, audita e opera manualmente.\n"
             "----------------------------------------------------------------\n"
             "MINIMO: Windows 10 64-bit | 4 nucleos CPU | 8 GB RAM | 2 GB disco livre |\n"
@@ -181,9 +202,8 @@ class SettingsTab:
         tk.Label(req_card.body, text=req_text, bg=Theme.CARD, fg=Theme.TEXT_SECONDARY,
                  justify="left", anchor="w", font=(Theme.FONT_FAMILY, 9)).pack(
                      fill="x", padx=12, pady=(10, 6))
-        SecondaryButton(req_card.body, text="Atualizar diagnostico", command=self.refresh_resources,
-                        width=20).pack(anchor="w", padx=12, pady=(0, 4))
-        self.req_specs_label = tk.Label(req_card.body, text="Diagnostico: use o botao acima.",
+        self.req_specs_label = tk.Label(req_card.body,
+                                        text="Diagnostico: use o botao 'Atualizar diagnostico' na secao de Recursos acima.",
                                         bg=Theme.CARD, fg=Theme.TEXT_MUTED,
                                         justify="left", anchor="w", font=(Theme.FONT_FAMILY, 9))
         self.req_specs_label.pack(fill="x", padx=12, pady=(0, 10))

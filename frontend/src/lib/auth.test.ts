@@ -119,7 +119,7 @@ describe('loginUser', () => {
     expect(isLoginError(r)).toBe(false);
     expect(store['xau-session-token']).toBe('tok-123');
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('http://127.0.0.1:9001/api/auth/login');
+    expect(url).toBe('http://127.0.0.1:9027/api/auth/login');
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
     // espacos colados pelo teclado do celular sao removidos antes do envio
     expect(JSON.parse(init.body as string)).toEqual({
@@ -196,8 +196,9 @@ describe('logoutUser', () => {
 describe('isGatewayRequest', () => {
   it('reconhece o gateway local', () => {
     stubWindow();
-    expect(isGatewayRequest('http://127.0.0.1:9001/api/health')).toBe(true);
-    expect(isGatewayRequest('http://localhost:9001/api/health')).toBe(true);
+    expect(isGatewayRequest('http://127.0.0.1:9027/api/health')).toBe(true);
+    expect(isGatewayRequest('http://localhost:9027/api/health')).toBe(true);
+    expect(isGatewayRequest('http://127.0.0.1:9001/api/health')).toBe(false);
   });
 
   it('reconhece o gateway remoto configurado no Android', () => {

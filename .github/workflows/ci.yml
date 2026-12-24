@@ -54,3 +54,37 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  mql5:
+    # A GUARDA QUE FALTAVA. MEDIDO 04/12/2026: nenhum workflow deste
+    # repositorio lia um unico `.mq5`/`.mqh`. O `.ex5` nao e versionado e
+    # nenhum job compila MQL5, portanto o CI dizia verde com o EA por
+    # compilar - a mesma classe do AGENTS.md par. 7 ("um .mq5 quebrado passa
+    # o CI inteiro"). A compilacao de verdade exige MetaEditor64, que nao
+    # existe num runner hospedado; o que aqui se mede e a ESTRUTURA:
+    #   - UTF-8 estrito e ficheiro nao-vazio (um .mq5 de NUL compila nada);
+    #   - chaves/parenteses desbalanceados fora de string e comentario;
+    #   - `#include` que nao resolve, com a grafia REAL dos nomes (o runner e
+    #     Linux e sensivel a caixa; a maquina do autor e Windows e nao e);
+    #   - string ou comentario de bloco sem fechar.
+    # `Release` fica fora do alcance: e o retrato congelado da v1.2.0, nao
+    # compila sozinho e ninguem o compila. `mql5_includes_externos.txt`
+    # declara o que o repositorio NAO vendoriza (biblioteca padrao da
+    # MetaQuotes). Isto NAO substitui `tests/test_mql5_compila.py`, que
+    # continua a ser a unica prova de compilacao e corre na maquina com
+    # MetaEditor.
+    name: MQL5 (estrutura dos fontes)
+    needs: segredos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Validacao estrita dos fontes MQL5
+        run: |
+          python .github/scripts/validate_mql5.py \
+            --root MQL5/Experts/XAU_AI_PRO \
+            --include-root MQL5/Include \
+            --externos .github/mql5_includes_externos.txt \
+            --exclude Release

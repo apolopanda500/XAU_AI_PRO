@@ -220,6 +220,14 @@ def audit_binary(project: Path, rep: Report) -> None:
         rep.warn("C001", "nenhum .ex5: nada compilado ainda (ou pasta de fontes)")
         return
     for ex5 in ex5s:
+        rel = ex5.relative_to(project)
+        # `Release/` e copia congelada da arvore para distribuicao, nao codigo
+        # vivo (mesma regra de `backend/ea_map.py`). O checkout do git reescreve
+        # o mtime de todos os arquivos no mesmo instante; a ordem dos milissegundos
+        # nao prova que o binario do snapshot esta mais velho que o fonte irmao.
+        if rel.parts and rel.parts[0] == "Release":
+            rep.info("C005", "snapshot congelado (nao conta como binario vivo): " + str(rel))
+            continue
         src = ex5.with_suffix(".mq5")
         if not src.is_file():
             rep.info("C002", ".ex5 sem .mq5 ao lado: " + ex5.name)

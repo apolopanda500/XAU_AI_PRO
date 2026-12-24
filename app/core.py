@@ -407,7 +407,7 @@ class XAUAProApp:
             get_learning_engine().start_scheduler()
         if self.cfg.get("mt5", "auto_connect", default=True):
             threading.Thread(target=self.robot.connect, daemon=True).start()
-        # MT5 Gateway local (porta 9001) - MCP em background, junto com o app.
+        # MT5 Gateway local (porta 9027 por padrao) - MCP em background, junto com o app.
         try:
             from app.mt5_gateway import start_gateway
             threading.Thread(target=start_gateway, daemon=True).start()

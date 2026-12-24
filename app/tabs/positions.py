@@ -103,7 +103,7 @@ class PositionsTab:
                         pass
                     time.sleep(interval)
                     if self._auto_running:
-                        self.refresh()
+                        self.frame.after(0, self.refresh)
                 except Exception:
                     time.sleep(10)
 
@@ -185,11 +185,11 @@ class PositionsTab:
         self.on_status(f"Carteira atualizada: {len(positions)} posicoes")
 
     def close_selected(self) -> None:
-        sel = self.pos_table.tree.tree.selection()
+        sel = self.pos_table.tree.selection()
         if not sel:
             self.on_status("Nenhuma posicao selecionada")
             return
-        values = self.pos_table.tree.tree.item(sel[0], "values")
+        values = self.pos_table.tree.item(sel[0], "values")
         ticket = int(values[0])
         if not messagebox.askyesno("Confirmar fechamento", f"Fechar a posicao real #{ticket}?"):
             return

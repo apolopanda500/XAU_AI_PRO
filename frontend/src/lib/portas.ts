@@ -40,7 +40,7 @@
   token de sessao, que tambem e injetado pelo Tauri por sessao (AGENTS.md §4).
 */
 
-const PORTA_PADRAO = 9001;
+const PORTA_PADRAO = 9027;
 const PORTA_WS_PADRAO = 9002;
 
 /**
@@ -123,7 +123,7 @@ let baseLocal = (() => {
   return porta ? `http://127.0.0.1:${porta}` : '';
 })();
 
-/** A porta do gateway local. `9001` ate o Tauri responder. */
+/** A porta do gateway local. `9027` (padrao do gateway) ate o Tauri responder. */
 export function portaGateway(): number {
   if (!baseLocal) return PORTA_PADRAO;
   try {

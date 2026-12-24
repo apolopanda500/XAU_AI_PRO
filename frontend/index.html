@@ -7,13 +7,20 @@
     <title>XAU AI PRO - Trading Desk</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body, #root { min-height: 100%; }
       body {
         background: #0a0b0e;
         color: #f0f2f5;
         font-family: 'Segoe UI', system-ui, -apple-system, 'San Francisco', sans-serif;
         overflow: hidden;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
       }
-      #root { height: 100vh; }
+      #root { height: 100dvh; min-height: 100vh; }
+      @media (max-width: 900px), (pointer: coarse) {
+        body { overflow: auto; }
+        #root { height: auto; min-height: 100dvh; }
+      }
     </style>
   </head>
   <body>

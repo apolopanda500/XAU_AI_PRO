@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Gestao do MT5 Gateway local (porta 9001).
+"""Gestao do MT5 Gateway local (porta 9027 por padrao, ou XAU_GATEWAY_PORT).
 
 Inicia o servico backend/mt5_gateway.py em background junto com o app
 e garante que nao haja processo duplicado.
@@ -15,7 +15,18 @@ import time
 from pathlib import Path
 
 GATEWAY_HOST = "127.0.0.1"
-GATEWAY_PORT = 9001
+
+
+def _porta_gateway() -> int:
+    bruto = os.environ.get("XAU_GATEWAY_PORT", "").strip()
+    try:
+        porta = int(bruto)
+    except ValueError:
+        return 9027
+    return porta if 1 <= porta <= 65535 else 9027
+
+
+GATEWAY_PORT = _porta_gateway()
 
 
 def _gateway_script() -> Path:
@@ -117,7 +128,7 @@ def start_gateway(force: bool = False) -> bool:
 
 
 def stop_gateway() -> None:
-    """Encerra apenas o gateway local (porta 9001).
+    """Encerra apenas o gateway local (porta configurada, 9027 por padrao).
 
     Se o gateway roda in-process (EXE), nao faz taskkill: a thread daemon
     morre junto com o app (matar o PID da porta encerraria o proprio app).
@@ -152,7 +163,7 @@ def stop_gateway() -> None:
             out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=5)
             texto = (out.stdout or "").lower()
             for line in texto.splitlines():
-                if ":9001" in line and ("listening" in line or "escutando" in line):
+                if f":{GATEWAY_PORT}" in line and ("listening" in line or "escutando" in line):
                     pid = line.split()[-1].strip()
                     if pid.isdigit() and pid != str(os.getpid()):
                         subprocess.run(["taskkill", "/PID", pid, "/F"],
