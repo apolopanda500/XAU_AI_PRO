@@ -18,13 +18,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 app = FastAPI(title="XAU AI PRO API", version="1.2.0")
@@ -51,6 +52,26 @@ try:
     import config_store as cs
 except Exception:
     cs = None
+
+
+# ============================================================
+# SEGURANCA (Fail-Closed)
+# ============================================================
+def _verify_bearer_token(authorization: str = Header(default="")) -> None:
+    """Exige Bearer token igual a XAU_GATEWAY_TOKEN (Fail-Closed).
+
+    Sem token configurado a rota recusa (503) em vez de abrir para qualquer
+    cliente local/LAN. Comparacao em tempo constante via compare_digest.
+    """
+    expected = (os.getenv("XAU_GATEWAY_TOKEN") or "").strip()
+    if not expected:
+        raise HTTPException(status_code=503, detail="XAU_GATEWAY_TOKEN nao configurado (Fail-Closed)")
+    prefix = "Bearer "
+    if not authorization.startswith(prefix):
+        raise HTTPException(status_code=401, detail="Token Bearer ausente")
+    provided = authorization[len(prefix):].strip()
+    if not secrets.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Token invalido")
 
 
 # ============================================================
@@ -149,12 +170,12 @@ def list_predictions():
     return out
 
 
-@app.get("/account")
+@app.get("/account", dependencies=[Depends(_verify_bearer_token)])
 def get_account():
     try:
         conn = sqlite3.connect(str(DB_PATH))
         c = conn.cursor()
-        c.execute("SELECT * FROM account WHERE id=1")
+        c.execute("SELECT login, balance, equity, margin FROM account WHERE id=1")
         row = c.fetchone()
         conn.close()
         if row:
@@ -165,7 +186,7 @@ def get_account():
         return {"error": "Database error"}
 
 
-@app.get("/market/live")
+@app.get("/market/live", dependencies=[Depends(_verify_bearer_token)])
 def market_live(symbols: str = ""):
     """Cota ao vivo dos simbolos PEDIDOS, ou dos configurados.
 
@@ -215,7 +236,7 @@ def _simbolos_configurados() -> list[str]:
         return []
 
 
-@app.get("/market/live/{symbol}")
+@app.get("/market/live/{symbol}", dependencies=[Depends(_verify_bearer_token)])
 def market_live_symbol(symbol: str):
     m = _market()
     if m is None:
@@ -236,7 +257,7 @@ def login(body: LoginBody):
     raise HTTPException(status_code=401, detail="Invalid credentials")
 
 
-@app.post("/train")
+@app.post("/train", dependencies=[Depends(_verify_bearer_token)])
 def train():
     r = subprocess.run([_py(), "train.py"], cwd=str(PY_DIR),
                        capture_output=True, text=True, timeout=1800)
@@ -244,7 +265,7 @@ def train():
             "output": (r.stdout or "")[-1500:], "error": (r.stderr or "")[-500:]}
 
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[Depends(_verify_bearer_token)])
 def predict():
     r = subprocess.run([_py(), "predict.py"], cwd=str(PY_DIR),
                        capture_output=True, text=True, timeout=1800)
@@ -256,5 +277,5 @@ if __name__ == "__main__":
     uvicorn.run(
         app,
         host=os.getenv("XAU_AI_PRO_API_HOST", "127.0.0.1"),
-        port=int(os.getenv("XAU_AI_PRO_API_PORT", "8000")),
+        port=int(os.getenv("XAU_AI_PRO_API_PORT") or os.getenv("XAU_GATEWAY_PORT", "9027")),
     )
