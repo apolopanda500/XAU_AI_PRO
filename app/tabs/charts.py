@@ -164,10 +164,14 @@ class ChartCanvas(tk.Canvas):
         self.bind("<Button-1>", self._on_click)
         self.bind("<B1-Motion>", self._on_drag)
         self.bind("<ButtonRelease-1>", self._on_release)
-        self.bind("<MouseWheel>", self._on_wheel)
+        self.bind("<MouseWheel>", self._on_wheel)          # Windows/macOS
+        self.bind("<Button-4>", lambda e: self._aplicar_zoom(1.15, e.x))  # Linux
+        self.bind("<Button-5>", lambda e: self._aplicar_zoom(0.87, e.x))  # Linux
+        self.bind("<Button-3>", self._open_chart_menu)
         self.bind("<Motion>", self._on_motion)
         self.bind("<Leave>", self._on_leave)
         self.bind("<Delete>", lambda e: self.delete_selected())
+        self._chart_menu = None
 
     # ---------------- API publica ----------------
     def set_data(self, candles, kind="candles"):
@@ -613,9 +617,79 @@ class ChartCanvas(tk.Canvas):
         self._pan_start = None
         self._drag_anchor = None
 
-    def _on_wheel(self, event):
-        self._zoom = max(0.5, min(3.0, self._zoom * (1.1 if event.delta > 0 else 0.9)))
+    def _aplicar_zoom(self, fator: float, x_ancora: float | None = None) -> None:
+        """Zoom ancorado no cursor (roda direta, sem Shift/Ctrl)."""
+        old = self._zoom
+        new = max(0.25, min(6.0, old * fator))
+        if new == old:
+            return
+        if x_ancora is not None and self._candles:
+            w = max(self.winfo_width(), 320)
+            h = max(self.winfo_height(), 220)
+            left, right = self._pad_l, w - self._pad_r
+            largura = max(1.0, right - left)
+            n = max(1, len(self._candles))
+            # conserva o tempo sob o ponteiro: x = left + pan + largura*i/n*zoom
+            i_rel = (x_ancora - left - self._pan_x) / (largura * old)
+            self._pan_x = x_ancora - left - i_rel * largura * new
+            _ = (h, n)
+        self._zoom = new
         self._draw()
+
+    def _on_wheel(self, event):
+        # Roda comum sobre o grafico = zoom direto (sem Shift/Ctrl).
+        self._aplicar_zoom(1.15 if event.delta > 0 else 0.87, event.x)
+
+    def _reset_chart_view(self):
+        """Centraliza o grafico e restaura o zoom 100%."""
+        self._pan_x = 0.0
+        self._zoom = 1.0
+        self._draw()
+
+    def _toggle_grid(self):
+        self._grid = not self._grid
+        self._draw()
+
+    def _clear_drawings_action(self):
+        self.clear_drawings()
+
+    def _export_chart_image(self):
+        """Salva imagem do grafico (PNG via PIL, fallback PostScript)."""
+        try:
+            from tkinter import filedialog
+            caminho = filedialog.asksaveasfilename(
+                title="Salvar imagem do grafico",
+                defaultextension=".png",
+                filetypes=[("PNG", "*.png"), ("PostScript", "*.ps")],
+            )
+            if not caminho:
+                return
+            if caminho.lower().endswith(".ps") or not self.save_png(caminho):
+                self.save_ps(caminho)
+        except Exception:
+            pass
+
+    def _open_chart_menu(self, event):
+        """Menu de contexto profissional no botao direito (<Button-3>)."""
+        try:
+            menu = tk.Menu(
+                self, tearoff=0, bg="#0f172a", fg="#f8fafc",
+                activebackground="#1e293b", activeforeground="#f59e0b",
+            )
+            menu.add_command(label="+ Aumentar Zoom", command=lambda: self._aplicar_zoom(1.15))
+            menu.add_command(label="- Diminuir Zoom", command=lambda: self._aplicar_zoom(0.87))
+            menu.add_command(label="Centralizar / Resetar Zoom", command=self._reset_chart_view)
+            menu.add_separator()
+            menu.add_command(label="Exibir / Ocultar Grade", command=self._toggle_grid)
+            menu.add_command(label="Limpar Desenhos", command=self._clear_drawings_action)
+            menu.add_command(label="Salvar Imagem do Grafico", command=self._export_chart_image)
+            self._chart_menu = menu
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+        except Exception:
+            pass
 
     def _on_motion(self, event):
         self._hover = (event.x, event.y)
