@@ -56,6 +56,29 @@ def test_login_e_alcancavel_sem_token(client):
     assert body["expires_in"] == 3600
 
 
+def test_login_com_lembrar_dias_devolve_expiracao_em_dias(client):
+    remote_auth.register("trader@exemplo.com", SENHA)
+    r = client.post(
+        "/api/auth/login",
+        json={"email": "trader@exemplo.com", "password": SENHA, "remember_days": 30},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["expires_in"] == 30 * 86400
+    token = r.json()["token"]
+    ok = client.get("/api/health", headers={"Authorization": f"Bearer {token}"})
+    assert ok.status_code == 200
+
+
+def test_login_lembrar_dias_acima_do_limite_e_limitado(client):
+    remote_auth.register("trader@exemplo.com", SENHA)
+    r = client.post(
+        "/api/auth/login",
+        json={"email": "trader@exemplo.com", "password": SENHA, "remember_days": 9999},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["expires_in"] == 365 * 86400
+
+
 def test_register_e_alcancavel_sem_token_mas_responde_403_por_padrao(client):
     r = client.post("/api/auth/register", json={"email": "novo@exemplo.com", "password": SENHA})
     assert r.status_code == 403

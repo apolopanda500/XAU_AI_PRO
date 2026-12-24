@@ -15,6 +15,9 @@
 // No Android (APK cliente leve) a telemetria local de hardware do PC nao
 // existe e tentar WMI/powershell produz erro enganoso. Nesse caso a tela
 // mostra estado limpo de cliente movel e mede apenas a latencia do gateway.
+// A deteccao nao depende so do user-agent: qualquer cliente falando com um
+// gateway remoto (Worker/VM) tambem e tratado como cliente movel, para nunca
+// invocar hardware_telemetry no telefone.
 //
 // Nada aqui executa ordem, alteracao no MT5 ou escrita em disco.
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -73,6 +76,39 @@ export function limparCacheSistema() {
 
 const cacheFresco = () => Date.now() - ultimaLeituraEm < CACHE_MS;
 
+function gatewayLocal(): boolean {
+  try {
+    const host = new URL(apiBase()).hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Cliente movel/remoto: nunca le hardware do PC por Tauri.
+ * - UA Android/iOS;
+ * - ou gateway remoto (Worker/VM): o aparelho nao e o PC do MT5;
+ * - ou dispositivo por toque fora do Windows (fallback se o UA vier generico).
+ */
+export function isMobileClient(): boolean {
+  if (isMobileRuntime()) return true;
+  if (!gatewayLocal()) return true;
+  if (typeof navigator !== 'undefined') {
+    const ua = navigator.userAgent || '';
+    const toques = navigator.maxTouchPoints || 0;
+    if (toques > 1 && !/windows nt/i.test(ua)) return true;
+  }
+  return false;
+}
+
+function plataformaMovel(): string {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (/iphone|ipad|ipod/i.test(ua)) return 'iOS';
+  if (/android/i.test(ua)) return 'Android';
+  return 'Celular';
+}
+
 /*
   OS FORMATADORES DEVOLVEM `null`, NAO "--"
   =========================================
@@ -121,9 +157,11 @@ export default function SystemHealthOnly() {
   // responder a cada leitura.
   const [latencia, setLatencia] = useState<number | null>(ultimaLeitura.latencia);
   const [gatewayOk, setGatewayOk] = useState<boolean | null>(ultimaLeitura.gatewayOk);
-  const [mobile, setMobile] = useState<boolean>(ultimaLeitura.mobile || isMobileRuntime());
+  const [mobile, setMobile] = useState<boolean>(ultimaLeitura.mobile || isMobileClient());
   // Diz quando ainda nao ha nada para mostrar.
-  const [carregando, setCarregando] = useState(ultimaLeitura.hw === null && !ultimaLeitura.mobile);
+  const [carregando, setCarregando] = useState(
+    ultimaLeitura.hw === null && !ultimaLeitura.mobile && !isMobileClient(),
+  );
   const emVoo = useRef(false);
   const lerRef = useRef<(forcado?: boolean) => void>(() => {});
 
@@ -151,15 +189,14 @@ export default function SystemHealthOnly() {
         return;
       }
       emVoo.current = true;
-      const mobileRuntime = isMobileRuntime();
+      const mobileRuntime = isMobileClient();
       setMobile(mobileRuntime);
       setCarregando(ultimaLeitura.hw === null && !ultimaLeitura.mobile && !mobileRuntime);
       const t0 = performance.now();
       try {
         if (mobileRuntime) {
-          // No Android o APK e cliente leve: a telemetria de hardware do PC
-          // (WMI/powershell) nao existe aqui. Medimos apenas o gateway e
-          // exibimos estado limpo, sem erro contraditorio.
+          // No Android o APK e cliente leve: a leitura de hardware do PC
+          // nao existe aqui. Medimos apenas o gateway, sem erro contraditorio.
           let ok: boolean | null = null;
           try {
             const r = await fetch(`${apiBase()}/api/health`, { signal: AbortSignal.timeout(4000) });
@@ -240,18 +277,22 @@ export default function SystemHealthOnly() {
     <main className="system-page">
       <div className="page-head">
         <div>
-          <span className="eyebrow">MAQUINA</span>
+          <span className="eyebrow">{mobile ? 'APLICATIVO' : 'MÁQUINA'}</span>
           <h1>Sistema</h1>
           <span className="muted">
             {mobile
-              ? 'Telemetria limpa do cliente móvel e desempenho do gateway'
+              ? 'Conexão e desempenho do app no celular'
               : 'Leitura real do aparelho e desempenho do app'}
           </span>
         </div>
         <div className="btn-row">
           {mobile ? (
             <span className={`chip ${gatewayOk === false ? 'warn' : 'ok'}`}>
-              Modo Mobile Ativo · Latência Gateway {latencia != null ? `${latencia.toFixed(0)} ms` : '—'}
+              {gatewayOk === null
+                ? 'Verificando gateway…'
+                : gatewayOk
+                  ? `Gateway respondendo${latencia != null ? ` · ${latencia.toFixed(0)} ms` : ''}`
+                  : 'Gateway sem resposta'}
             </span>
           ) : (
             <span className={`chip ${erro || carregando ? 'warn' : 'ok'}`}>
@@ -288,25 +329,35 @@ export default function SystemHealthOnly() {
           <section className="sys-core" aria-labelledby="sys-core-mobile">
             <h2 id="sys-core-mobile">
               <span className="sys-core-num">Core 1</span>
-              <span className="sys-core-nome">Cliente móvel</span>
-              <span className="chip ok">Android</span>
+              <span className="sys-core-nome">Conexão</span>
+              <span className={`chip ${gatewayOk === null ? 'warn' : gatewayOk ? 'ok' : 'danger'}`}>
+                {gatewayOk === null ? 'Verificando' : gatewayOk ? 'Online' : 'Sem resposta'}
+              </span>
             </h2>
             <div className="sys-lista">
-              <Medida rotulo="Modo" valor="Mobile ativo (cliente leve)" />
-              <Medida rotulo="Telemetria local do PC" valor="não aplicável neste aparelho" />
               <Medida
                 rotulo="Gateway"
-                valor={gatewayOk === null ? 'sem leitura' : gatewayOk ? 'respondendo' : 'sem resposta'}
+                valor={gatewayOk === null ? 'verificando…' : gatewayOk ? 'respondendo' : 'sem resposta'}
               />
-              <Medida rotulo="Latência do gateway" valor={latencia != null ? `${latencia.toFixed(0)} ms` : null} />
-              <Medida rotulo="Atualização" valor={`${(REFRESH_MS / 1000).toFixed(0)} s`} />
-              <Medida rotulo="Lida em" valor={lidoEm || null} />
+              <Medida
+                rotulo="Latência do gateway"
+                valor={latencia != null ? `${latencia.toFixed(0)} ms` : null}
+              />
+              <Medida rotulo="Verificação automática" valor={`${(REFRESH_MS / 1000).toFixed(0)} s`} />
+              <Medida rotulo="Última verificação" valor={lidoEm || null} />
             </div>
           </section>
-          <p className="sys-note">
-            No Android, a inferência e a telemetria pesada rodam no gateway/servidor. A leitura local de CPU, WMI e
-            PowerShell do Windows não é executada neste cliente.
-          </p>
+          <section className="sys-core" aria-labelledby="sys-core-mobile-app">
+            <h2 id="sys-core-mobile-app">
+              <span className="sys-core-num">Core 2</span>
+              <span className="sys-core-nome">Aplicativo</span>
+            </h2>
+            <div className="sys-lista">
+              <Medida rotulo="Modo" valor="Cliente móvel" />
+              <Medida rotulo="Plataforma" valor={plataformaMovel()} />
+              <Medida rotulo="Leitura local" valor="Somente leituras do gateway" />
+            </div>
+          </section>
         </>
       ) : (
         <>

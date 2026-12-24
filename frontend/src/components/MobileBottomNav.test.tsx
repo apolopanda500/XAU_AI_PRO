@@ -47,4 +47,41 @@ describe('MobileBottomNav - todas as abas no telefone', () => {
     const antigo = `repeat(${MOBILE_NAV_ITEMS.length}, 1fr)`;
     expect(antigo).not.toBe(MOBILE_NAV_GRID);
   });
+
+  it('a barra e fixa, com altura propria e safe-area, sem faixa vazia abaixo', () => {
+    render(<MobileBottomNav />);
+    const nav = screen.getByLabelText('Navegação inferior móvel');
+    expect(nav.style.position).toBe('fixed');
+    expect(nav.style.bottom).toBe('0px');
+    expect(nav.style.height).toContain('64px');
+    expect(nav.style.height).toContain('safe-area-inset-bottom');
+    expect(nav.className).toContain('mobile-bottom-nav');
+  });
+
+  it('os rotulos nao invadem o vizinho: nowrap + ellipsis dentro da celula', () => {
+    render(<MobileBottomNav />);
+    const labels = Array.from(document.querySelectorAll('.mobile-bottom-nav-label'));
+    expect(labels).toHaveLength(6);
+    for (const label of labels) {
+      const s = (label as HTMLElement).style;
+      expect(s.whiteSpace).toBe('nowrap');
+      expect(s.overflow).toBe('hidden');
+      expect(s.textOverflow).toBe('ellipsis');
+      expect(s.maxWidth).toBe('100%');
+    }
+  });
+
+  it('o CSS movel remove o padding-bottom do app-shell e reserva espaco no content', async () => {
+    // @ts-expect-error `node:fs` nao tem tipagem neste projeto (sem @types/node)
+    const { readFileSync } = await import('node:fs');
+    // @ts-expect-error `node:url` nao tem tipagem neste projeto (sem @types/node)
+    const { fileURLToPath } = await import('node:url');
+    const aqui = fileURLToPath(import.meta.url).replace(/\\/g, '/');
+    const pasta = aqui.slice(0, aqui.lastIndexOf('/'));
+    const css = String(readFileSync(`${pasta}/../theme/mobile-readability.css`, 'utf-8'));
+    expect(css).toMatch(/\.app-shell\s*\{[^}]*padding-bottom:\s*0\s*!important/);
+    expect(css).toMatch(/\.content\s*\{[^}]*padding:\s*12px 12px calc\(80px \+ env\(safe-area-inset-bottom/);
+    expect(css).toMatch(/\.mobile-bottom-nav\s*\{[^}]*position:\s*fixed\s*!important/);
+    expect(css).toMatch(/\.mobile-bottom-nav-label\s*\{[^}]*text-overflow:\s*ellipsis/);
+  });
 });

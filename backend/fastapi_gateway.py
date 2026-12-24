@@ -41,6 +41,7 @@ from Python.model_registry import model_catalog
 from backend.planos.social_paper import follow_strategy, following_strategies, list_strategies, unfollow_strategy
 from backend.planos.subscriptions import activate_local_plan, get_subscription, list_plans
 from backend import remote_auth
+from backend import mt5_bridge
 
 API_TOKEN = gw.API_TOKEN
 RATE_LIMIT_MAX = gw.RATE_LIMIT_MAX
@@ -264,6 +265,13 @@ async def _auth_rate_limit(request, call_next):  # type: ignore[no-untyped-def]
             return _send({"ok": False, "error": "token invalido"}, 401)
     if gw.THIRD_PARTY_READ_ONLY and request.method.upper() not in {"GET", "HEAD", "OPTIONS"} and path != "/api/universal/emergency-stop":
         return _send({"ok": False, "status": "blocked", "error": "perfil de compatibilidade somente leitura", "commands_enabled": False, "execution_enabled": False, "withdrawals_enabled": False}, 403)
+    # Ponte MT5 (VM sem terminal -> gateway do PC, quando online). Leitura e
+    # a unica escrita segura (`/api/auto/config`): o resto dos comandos fica
+    # nesta VM, onde as travas de risco valem. O proprio `mt5_bridge` decide
+    # o que atravessa; se o PC nao responder, `None` e o handler local segue.
+    encaminhado = await mt5_bridge.encaminhar(request)
+    if encaminhado is not None:
+        return encaminhado
     if gw.RATE_LIMIT_MAX <= 0 and gw.RATE_LIMIT_CMD_MAX <= 0:
         return await call_next(request)
     is_command = request.method.upper() != "GET"
@@ -314,6 +322,7 @@ async def health() -> dict:
             "mode": "cloud_standalone" if standalone else "local",
             "standalone": standalone,
             "terminal_connected": bool(conectado),
+            "pc_bridge": mt5_bridge.estado(),
             "public_market_fallback": standalone and not conectado}
 
 
@@ -672,6 +681,8 @@ def _pred_tarefa_terminou(chave: tuple[str, str], tarefa) -> None:  # type: igno
 class LoginRequest(BaseModel):
     email: str
     password: str
+    # 0 = validade padrao do servidor (1 h); >0 = dias de "lembrar sessao".
+    remember_days: int = 0
 
 
 class RegisterRequest(BaseModel):
@@ -708,13 +719,13 @@ async def auth_login(body: LoginRequest) -> JSONResponse:
     nao revelar quais emails estao cadastrados.
     """
     try:
-        token, user_id = remote_auth.login(body.email, body.password)
+        token, user_id = remote_auth.login(body.email, body.password, body.remember_days)
     except PermissionError as exc:
         return _send({"ok": False, "error": str(exc)}, 401)
     except ValueError as exc:
         return _send({"ok": False, "error": str(exc)}, 422)
     return _send({"ok": True, "token": token, "user_id": user_id,
-                  "expires_in": remote_auth.SESSION_TTL})
+                  "expires_in": remote_auth.session_ttl(body.remember_days)})
 
 
 @app.get("/api/auth/me")
@@ -1453,6 +1464,10 @@ async def market_quotes(symbols: str = Query(..., min_length=1), broker: str = Q
 
 @app.get("/api/assets/{symbol}/quote")
 async def asset_quote(symbol: str) -> dict:
+    # Modo nuvem: sem terminal MT5 o `gw._quote` estoura `ModuleNotFoundError:
+    # MetaTrader5` e a rota virava HTTP 500 (medido 20/12/2026 na VM Oracle).
+    # A cotacao publica responde com procedencia e execucao=False, igual as
+    # rotas /api/mt5/quote(s).
     if _usar_standalone():
         return await _read_call(_public_quote, symbol, timeout=20.0)
     result = await _read_call(gw._quote, symbol)
@@ -1659,12 +1674,21 @@ async def backtest_run(payload: dict) -> JSONResponse:
 
 @app.get("/api/history")
 async def history(days: int = Query(default=30), symbol: str = Query(default="")) -> dict:
+    # Modo nuvem: `gw._history()` tambem importa MetaTrader5 e virava HTTP 500
+    # (aba Historico no aparelho). Sem terminal nao ha negocios locais: devolve
+    # a mesma forma com lista vazia e procedencia explicita.
+    if _usar_standalone():
+        return {"deals": [], "count": 0, "days": max(1, min(int(days), 3650)),
+                "standalone": True, "source": "cloud_standalone"}
     return gw._history(days, symbol)
 
 
 @app.get("/api/execution/history")
 async def execution_history() -> dict:
-        return gw._history(30, "")
+    if _usar_standalone():
+        return {"deals": [], "count": 0, "days": 30,
+                "standalone": True, "source": "cloud_standalone"}
+    return gw._history(30, "")
 
 
 # ---------------------------------------------------------------------------
@@ -1672,6 +1696,14 @@ async def execution_history() -> dict:
 # ---------------------------------------------------------------------------
 @app.get("/api/ea/status")
 async def ea_status() -> dict:
+    # Modo nuvem: sem terminal MT5 o `gw._ea_status()` importa MetaTrader5 e a
+    # rota devolvia HTTP 500 (medido 21/12/2026 no emulador). Responde o mesmo
+    # contrato com o EA ausente e a procedencia declarada; fora da nuvem nada
+    # muda.
+    if _usar_standalone():
+        return {"ok": True, "ea_heartbeat": {"live": False, "state": "sem terminal"},
+                "live": False, "terminal_connected": False, "autotrading": False,
+                "standalone": True, "source": "cloud_standalone"}
     return gw._ea_status()
 
 
@@ -2010,6 +2042,20 @@ async def trade_cancel_all_orders(payload: dict) -> JSONResponse:
 # ---------------------------------------------------------------------------
 @app.get("/api/universal/history")
 async def universal_history(broker: str, market: str, symbol: str = "", days: int = 0, account_id: str = "") -> JSONResponse:
+    if broker.strip().lower() == "mt5" and _usar_standalone():
+        # Modo nuvem: sem terminal MT5 `gw._universal_history` estourava
+        # ModuleNotFoundError e a aba Historico mostrava o texto cru do erro
+        # ("mt5: No module named 'MetaTrader5'"). Sem terminal nao ha negocios
+        # locais: lista vazia com `connected=False` para a tela dizer que o
+        # terminal esta fechado, e nao fingir "nenhum registro no periodo".
+        result = {
+            "ok": True, "broker": "mt5", "market": (market or "other").lower(),
+            "endpoint": "history", "status": "ok", "source": "cloud_standalone",
+            "standalone": True, "deals": [], "count": 0, "days": days or 30,
+            "connected": False, "execucao": False,
+            "error": None,
+        }
+        return _send(result, 200)
     try:
         result = await _read_call(gw._universal_history, broker.lower(), market.lower(), symbol, days, account_id)
         return _send(result, gw._response_status(result))

@@ -35,7 +35,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.2.0"  # se sobreescribe desde el archivo VERSION de la raiz al arrancar (ver main)
+VERSION = "1.2.196"  # se sobreescribe desde el archivo VERSION de la raiz al arrancar (ver main)
 APP_NAME = "XAU_AI_PRO"
 
 # Portas padrao do dashboard web (Streamlit)

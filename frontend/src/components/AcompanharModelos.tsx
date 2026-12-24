@@ -923,7 +923,7 @@ const [periodoDoGrafico, setPeriodoDoGrafico] = useState<string>('');
                 : 'Leitura ao vivo'
             }
           >
-            {sinais.length} sinais no gráfico
+            {sinais.length} {sinais.length === 1 ? 'sinal' : 'sinais'} no gráfico
             {sinaisVelhos && idadeSeg !== null ? ` · há ${idadeSeg}s` : ''}
           </span>
         </div>

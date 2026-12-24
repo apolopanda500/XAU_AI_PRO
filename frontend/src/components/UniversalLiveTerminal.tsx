@@ -488,7 +488,7 @@ const flutuanteDoMt5 = account?.profit;
             className={`chip ${eaHeartbeat.live ? 'ok' : 'warn'}`}
             title="Expert Advisor: seconds since the last heartbeat"
           >
-            EA {eaHeartbeat.live ? `viva · ${eaHeartbeat.age_sec ?? 0}s` : 'off'}
+            EA {eaHeartbeat.live ? `ativo · ${String(eaHeartbeat.age_sec ?? 0).replace('.', ',')}s` : 'off'}
           </span>
           <span
             className={`chip ${autoAtivo ? 'ok' : 'warn'}`}
@@ -685,23 +685,23 @@ const flutuanteDoMt5 = account?.profit;
           <tbody>
             {resolvedPositions.map((p) => (
               <tr key={String(p.ticket)}>
-                <td className="mono">{p.ticket ?? '--'}</td>
-                <td>
+                <td className="mono" data-label="Ticket">{p.ticket ?? '--'}</td>
+                <td data-label="Ativo">
                   <strong>{p.symbol ?? '--'}</strong>
                 </td>
-                <td>
+                <td data-label="Lado">
                   <span className={`chip ${sideOfPosition(p) === 'BUY' ? 'ok' : 'warn'}`}>
                     {sideOfPosition(p)}
                   </span>
                 </td>
-                <td className="num">{fmtNum(p.volume, 2)}</td>
-                <td className="num">{fmtNum(p.open_price, 2)}</td>
-                <td className="num">{fmtNum(p.price_current, 2)}</td>
-                <td className="num">{p.sl ? fmtNum(p.sl, 2) : '--'}</td>
-                <td className="num">{p.tp ? fmtNum(p.tp, 2) : '--'}</td>
-                <td className="num">{fmtNum(p.swap ?? 0, 2)}</td>
-                <td className={`num ${clsPnl(Number(p.profit ?? 0))}`}>{fmtNum(p.profit, 2)}</td>
-                <td className="mt-actions-cell">
+                <td className="num" data-label="Volume">{fmtNum(p.volume, 2)}</td>
+                <td className="num" data-label="Abertura">{fmtNum(p.open_price, 2)}</td>
+                <td className="num" data-label="Atual">{fmtNum(p.price_current, 2)}</td>
+                <td className="num" data-label="SL">{p.sl ? fmtNum(p.sl, 2) : '--'}</td>
+                <td className="num" data-label="TP">{p.tp ? fmtNum(p.tp, 2) : '--'}</td>
+                <td className="num" data-label="Swap">{fmtNum(p.swap ?? 0, 2)}</td>
+                <td className={`num ${clsPnl(Number(p.profit ?? 0))}`} data-label="PnL">{fmtNum(p.profit, 2)}</td>
+                <td className="mt-actions-cell" data-label="Ação">
                   <button
                     type="button"
                     className="btn xs danger mt-close-btn"
@@ -747,14 +747,14 @@ const flutuanteDoMt5 = account?.profit;
           <tbody>
             {events.map((event) => (
               <tr key={event.id}>
-                <td className="mono">{event.at.toLocaleTimeString('pt-BR')}</td>
-                <td>
+                <td className="mono" data-label="Hora">{event.at.toLocaleTimeString('pt-BR')}</td>
+                <td data-label="Fonte">
                   <span className={`mt-source ${event.source.toLowerCase()}`}>{event.source}</span>
                 </td>
-                <td>
+                <td data-label="Tipo">
                   <span className={`ev-kind ${event.kind}`}>{event.kind}</span>
                 </td>
-                <td>{event.info}</td>
+                <td data-label="Informação">{event.info}</td>
               </tr>
             ))}
             {!events.length && (

@@ -41,13 +41,20 @@ export const MobileBottomNav: React.FC = () => {
     <nav
       aria-label="Navegação inferior móvel"
       style={{
-        position: 'sticky',
+        position: 'fixed',
+        left: 0,
+        right: 0,
         bottom: 0,
-        zIndex: 20,
+        width: '100%',
+        boxSizing: 'border-box',
+        zIndex: 60,
         display: 'grid',
         gridTemplateColumns: MOBILE_NAV_GRID,
-        gap: 2,
-        padding: '6px 4px calc(6px + env(safe-area-inset-bottom, 0px))',
+        alignItems: 'stretch',
+        gap: 4,
+        height: 'calc(64px + env(safe-area-inset-bottom, 0px))',
+        padding: '6px 6px calc(6px + env(safe-area-inset-bottom, 0px))',
+        margin: 0,
         background: 'rgba(7, 11, 20, 0.96)',
         borderTop: '1px solid rgba(148, 163, 184, 0.2)',
         backdropFilter: 'blur(10px)',
@@ -65,20 +72,45 @@ export const MobileBottomNav: React.FC = () => {
             style={{
               border: 'none',
               borderRadius: 10,
-              padding: '8px 2px',
+              margin: 0,
+              padding: '6px 2px',
+              width: '100%',
+              minWidth: 0,
+              height: '100%',
+              minHeight: 0,
+              boxSizing: 'border-box',
+              overflow: 'hidden',
               background: isActive ? 'rgba(245, 158, 11, 0.16)' : 'transparent',
               color: isActive ? '#fbbf24' : '#cbd5e1',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: 2,
-              fontSize: 11,
+              fontSize: 10,
               fontWeight: 700,
-              minHeight: 52,
+              lineHeight: 1.1,
             }}
           >
-            <span aria-hidden="true" style={{ fontSize: 16, lineHeight: 1 }}>{item.icon}</span>
-            <span>{item.label}</span>
+            <span aria-hidden="true" className="mobile-bottom-nav-icon" style={{ fontSize: 17, lineHeight: 1 }}>
+              {item.icon}
+            </span>
+            <span
+              className="mobile-bottom-nav-label"
+              style={{
+                display: 'block',
+                maxWidth: '100%',
+                minWidth: 0,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                fontSize: 10,
+                lineHeight: 1.1,
+                letterSpacing: '-0.2px',
+              }}
+            >
+              {item.label}
+            </span>
           </button>
         );
       })}

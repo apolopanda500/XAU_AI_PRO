@@ -328,6 +328,11 @@
 }
 .grafico-viewport .market-chart-wrap {
   min-width: 0;
+  /* Altura definida pelo canvas (px via PriceChart). `height: 100%` aqui
+     fechava um ciclo com o ResizeObserver e fazia o canvas crescer sem
+     limite no WebView (app morto por memoria em 22/12/2026). */
+  height: auto;
+  min-height: 0;
 }
 .grafico-viewport .market-chart-canvas {
   height: var(--grafico-altura, clamp(320px, 48vh, 620px));

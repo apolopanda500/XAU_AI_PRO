@@ -808,6 +808,32 @@ export default function PriceChart({
   */
   const wrapRef = useRef<HTMLDivElement>(null);
   const [telaCheia, setTelaCheia] = useState(false);
+  /*
+    ALTURA DEFINIDA PARA `height="100%"` (22/12/2026, app morto por memoria).
+    ----------------------------------------------------------------
+    MEDIDO no celular: Graphics 53 MB -> 449 MB -> 1,7 GB em segundos e o
+    Android matava o app (`lmkd`). No Chromium headful o `.market-chart-canvas`
+    crescia de 10.107 px para 281.382 px em 12 s.
+
+    Causa: a cadeia `height:100%` (`.grafico-viewport .market-chart-wrap` ->
+    `.market-chart-canvas`) nao tinha altura definida no pai. O canvas virava
+    conteudo do pai, o `ResizeObserver` lia o novo `clientHeight` e chamava
+    `applyOptions({ height })`, que aumentava o canvas de novo - realimentacao
+    infinita. Aqui `100%` vira um numero calculado pela viewport; o CSS deixa
+    de depender de porcentagem e o observer so reage a mudanca real de tamanho.
+  */
+  const [alturaViewport, setAlturaViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 800,
+  );
+  useEffect(() => {
+    if (height !== '100%') return undefined;
+    const aoRedimensionar = () => setAlturaViewport(window.innerHeight);
+    window.addEventListener('resize', aoRedimensionar);
+    return () => window.removeEventListener('resize', aoRedimensionar);
+  }, [height]);
+  const alturaResolvida = height === '100%'
+    ? Math.max(280, Math.min(640, Math.round(alturaViewport * 0.55)))
+    : height;
   const suportaTelaCheia =
     typeof document !== 'undefined' && Boolean(document.documentElement.requestFullscreen);
   const alternarTelaCheia = useCallback(() => {
@@ -1175,8 +1201,8 @@ const activeMarket = mercadoParaConsulta(market, broker);
     // quebra o ciclo mesmo se o CSS do pai regredir.
     const MAX_ALTURA_GRAFICO = 2400;
     const _medido = Math.min(containerRef.current.clientHeight, MAX_ALTURA_GRAFICO);
-    const chartHeight = typeof height === 'number'
-      ? height
+    const chartHeight = typeof alturaResolvida === 'number'
+      ? alturaResolvida
       : (_medido > 0 ? _medido : 360);
     // Padrao XM: fundo do tema, grade quase invisivel, sem borda gritando.
     // Leve = pouca tinta, so preco. Candles + volume embaixo, legenda OHLC
@@ -1309,6 +1335,8 @@ chartRef.current = chart;
     };
     chart.subscribeCrosshairMove(aoMirar);
     setChartReady(true);
+    let ultimaLargura = 0;
+    let ultimaAltura = 0;
     const observer =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
@@ -1318,7 +1346,11 @@ chartRef.current = chart;
             // Mesmo freio da altura inicial (`MAX_ALTURA_GRAFICO`): o
             // observer nunca pode devolver ao grafico uma altura de loop.
             const altura = Math.min(el.clientHeight, MAX_ALTURA_GRAFICO);
-            if (width > 0 && altura > 0) chart.applyOptions({ width, height: altura });
+            if (width <= 0 || altura <= 0) return;
+            if (width === ultimaLargura && altura === ultimaAltura) return;
+            ultimaLargura = width;
+            ultimaAltura = altura;
+            chart.applyOptions({ width, height: altura });
           })
         : null;
     observer?.observe(containerRef.current);
@@ -1352,7 +1384,7 @@ chartRef.current = chart;
       marcadoresRef.current = null;
       linhaVivaRef.current = null;
     };
-  }, [height]);
+  }, [alturaResolvida]);
 
   /*
     LINHA DE PRECO AO VIVO (<= 1 s)
@@ -2747,7 +2779,7 @@ useEffect(() => {
         <div
           ref={containerRef}
           className="market-chart-canvas"
-          style={{ height: telaCheia ? '100%' : (typeof height === 'number' ? height + 'px' : height ?? '100%') }}
+          style={{ height: telaCheia ? '100%' : (typeof alturaResolvida === 'number' ? alturaResolvida + 'px' : alturaResolvida ?? '100%') }}
           aria-label={`Gráfico de candles de ${symbol || 'ativo'}`}
           aria-describedby="price-chart-summary"
           role="img"
