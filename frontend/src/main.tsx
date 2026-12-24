@@ -108,8 +108,8 @@ import './theme/desk_polish.css';
 // Acabamento numero/tabela/foco (10/10). Carregado por último, mas não
 // sobrescreve tokens de tema - só endurece o que é agnóstico a tema.
 import './theme/design_system_10_10.css';
-// Modos de leitura da Mesa Institucional (Compacto / Mesa / Auditoria).
-import './theme/reading_modes.css';
+// Componentes da Mesa Institucional (secoes, seletor de ativos, boleta).
+import './theme/institutional.css';
 // ULTIMA CAMADA DE LEITURA — celular vertical (25/11/2026).
 // ========================================================
 // MEDIDO: este arquivo existia desde 22/11 mas NAO era importado por nenhum

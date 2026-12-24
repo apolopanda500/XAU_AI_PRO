@@ -318,7 +318,7 @@
 
   Agora o viewport e um bloco normal (sem altura fixa nem overflow hidden) e
   quem tem altura DEFINIDA e o proprio canvas: `--grafico-altura`
-  (market/reading_modes.css), com clamp responsivo. O `ResizeObserver` do
+  (design_system_10_10.css), com clamp responsivo. O `ResizeObserver` do
   PriceChart mede um container de altura ja resolvida - nao ha mais loop - e
   o freio `MAX_ALTURA_GRAFICO` continua como segunda barreira.
 */

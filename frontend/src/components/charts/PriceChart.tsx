@@ -677,6 +677,14 @@ export default function PriceChart({
   const [gradeVisivel, setGradeVisivel] = useState(false);
   const [volumeVisivel, setVolumeVisivel] = useState(true);
   /*
+    JANELA VISIVEL COMPARTILHADA COM OS SUBPAINEIS (24/12/2026).
+    O grafico principal e a fonte unica de pan/zoom; a faixa logica e publicada
+    aqui e os canvases de RSI/ATR/MACD/Stoch aplicam a MESMA faixa, para cada
+    ponto ficar alinhado ao candle correspondente. `null` significa "ainda nao
+    houve pan/zoom" e os subpaineis usam fitContent.
+  */
+  const [faixaVisivel, setFaixaVisivel] = useState<{ from: number; to: number } | null>(null);
+  /*
     O ARRASTE COM O BOTAO DO MEIO (11/11/2026)
     -------------------------------------------
     `ref`, e nao estado: ele e lido 60 vezes por segundo dentro de `mousemove`,
@@ -1334,6 +1342,14 @@ chartRef.current = chart;
       legenda.append(`O `, etiqueta('', ponto.open), ` H `, etiqueta('', ponto.high), ` L `, etiqueta('', ponto.low), ` C `, etiqueta('', ponto.close));
     };
     chart.subscribeCrosshairMove(aoMirar);
+    // Publica a faixa logica visivel para os subpaineis (RSI, ATR, MACD,
+    // Stoch). Metodos opcionais no duble de teste, obrigatorios na lib real.
+    const escalaTempo = chart.timeScale();
+    const aoMudarFaixa = (faixa: { from: number; to: number } | null) => {
+      if (!faixa) return;
+      setFaixaVisivel({ from: faixa.from, to: faixa.to });
+    };
+    escalaTempo.subscribeVisibleLogicalRangeChange?.(aoMudarFaixa as never);
     setChartReady(true);
     let ultimaLargura = 0;
     let ultimaAltura = 0;
@@ -1377,6 +1393,7 @@ chartRef.current = chart;
       observer?.disconnect();
       obsTema?.disconnect();
       chart.unsubscribeCrosshairMove(aoMirar);
+      escalaTempo.unsubscribeVisibleLogicalRangeChange?.(aoMudarFaixa as never);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -1872,7 +1889,7 @@ useEffect(() => {
     series.setData(data);
     // Volume embaixo, na cor do candle (padrao das plataformas).
     const vol = volumeRef.current;
-    if (vol) {
+    if (vol && volumeVisivel) {
       vol.setData(
         displayCandles.map((candle) => ({
           time: candle.time as UTCTimestamp,
@@ -2056,7 +2073,7 @@ useEffect(() => {
     deslocamentoPreco.current = 0;
     chartRef.current?.timeScale().fitContent();
   }
-  }, [chartReady, displayCandles, markers, lines, emaExterno, tipoGrafico, seriesAtivo, extras]);
+  }, [chartReady, displayCandles, markers, lines, emaExterno, tipoGrafico, seriesAtivo, extras, volumeVisivel]);
 
   // Arrastar SL/TP estilo MT5. So linhas com ticket+kind sao moveis; a
   // entrada nunca arrasta. O preco segue o mouse via rAF (sem travar) e
@@ -2826,12 +2843,29 @@ useEffect(() => {
         </p>
       )}
             {rsiExterno && (
-        <GraficoIndicador candles={displayCandles} indicador="rsi" />
+        <GraficoIndicador
+          candles={displayCandles}
+          indicador="rsi"
+          visibleRange={faixaVisivel}
+          onVisibleRangeChange={(r) => chartRef.current?.timeScale().setVisibleLogicalRange(r)}
+        />
       )}
       {macdExterno && (
-        <GraficoIndicador candles={displayCandles} indicador="macd" />
+        <GraficoIndicador
+          candles={displayCandles}
+          indicador="macd"
+          visibleRange={faixaVisivel}
+          onVisibleRangeChange={(r) => chartRef.current?.timeScale().setVisibleLogicalRange(r)}
+        />
       )}
-      {stochExterno && <GraficoIndicador candles={displayCandles} indicador="stoch" />}
+      {stochExterno && (
+        <GraficoIndicador
+          candles={displayCandles}
+          indicador="stoch"
+          visibleRange={faixaVisivel}
+          onVisibleRangeChange={(r) => chartRef.current?.timeScale().setVisibleLogicalRange(r)}
+        />
+      )}
       <div ref={legendaRef} className="muted mono" aria-hidden="true" style={{ fontSize: 12 }} />
       {/*
         A BASE DO GRAFICO (05/10/2026) — o dono mandou "como XM".

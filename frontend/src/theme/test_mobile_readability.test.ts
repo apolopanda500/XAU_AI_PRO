@@ -26,11 +26,11 @@ async function lerCss(nome: string): Promise<string> {
 }
 
 describe('camada de leitura movel esta ligada e nao deixa tabela estourar', () => {
-  it('PROVA: main importa mobile-readability.css DEPOIS de reading_modes.css', () => {
-    const iLeitura = entrada.indexOf("import './theme/reading_modes.css'");
+  it('PROVA: main importa mobile-readability.css DEPOIS da escala unica', () => {
+    const iEscala = entrada.indexOf("import './theme/design_system_10_10.css'");
     const iMovel = entrada.indexOf("import './theme/mobile-readability.css'");
-    expect(iLeitura).toBeGreaterThan(-1);
-    expect(iMovel).toBeGreaterThan(iLeitura);
+    expect(iEscala).toBeGreaterThan(-1);
+    expect(iMovel).toBeGreaterThan(iEscala);
   });
 
   it('PROVA: a folha carregada tem as regras de encaixe do Historico', async () => {

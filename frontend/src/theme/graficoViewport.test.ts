@@ -9,9 +9,9 @@
 //
 // Modelo atual: o `.grafico-viewport` e um bloco normal (sem altura fixa e sem
 // overflow hidden) e quem tem altura DEFINIDA e o canvas/container do chart,
-// via `--grafico-altura` (market.css + reading_modes.css). O `ResizeObserver`
-// do PriceChart mede um container com altura resolvida (sem loop) e mantem o
-// freio `MAX_ALTURA_GRAFICO` como segunda barreira.
+// via `--grafico-altura` (market.css + design_system_10_10.css). O
+// `ResizeObserver` do PriceChart mede um container com altura resolvida (sem
+// loop) e mantem o freio `MAX_ALTURA_GRAFICO` como segunda barreira.
 
 import { describe, expect, it } from 'vitest';
 
@@ -47,10 +47,10 @@ describe('viewport do grafico - altura definida no canvas, sem recorte e sem loo
     expect(canvas).toMatch(/height:\s*var\(--grafico-altura/);
     expect(canvas).toMatch(/min-height:\s*240px/);
 
-    const reading = await lerArquivo('reading_modes.css');
-    expect(reading).toMatch(/--grafico-altura:\s*clamp\(/);
-    expect(reading).toMatch(/html\[data-leitura='compacto'\][\s\S]*--grafico-altura:\s*clamp\(/);
-    expect(reading).toMatch(/html\[data-leitura='auditoria'\][\s\S]*--grafico-altura:\s*clamp\(/);
+    const design = await lerArquivo('design_system_10_10.css');
+    expect(design).toMatch(/--grafico-altura:\s*clamp\(/);
+    expect(design).toMatch(/font-size:\s*13px\s*!important/);
+    expect(design).toMatch(/thead th[\s\S]*height:\s*36px\s*!important/);
   });
 
   it('o card do grafico nao esconde o proprio cabecalho/ferramentas (sem overflow hidden)', async () => {
@@ -89,23 +89,33 @@ function viewportSemAlturaFixaNemRecorte(bloco: string): boolean {
   return /display\s*:\s*block/.test(limpo) && !temAlturaFixa && !temOverflowHidden;
 }
 
-describe('modos de leitura montados globalmente (data-leitura)', () => {
-  it('App monta a ReadingModeBar dentro do conteudo (todas as abas)', async () => {
+describe('escala unica fixa (modos de leitura removidos)', () => {
+  it('App e InstitutionalDesk nao montam mais a barra de modos de leitura', async () => {
     const app = await lerArquivo('../App.tsx');
-    expect(app).toMatch(/import ReadingModeBar from '\.\/components\/ReadingModeBar'/);
-    expect(app).toMatch(/<ReadingModeBar[\s\S]*\/>/);
-    expect(app).toMatch(/websocket=\{estadoAoVivo\.websocket\}/);
-    expect(app).toMatch(/atualizadoEm=\{estadoAoVivo\.ultimaSincronizacao\}/);
-    expect(app).toMatch(/onRessincronizar=\{ressincronizar\}/);
+    const desk = await lerArquivo('../components/InstitutionalDesk.tsx');
+    expect(app).not.toMatch(/ReadingModeBar/);
+    expect(app).not.toMatch(/data-leitura/);
+    expect(desk).not.toMatch(/ReadingModeBar/);
+    expect(desk).not.toMatch(/data-leitura/);
   });
 
-  it('a barra grava html[data-leitura] e o CSS consome os tres modos', async () => {
-    const barra = await lerArquivo('../components/ReadingModeBar.tsx');
-    expect(barra).toMatch(/document\.documentElement\.setAttribute\('data-leitura',\s*modo\)/);
-    const css = await lerArquivo('reading_modes.css');
-    expect(css).toMatch(/html\[data-leitura='compacto'\]/);
-    expect(css).toMatch(/html\[data-leitura='auditoria'\]/);
-    expect(css).toMatch(/html\[data-leitura\]\s+\.content\s+\.card/);
-    expect(css).toMatch(/html\[data-leitura\]\s+\.content\s+\.tbl\s+th/);
+  it('main importa a escala unica e os componentes da mesa, sem reading_modes', async () => {
+    const main = await lerArquivo('../main.tsx');
+    expect(main).not.toMatch(/reading_modes\.css/);
+    expect(main).toMatch(/import '\.\/theme\/design_system_10_10\.css';/);
+    expect(main).toMatch(/import '\.\/theme\/institutional\.css';/);
+  });
+
+  it('a escala fixa vale para textos, numeros, botoes, tabelas e grafico', async () => {
+    const css = await lerArquivo('design_system_10_10.css');
+    expect(css).toMatch(/html,\s*body,\s*#root\s*\{[^}]*font-size:\s*13px\s*!important/s);
+    expect(css).toMatch(/h2,\s*\.section-title\s*\{\s*font-size:\s*14px\s*!important/);
+    expect(css).toMatch(/h3,\s*\.card-title\s*\{\s*font-size:\s*12\.5px\s*!important/);
+    expect(css).toMatch(/label,\s*\.field-label\s*\{\s*font-size:\s*11\.5px\s*!important/);
+    expect(css).toMatch(/font-variant-numeric:\s*tabular-nums\s*!important/);
+    expect(css).toMatch(/button:not\(\.mobile-bottom-nav button\)[\s\S]*?height:\s*36px\s*!important/);
+    expect(css).toMatch(/tbody td\s*\{[^}]*height:\s*36px\s*!important/s);
+    expect(css).not.toMatch(/html\[data-leitura/);
+    expect(css).not.toMatch(/data-reading-mode/);
   });
 });

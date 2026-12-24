@@ -18,8 +18,6 @@ import HistoryTab from './components/tabs/HistoryTab';
 import SystemHealth from './components/SystemHealthOnly';
 import MobileBottomNav from './components/MobileBottomNav';
 import SettingsCore from './components/SettingsCore';
-import ReadingModeBar from './components/ReadingModeBar';
-import { useRealtimeLiveStore } from './hooks/useRealtimeLiveStore';
 import ExitAppButton from './components/ExitAppButton';
 import EconomicCalendarTab from './components/tabs/EconomicCalendarTab';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
@@ -103,7 +101,6 @@ export default function App() {
   const contentRef = useRef<HTMLElement | null>(null);
   const scrollByTab = useRef<Record<string, number>>({});
   const queryClient = useQueryClient();
-  const { estado: estadoAoVivo, ressincronizar } = useRealtimeLiveStore();
   useTheme();
   useCoreBootstrap();
   const { applySubscriptions } = useMarketWebSocket();
@@ -151,19 +148,6 @@ export default function App() {
             <main className="main">
               <TopNav />
               <section ref={contentRef} className="content">
-                {/*
-                  MODOS DE LEITURA ACESSIVEIS EM TODAS AS ABAS (23/12/2026).
-                  A barra existia apenas dentro de `InstitutionalDesk`, que nao
-                  era importado por ninguem: `data-leitura` ficava nulo e os
-                  modos Compacto/Mesa/Auditoria nao tinham como ser escolhidos.
-                  Aqui ela fica no topo do conteudo, em qualquer aba e em
-                  qualquer resolucao, e a densidade e aplicada no CSS global.
-                */}
-                <ReadingModeBar
-                  websocket={estadoAoVivo.websocket}
-                  atualizadoEm={estadoAoVivo.ultimaSincronizacao}
-                  onRessincronizar={ressincronizar}
-                />
                 {renderActiveTab(activeTab)}
               </section>
               <MobileBottomNav />

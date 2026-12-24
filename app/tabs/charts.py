@@ -441,9 +441,15 @@ class ChartCanvas(tk.Canvas):
     def _draw_line(self, vals, left, top, right, bot, lo, rng, color):
         pts = []
         for i, v in enumerate(vals):
-            if v is None:
+            x = self._x(i, left, right)
+            # Recorte horizontal: linha de indicador fora da janela visivel
+            # vazava para o eixo de precos e nao acompanhava pan/zoom.
+            if v is None or x < left or x > right:
+                if len(pts) >= 4:
+                    self.create_line(pts, fill=color, width=1.2)
+                pts = []
                 continue
-            pts.extend([self._x(i, left, right), self._y(v, top, bot, lo, rng)])
+            pts.extend([x, self._y(v, top, bot, lo, rng)])
         if len(pts) >= 4:
             self.create_line(pts, fill=color, width=1.2)
 
@@ -458,9 +464,14 @@ class ChartCanvas(tk.Canvas):
         rng = (hi - lo) or 1.0
         pts = []
         for i, v in enumerate(vals):
-            if v is None:
-                continue
             x = self._x(i, vleft, vright)
+            # Mesma janela e mesmo recorte dos candles: durante o pan/zoom o
+            # subpainel so desenha a faixa visivel [vleft, vright].
+            if v is None or x < vleft or x > vright:
+                if len(pts) >= 4:
+                    self.create_line(pts, fill=Theme.WARNING if panel_name == "rsi" else Theme.ACCENT, width=1.2)
+                pts = []
+                continue
             y = vbot - (vbot - vtop) * (v - lo) / rng
             pts.extend([x, y])
         if len(pts) >= 4:
@@ -473,6 +484,11 @@ class ChartCanvas(tk.Canvas):
                              font=(Theme.FONT_MONO, 8), anchor="ne")
 
     def _draw_volume(self, panels):
+        # A flag desliga o desenho por inteiro: sem esta guarda o volume
+        # continuava sendo pintado sobre os candles quando _panels omitia o
+        # subpainel e _panel_rect caia no fallback panels[0][1] (preco).
+        if not self._show_volume:
+            return
         rect = self._panel_rect("volume", panels)
         vl, vt, vr, vb = rect
         vols = [c.get("volume", 0) for c in self._candles]
@@ -482,7 +498,9 @@ class ChartCanvas(tk.Canvas):
         n = len(self._candles)
         for i in range(n):
             x0 = self._x(i, vl, vr)
-            x1 = self._x(i + 0.5, vl, vr) if i < n - 1 else x0 + 2
+            if x0 < vl or x0 > vr:
+                continue
+            x1 = min(vr, self._x(i + 0.5, vl, vr)) if i < n - 1 else min(vr, x0 + 2)
             v = vols[i]
             y_top = vb - (vb - vt) * v / mx
             color = Theme.SUCCESS if self._candles[i]["close"] >= self._candles[i]["open"] else Theme.DANGER

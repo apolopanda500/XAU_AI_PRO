@@ -1,98 +1,12 @@
 /* ==========================================================================
-   XAU AI PRO — MESA INSTITUCIONAL: MODOS DE LEITURA E COMPONENTES (18/11/2026)
-   Consome as variaveis --xau-* de `design_system_10_10.css`. Este arquivo e
-   importado DEPOIS dele: aqui so entra o que e especifico dos paineis novos.
-
-   Os tres modos mudam a DENSIDADE REAL (padding, fonte e gap), nao so o rotulo
-   do botao. Quem alterna ve a tabela inteira mudar de tamanho.
+   XAU AI PRO - COMPONENTES INSTITUCIONAIS (MESA)
+   Estilos estruturais dos paineis da mesa (secoes recolhiveis, seletor de
+   ativos, banca/ordens/boleta e rodape). A antiga barra de modos de leitura
+   e as regras de densidade por `data-leitura` foram removidas em 24/12/2026:
+   a interface usa uma unica escala fixa em `design_system_10_10.css`.
    ========================================================================== */
 
-/* ---------- 1. BARRA DE MODO DE LEITURA ---------- */
-.modo-leitura-barra {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  margin-bottom: 10px;
-  background: var(--xau-bg-surface);
-  border: 1px solid var(--xau-border);
-  border-radius: var(--xau-radius-md);
-}
-
-.modo-leitura-grupo {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.modo-leitura-rotulo {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--xau-text-muted);
-}
-
-.modo-leitura-botao {
-  min-height: 28px !important;
-  padding: 0 10px !important;
-  font-size: 11px !important;
-  background: #090d16;
-  border: 1px solid var(--xau-border) !important;
-  color: var(--xau-text-muted);
-}
-
-.modo-leitura-botao.ativo {
-  background: rgba(245, 158, 11, 0.14);
-  border-color: var(--xau-border-strong) !important;
-  color: var(--xau-gold);
-}
-
-.modo-leitura-estado {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 11px;
-}
-
-.modo-leitura-canal {
-  color: var(--xau-green);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.modo-leitura-canal.canal-remoto {
-  color: var(--xau-blue);
-}
-
-.modo-leitura-ws {
-  color: var(--xau-text-muted);
-  font-weight: 600;
-}
-
-.modo-leitura-ws.ativo {
-  color: var(--xau-green);
-}
-
-.modo-leitura-fps,
-.modo-leitura-hora {
-  color: var(--xau-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.modo-leitura-sync {
-  min-height: 26px !important;
-  padding: 0 10px !important;
-  font-size: 11px !important;
-  background: var(--xau-bg-elevated);
-  border: 1px solid var(--xau-border) !important;
-  color: var(--xau-blue);
-}
-
-/* ---------- 2. SECAO RECOLHIVEL ---------- */
+/* ---------- 1. SECAO RECOLHIVEL ---------- */
 .secao-recolhivel {
   margin-bottom: 10px;
   overflow: hidden;
@@ -163,7 +77,7 @@
   padding: 12px 14px;
 }
 
-/* ---------- 3. SELETOR DE ATIVOS ---------- */
+/* ---------- 2. SELETOR DE ATIVOS ---------- */
 .seletor-ativos-filtros {
   display: flex;
   flex-wrap: wrap;
@@ -248,7 +162,7 @@
   line-height: 1.5;
 }
 
-/* ---------- 4. BANCA, ORDENS E BOLETA ---------- */
+/* ---------- 3. BANCA, ORDENS E BOLETA ---------- */
 .kpi-rotulo {
   font-size: 10.5px;
   font-weight: 700;
@@ -533,7 +447,7 @@
   border: 1px solid var(--xau-border) !important;
 }
 
-/* ---------- 5. RODAPE E LINKS ---------- */
+/* ---------- 4. RODAPE E LINKS ---------- */
 .mesa-link {
   font-size: 11px;
   font-weight: 700;
@@ -565,160 +479,8 @@
   display: inline !important;
 }
 
-/* ---------- 6. DENSIDADE POR MODO DE LEITURA ---------- */
-html[data-leitura='compacto'] .secao-recolhivel-corpo {
-  padding: 8px 10px;
-}
-
-html[data-leitura='compacto'] thead th,
-html[data-leitura='compacto'] tbody td {
-  padding: 5px 8px !important;
-  font-size: 11.5px !important;
-}
-
-html[data-leitura='compacto'] .boleta-campos {
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-}
-
-html[data-leitura='compacto'] .secao-recolhivel-cabecalho {
-  min-height: 32px !important;
-}
-
-html[data-leitura='auditoria'] thead th,
-html[data-leitura='auditoria'] tbody td {
-  padding: 13px 14px !important;
-  font-size: 13.5px !important;
-}
-
-html[data-leitura='auditoria'] .boleta-resumo {
-  font-size: 13px;
-}
-
-html[data-leitura='auditoria'] .secao-recolhivel-titulo {
-  font-size: 13px;
-}
-
-/* ==========================================================================
-   6.1 DENSIDADE REAL EM TODAS AS ABAS (23/12/2026)
-   --------------------------------------------------------------------------
-   A barra de modos so existia dentro de `InstitutionalDesk` (nao montado) e as
-   regras de densidade cobriam so `.secao-recolhivel`/tabela. Agora a barra e
-   global (App.tsx) e os tres modos mudam de verdade o conteudo de qualquer
-   aba: altura do grafico, paddings de card, gaps, fonte de tabela/ajuda e
-   botoes. `mesa` e o padrao de operacao no PC.
-   ========================================================================== */
-:root {
-  --grafico-altura: clamp(320px, 48vh, 620px);
-  --leitura-card-pad: 12px;
-  --leitura-card-gap: 12px;
-  --leitura-fonte: 12px;
-  --leitura-ajuda: 12px;
-}
-html[data-leitura='compacto'] {
-  --grafico-altura: clamp(280px, 42vh, 520px);
-  --leitura-card-pad: 9px;
-  --leitura-card-gap: 8px;
-  --leitura-fonte: 11.5px;
-  --leitura-ajuda: 11px;
-}
-html[data-leitura='auditoria'] {
-  --grafico-altura: clamp(380px, 56vh, 720px);
-  --leitura-card-pad: 16px;
-  --leitura-card-gap: 16px;
-  --leitura-fonte: 13.5px;
-  --leitura-ajuda: 13px;
-}
-
-html[data-leitura] .content .card {
-  padding: var(--leitura-card-pad);
-}
-html[data-leitura] .content .card h2 {
-  margin-bottom: 10px;
-  padding-bottom: 7px;
-  font-size: calc(var(--leitura-fonte) + 3px);
-}
-html[data-leitura] .content .hint,
-html[data-leitura] .content .muted,
-html[data-leitura] .content .field,
-html[data-leitura] .content label {
-  font-size: var(--leitura-ajuda);
-}
-html[data-leitura] .content .tbl th,
-html[data-leitura] .content .tbl td,
-html[data-leitura] .content table th,
-html[data-leitura] .content table td {
-  font-size: var(--leitura-fonte);
-}
-html[data-leitura] .content .grid {
-  gap: var(--leitura-card-gap);
-}
-html[data-leitura='compacto'] .content .card {
-  margin-bottom: 8px;
-}
-html[data-leitura='compacto'] .content .btn.sm,
-html[data-leitura='compacto'] .content .btn.xs {
-  min-height: 30px;
-  padding: 3px 8px;
-}
-html[data-leitura='compacto'] .robo-sub-aba,
-html[data-leitura='compacto'] .modo-leitura-botao {
-  padding-top: 3px;
-  padding-bottom: 3px;
-  min-height: 26px;
-}
-html[data-leitura='auditoria'] .content .btn.sm,
-html[data-leitura='auditoria'] .content .btn.xs {
-  min-height: 38px;
-  padding: 6px 12px;
-}
-html[data-leitura='auditoria'] .content .field input,
-html[data-leitura='auditoria'] .content .field select {
-  min-height: 42px;
-  font-size: 14px;
-}
-
-/* A barra de modos: compacta no topo, sem criar rolagem horizontal em
-   nenhuma resolucao (ela quebra em linhas em vez de cortar o estado). */
-.modo-leitura-barra {
-  max-width: 100%;
-  min-width: 0;
-  margin-bottom: 10px;
-  padding: 6px 10px;
-}
-.modo-leitura-barra > * {
-  min-width: 0;
-}
-.modo-leitura-estado {
-  min-width: 0;
-  flex-wrap: wrap;
-  row-gap: 4px;
-}
-.modo-leitura-canal,
-.modo-leitura-fps,
-.modo-leitura-hora {
-  overflow-wrap: anywhere;
-}
-html[data-leitura='compacto'] .modo-leitura-barra {
-  padding: 3px 8px;
-  margin-bottom: 6px;
-}
-html[data-leitura='auditoria'] .modo-leitura-botao {
-  min-height: 34px !important;
-  font-size: 12.5px !important;
-}
-
-/* ---------- 7. ANDROID ---------- */
+/* ---------- 5. ANDROID ---------- */
 @media (max-width: 768px) {
-  .modo-leitura-barra {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .modo-leitura-estado {
-    justify-content: space-between;
-  }
-
   .boleta-lados {
     gap: 6px;
   }

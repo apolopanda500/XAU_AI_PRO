@@ -11,7 +11,7 @@ export const CHAVE_API_BASE = 'xau-api-base';
 export const CHAVE_WS_URL = 'xau-ws-url';
 
 /** 10.0.2.2 e o alias que o emulador Android usa para alcancar o host. */
-export const HOST_EMULADOR = 'http://10.0.2.2:9001';
+export const HOST_EMULADOR = 'http://10.0.2.2:9027';
 
 export interface Resultado {
   ok: boolean;
@@ -190,7 +190,7 @@ export async function testarGateway(origem: string, timeoutMs = 6000): Promise<R
     const dica = /abort|timeout/i.test(mensagem)
       ? 'tempo limite excedido; o host esta acessivel do aparelho?'
       : /failed to fetch|networkerror|refused/i.test(mensagem)
-        ? 'conexao recusada; no emulador use http://10.0.2.2:9001 para alcancar o PC'
+        ? 'conexao recusada; no emulador use http://10.0.2.2:9027 para alcancar o PC'
         : 'falha de rede';
     return { ok: false, origem: base, erro: mensagem, dica };
   }

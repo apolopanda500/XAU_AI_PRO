@@ -105,3 +105,88 @@ button:disabled {
     overflow-x: hidden;
   }
 }
+
+/* ==========================================================================
+   ESCALA UNICA E PADRONIZADA — TODAS AS PAGINAS, TEXTOS, NUMEROS E DESENHOS
+   ========================================================================== */
+:root {
+  --grafico-altura: clamp(320px, 48vh, 620px);
+}
+
+html, body, #root {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+  background-color: #050810 !important;
+  color: #f8fafc !important;
+}
+
+/* 1. Titulos e Rotulos Padronizados */
+h1, .page-title { font-size: 18px !important; font-weight: 800 !important; letter-spacing: -0.01em !important; }
+h2, .section-title { font-size: 14px !important; font-weight: 700 !important; letter-spacing: 0.02em !important; }
+h3, .card-title { font-size: 12.5px !important; font-weight: 700 !important; text-transform: uppercase !important; letter-spacing: 0.04em !important; }
+label, .field-label { font-size: 11.5px !important; font-weight: 600 !important; color: #94a3b8 !important; }
+
+/* 2. Numeros Tabulares Uniformes */
+td, th, input[type="number"], .kpi-number, .price-cell, .lot-value, .pnl-value, code {
+  font-family: 'JetBrains Mono', 'Consolas', monospace !important;
+  font-variant-numeric: tabular-nums !important;
+  font-size: 12.5px !important;
+}
+
+/* 3. Botoes e Inputs com Tamanho Unico */
+button:not(.mobile-bottom-nav button):not([aria-label*="janela"]) {
+  height: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  padding: 0 14px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  font-size: 12.5px !important;
+  border-radius: 6px !important;
+}
+
+/* 4. Tabelas e Grades Identicas em Todas as Abas */
+thead th {
+  height: 36px !important;
+  padding: 0 12px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+}
+
+tbody td {
+  height: 36px !important;
+  padding: 0 12px !important;
+  font-size: 12.5px !important;
+}
+
+.panel-box, .card-surface {
+  border-radius: 10px !important;
+  padding: 14px !important;
+}
+
+/* 5. Containers e desenhos do grafico na mesma escala em todas as abas */
+.content {
+  padding: 16px !important;
+  max-width: 100% !important;
+}
+.market-subchart-head,
+.price-chart-ohlc {
+  font-family: 'JetBrains Mono', 'Consolas', monospace !important;
+  font-size: 11px !important;
+}
+
+@media (max-width: 768px) {
+  .content {
+    padding: 12px !important;
+  }
+}
