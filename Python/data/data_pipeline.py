@@ -32,10 +32,13 @@ class DataPipeline:
         return self
 
     def remove_duplicates(self) -> DataPipeline:
-        self.df.drop_duplicates(
-            subset=["Time", "Open", "High", "Low", "Close"],
-            inplace=True,
-        )
+        # Multi-ativo: a chave inclui Symbol para nao descartar candles
+        # validos de ativos diferentes no mesmo timestamp.
+        cols = [
+            c for c in ("Time", "Symbol", "Open", "High", "Low", "Close")
+            if c in self.df.columns
+        ]
+        self.df.drop_duplicates(subset=cols, inplace=True)
         return self
 
     def clean(self) -> DataPipeline:

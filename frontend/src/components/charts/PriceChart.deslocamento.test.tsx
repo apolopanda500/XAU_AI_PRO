@@ -208,18 +208,26 @@ describe('as opcoes que deixam o grafico SOLTO', () => {
   });
 });
 
-describe('a roda sobre o GRAFICO: rolagem do tempo, rapida', () => {
-  it('deltaY rola 25 barras por passada (1,5px/unidade contra 0,8px do nativo)', async () => {
+describe('a roda sobre o GRAFICO: ZOOM direto (sem Shift/Ctrl)', () => {
+  it('deltaY > 0 (roda para baixo) afasta o zoom em torno do ponteiro', async () => {
     const el = await renderarEPronto();
     const ev = rolar(el, { deltaY: 100, clientX: 400, clientY: 300 });
     // Sem preventDefault a pagina rola junto com o grafico.
     expect(ev.defaultPrevented).toBe(true);
-    // 100 * 1.5 / barSpacing(6) = 25 barras a mais (pra frente no tempo).
-    expect(precos()).toEqual({ from: 25, to: 75 });
+    // 50 barras * 1.15 = 57.5, ancoradas em rel = 400/740.
+    const f = precos();
+    expect(f.to - f.from).toBeCloseTo(57.5, 6);
+    const rel = 400 / (800 - LARGURA_ESCALA);
+    const ancora = 0 + rel * 50;
+    expect(f.from + rel * (f.to - f.from)).toBeCloseTo(ancora, 6);
   });
 
-  it('deltaX (touchpad) rola o mesmo eixo, com o sinal natural', async () => {
+  it('Shift + roda (ou touchpad horizontal) faz o PAN do tempo', async () => {
     const el = await renderarEPronto();
+    rolar(el, { deltaY: 100, shiftKey: true, clientX: 400, clientY: 300 });
+    // 100 * 1.5 / barSpacing(6) = 25 barras a mais (pra frente no tempo).
+    expect(precos()).toEqual({ from: 25, to: 75 });
+
     rolar(el, { deltaX: -60, deltaY: 0, clientX: 400, clientY: 300 });
     // 60 * 1.5 / 6 = 15 barras.
     expect(precos()).toEqual({ from: 15, to: 65 });
@@ -271,12 +279,12 @@ describe('a roda sobre a BARRA LATERAL: rolagem vertical dos precos', () => {
 });
 
 describe('Ctrl + roda: o zoom em torno do ponteiro', () => {
-  it('aproxima a janela (50 -> 44.5 barras) sem tocar na escala vertical', async () => {
+  it('aproxima a janela (50 -> 43.5 barras) sem tocar na escala vertical', async () => {
     const el = await renderarEPronto();
     rolar(el, { deltaY: -100, ctrlKey: true, clientX: 200, clientY: 300 });
 
     const f = precos();
-    expect(f.to - f.from).toBeCloseTo(44.5, 6);
+    expect(f.to - f.from).toBeCloseTo(43.5, 6);
     expect(provedor()(() => faixaBase())).toEqual(faixaBase());
   });
 

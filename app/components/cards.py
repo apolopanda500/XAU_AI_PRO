@@ -206,27 +206,6 @@ class AccentButton(tk.Button):
         )
 
 
-class BuyButton(tk.Button):
-    """Botão de compra (verde)."""
-
-    def __init__(self, parent, text: str = "COMPRAR", command=None, width: int = 14, **kwargs):
-        super().__init__(
-            parent, text=text, command=command, width=width,
-            bg=Theme.SUCCESS, fg=Theme.TEXT, font=(Theme.FONT_FAMILY, 9, "bold"),
-            relief="flat", cursor="hand2", borderwidth=0, highlightthickness=0,
-            activebackground=Theme.SUCCESS_DARK, activeforeground=Theme.TEXT,
-            **kwargs
-        )
-
-
-class SellButton(tk.Button):
-    """Botão de venda (vermelho)."""
-
-    def __init__(self, parent, text: str = "VENDER", command=None, width: int = 14, **kwargs):
-        super().__init__(
-            parent, text=text, command=command, width=width,
-            bg=Theme.DANGER, fg=Theme.TEXT, font=(Theme.FONT_FAMILY, 9, "bold"),
-            relief="flat", cursor="hand2", borderwidth=0, highlightthickness=0,
-            activebackground=Theme.DANGER_DARK, activeforeground=Theme.TEXT,
-            **kwargs
-        )
+# BuyButton/SellButton vivem em app.components.button (ProButton). Sao
+# reexportados aqui apenas para retrocompatibilidade de imports antigos.
+from app.components.button import BuyButton, SellButton  # noqa: E402,F401

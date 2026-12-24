@@ -14,9 +14,26 @@ Design:
 from __future__ import annotations
 
 import tkinter as tk
+from pathlib import Path
 from typing import Callable
 
 from app.theme.mexc import Theme
+
+
+def _versao_do_projeto() -> str:
+    """Le a versao do arquivo VERSION na raiz do projeto (fallback seguro)."""
+    try:
+        versao = (Path(__file__).resolve().parents[2] / "VERSION").read_text(
+            encoding="utf-8", errors="ignore").strip()
+        if versao:
+            return "v" + versao.lstrip("vV")
+    except Exception:
+        pass
+    return "v1.2.191"
+
+
+def _versao_marca(versao: str, expandida: bool) -> str:
+    return f"{versao} \u2014 Trading Desk" if expandida else versao
 
 # (chave, rótulo, ícone)
 NAV_ITEMS: list[tuple[str, str, str]] = [
@@ -126,7 +143,7 @@ class Sidebar(tk.Frame):
         self.logo_label = tk.Label(logo, text="XAU", bg=Theme.PANEL,
                                    fg=Theme.PRIMARY, font=(Theme.FONT_FAMILY, 16, "bold"))
         self.logo_label.pack(anchor="w", padx=16)
-        self.brand_label = tk.Label(logo, text="v1.2.4", bg=Theme.PANEL,
+        self.brand_label = tk.Label(logo, text=_versao_marca(_versao_do_projeto(), False), bg=Theme.PANEL,
                                     fg=Theme.TEXT_MUTED, font=(Theme.FONT_FAMILY, 8))
         self.brand_label.pack(anchor="w", padx=16)
         tk.Frame(self, bg=Theme.BORDER, height=1).pack(fill="x", padx=10, pady=8)
@@ -200,10 +217,10 @@ class Sidebar(tk.Frame):
         for _key, item in self._items.items():
             item.show_text(expanded)
         if expanded:
-            self.brand_label.configure(text="v1.2.4 · Trading Desk")
+            self.brand_label.configure(text=_versao_marca(_versao_do_projeto(), True))
             self.logo_label.configure(text="XAU AI PRO")
         else:
-            self.brand_label.configure(text="v1.2.4")
+            self.brand_label.configure(text=_versao_marca(_versao_do_projeto(), False))
             self.logo_label.configure(text="XAU")
 
     # ------------------------------------------------------------------

@@ -1166,7 +1166,15 @@ const activeMarket = mercadoParaConsulta(market, broker);
     // e o ResizeObserver so corrigia se clientHeight > 0 — que era 0. Agora
     // medimos o container primeiro e so caimos no piso se ele ainda estiver
     // vazio. O CSS .grafico-viewport garante a altura real; aqui so a lemos.
-    const _medido = containerRef.current.clientHeight;
+    //
+    // FREIO DO `ResizeObserver` (23/12/2026): o teto nao e enfeite. Sem altura
+    // definida no pai, o container do grafico passa a ser dimensionado pelo
+    // proprio canvas e cada leitura do observer aplica uma altura maior -
+    // MEDIDO em 1.2.191: 894x742176 px crescendo ~30 mil px/s, 95% de um
+    // nucleo. Um grafico util vive em centenas de px; 2400 e so o limite que
+    // quebra o ciclo mesmo se o CSS do pai regredir.
+    const MAX_ALTURA_GRAFICO = 2400;
+    const _medido = Math.min(containerRef.current.clientHeight, MAX_ALTURA_GRAFICO);
     const chartHeight = typeof height === 'number'
       ? height
       : (_medido > 0 ? _medido : 360);
@@ -1307,7 +1315,9 @@ chartRef.current = chart;
             const el = containerRef.current;
             if (!el) return;
             const width = el.clientWidth;
-            const altura = el.clientHeight;
+            // Mesmo freio da altura inicial (`MAX_ALTURA_GRAFICO`): o
+            // observer nunca pode devolver ao grafico uma altura de loop.
+            const altura = Math.min(el.clientHeight, MAX_ALTURA_GRAFICO);
             if (width > 0 && altura > 0) chart.applyOptions({ width, height: altura });
           })
         : null;
@@ -1528,14 +1538,19 @@ useEffect(() => {
 }, [chartReady, tipoGrafico, criarSerie]);
 
   /*
-    A RODA DO MOUSE, COMO NO MT5 E NO TRADINGVIEW (11/11/2026)
+    A RODA DO MOUSE, COMO NO MT5 E NO TRADINGVIEW (23/12/2026)
     ===========================================================
-    Tres destinos para o MESMO gesto, decididos pelo LADO onde o mouse esta:
+    Destinos do gesto, decididos pela posicao/modificador:
 
-      Ctrl/ Cmd + roda  -> zoom em torno do ponteiro (o gesto de quem ja sabe);
-      sobre a ESCALA    -> rolagem VERTICAL dos precos ("barra lateral direita
-                           com valores igual no traderview");
-      sobre o GRAFICO   -> rolagem do TEMPO, na hora e sem espera.
+      roda no GRAFICO   -> ZOOM (aproximar/afastar) em torno do ponteiro;
+      Shift + roda      -> rolagem horizontal do TEMPO (pan);
+      Ctrl/Cmd + roda   -> zoom (tambem);
+      sobre a ESCALA    -> rolagem VERTICAL dos precos (barra lateral).
+
+    Antes a roda comum no grafico rolava o tempo e NAO dava zoom (o usuario
+    precisava de Ctrl). O pedido foi: "rolamento dentro do grafico nao esta
+    diminuindo e aumentando zoom". O padrao esperado de plataforma de trading
+    e roda = zoom; pan fica no arrasto (botao esquerdo/meio) e no Shift+roda.
 
     `passive: false` e obrigatorio: e o unico jeito de `preventDefault` e
     segurar a pagina de rolar junto com o grafico.
@@ -1551,41 +1566,59 @@ useEffect(() => {
       const faixa = ts.getVisibleLogicalRange();
       if (!faixa) return;
 
-      if (e.ctrlKey || e.metaKey) {
-        if (e.deltaY === 0) return;
+      const aplicarZoom = (delta: number) => {
+        if (delta === 0) return;
         const rect = el.getBoundingClientRect();
         const largura = Math.max(1, rect.width - larguraEscalaPreco());
         const rel = Math.min(1, Math.max(0, (e.clientX - rect.left) / largura));
-        const fator = e.deltaY > 0 ? 1.12 : 0.89;
+        // deltaY > 0 (roda para baixo) = afasta; deltaY < 0 = aproxima.
+        const fator = delta > 0 ? 1.15 : 0.87;
         const ancora = faixa.from + rel * (faixa.to - faixa.from);
-        ts.setVisibleLogicalRange({
-          from: ancora - (ancora - faixa.from) * fator,
-          to: ancora + (faixa.to - ancora) * fator,
-        });
-        return;
-      }
+        const de = ancora - (ancora - faixa.from) * fator;
+        const ate = ancora + (faixa.to - ancora) * fator;
+        // limite minimo/maximo para nao colapsar nem estourar a faixa
+        if (ate - de < 5) return;
+        ts.setVisibleLogicalRange({ from: de, to: ate });
+      };
 
+      // Sobre a escala de preco: rolagem vertical dos precos.
       if (sobreEscalaDePreco(e.clientX)) {
+        // Ctrl/Shift sobre a escala tambem vira zoom (gesto util).
+        if (e.ctrlKey || e.metaKey) {
+          aplicarZoom(e.deltaY || e.deltaX);
+          return;
+        }
         const px = precoPorPixel();
         if (px > 0) {
-          // Roda pra BAIXO = escala desce = precos menores na tela, como a
-          // barra de rolagem de qualquer janela.
+          // Roda pra BAIXO = escala desce = precos menores na tela.
           deslocamentoPreco.current -= e.deltaY * px;
           recalcularEscalaPreco();
         }
         return;
       }
 
-      // Rolar o grafico. `deltaX` (touchpad) manda quando existe; a roda
-      // comum so manda `deltaY`. VELOCIDADE_ROLAGEM: 1,5px por unidade contra
-      // os 0,8px da rolagem nativa — quase o dobro, e roda de VERDADE onde
-      // antes so existia zoom.
-      const bruto = e.deltaX !== 0 ? -e.deltaX : e.deltaY;
-      const barra = ts.options().barSpacing || 6;
-      const barras = (bruto * VELOCIDADE_ROLAGEM) / barra;
-      if (barras !== 0) {
-        ts.setVisibleLogicalRange({ from: faixa.from + barras, to: faixa.to + barras });
+      // Ctrl/Cmd + roda = zoom (atalho classico).
+      if (e.ctrlKey || e.metaKey) {
+        aplicarZoom(e.deltaY || e.deltaX);
+        return;
       }
+
+      // Shift + roda (ou touchpad horizontal dominante) = pan horizontal.
+      const deltaX = e.deltaX;
+      const deltaY = e.deltaY;
+      const querPanHorizontal = e.shiftKey || (Math.abs(deltaX) > Math.abs(deltaY) && deltaX !== 0);
+      if (querPanHorizontal) {
+        const bruto = deltaX !== 0 ? -deltaX : deltaY;
+        const barra = ts.options().barSpacing || 6;
+        const barras = (bruto * VELOCIDADE_ROLAGEM) / barra;
+        if (barras !== 0) {
+          ts.setVisibleLogicalRange({ from: faixa.from + barras, to: faixa.to + barras });
+        }
+        return;
+      }
+
+      // Roda comum sobre o grafico = ZOOM (comportamento esperado).
+      aplicarZoom(deltaY);
     };
     el.addEventListener('wheel', aoRolar, { passive: false });
     return () => el.removeEventListener('wheel', aoRolar);

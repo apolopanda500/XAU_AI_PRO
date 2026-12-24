@@ -44,6 +44,20 @@ import { GATEWAY_BUILD } from './version';
   novo volta a congelar. Por isso `portas.test.ts` trava a ordem, e a base
   continua resolvida por `lib/portas.ts` — a fonte unica.
 */
+// Bloqueia o menu generico do WebView/navegador ("Inspecionar", "Recarregar",
+// "Voltar") fora de campos editaveis. O menu proprio do grafico (botao
+// direito) trata o evento antes e continua funcionando.
+document.addEventListener('contextmenu', (e) => {
+  const target = e.target as HTMLElement | null;
+  const isEditable =
+    target?.tagName === 'INPUT' ||
+    target?.tagName === 'TEXTAREA' ||
+    target?.isContentEditable === true;
+  if (!isEditable) {
+    e.preventDefault();
+  }
+});
+
 import './theme/global.css';
 import './theme/market.css';
 
