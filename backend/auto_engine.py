@@ -256,10 +256,6 @@ class LimitesAuto:
         "tp_valor": "take profit (dinheiro)",
     }
 
-    def modo_simples(self) -> bool:
-        """Lote + SL + TP preenchidos: o painel simples decide tudo."""
-        return self.lote > 0 and self.sl_preco > 0 and self.tp_preco > 0
-
     def modo_preco(self) -> bool:
         """O painel mandou LOTE + SL e TP em PRECO (aba `Preco` da XM)."""
         return self.lote > 0 and self.sl_preco > 0 and self.tp_preco > 0

@@ -474,6 +474,13 @@ class ChartCanvas(tk.Canvas):
             if v is None:
                 continue
             x = self._x(i, vleft, vright)
+            if x < vleft or x > vright:
+                pts = [] if pts and len(pts) >= 4 else pts
+                # quebra a linha quando sai da janela visivel para nao ligar pontos distantes
+                if len(pts) >= 4:
+                    self.create_line(pts, fill=Theme.WARNING if panel_name == "rsi" else Theme.ACCENT, width=1.2)
+                pts = []
+                continue
             y = vbot - (vbot - vtop) * (v - lo) / rng
             pts.extend([x, y])
         if len(pts) >= 4:
@@ -486,6 +493,8 @@ class ChartCanvas(tk.Canvas):
                              font=(Theme.FONT_MONO, 8), anchor="ne")
 
     def _draw_volume(self, panels):
+        if not self._show_volume:
+            return
         rect = self._panel_rect("volume", panels)
         vl, vt, vr, vb = rect
         vols = [c.get("volume", 0) for c in self._candles]
@@ -496,10 +505,14 @@ class ChartCanvas(tk.Canvas):
         for i in range(n):
             x0 = self._x(i, vl, vr)
             x1 = self._x(i + 0.5, vl, vr) if i < n - 1 else x0 + 2
+            if x1 < vl or x0 > vr:
+                continue
+            x0c = max(vl, x0)
+            x1c = min(vr, x1)
             v = vols[i]
             y_top = vb - (vb - vt) * v / mx
             color = Theme.SUCCESS if self._candles[i]["close"] >= self._candles[i]["open"] else Theme.DANGER
-            self.create_rectangle(x0, y_top, x1, vb, outline=color, fill=color)
+            self.create_rectangle(x0c, y_top, x1c, vb, outline=color, fill=color)
 
     # ---------------- desenhos ----------------
     def _draw_drawings(self, panels):
@@ -1010,18 +1023,18 @@ class ChartsTab:
             # reconhecido virava M5 sem aviso, e o operador via um grafico de
             # um timeframe que nao pediu, sem como descobrir. Aqui timeframe
             # desconhecido e recusa com motivo, e a tela mostra a razao.
-            tf = tfmap.get(minutes)
-            if tf is None:
+            mt5_tf = tfmap.get(minutes)
+            if mt5_tf is None:
                 raise ValueError(
                     f"timeframe nao suportado: {minutes} minutos. "
                     f"use um de {sorted(tfmap)}"
                 )
             with mt5_lock:
                 mt5.symbol_select(symbol, True)
-                rates = mt5.copy_rates_from_pos(symbol, tf, 0, limit)
+                rates = mt5.copy_rates_from_pos(symbol, mt5_tf, 0, limit)
                 if rates is None and mt5.initialize():
                     mt5.symbol_select(symbol, True)
-                    rates = mt5.copy_rates_from_pos(symbol, tf, 0, limit)
+                    rates = mt5.copy_rates_from_pos(symbol, mt5_tf, 0, limit)
             if rates is not None and len(rates):
                 for r in rates[-limit:]:
                     candles.append({"symbol": symbol,

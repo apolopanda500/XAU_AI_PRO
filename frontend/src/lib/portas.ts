@@ -13,14 +13,14 @@
   O PRODUTOR, o gateway, obedecia `XAU_GATEWAY_PORT=9011`. O CONSUMIDOR, o
   frontend, tinha a porta **escrita à mão** em quatro lugares:
 
-      frontend/src/main.tsx:66   fetch('http://127.0.0.1:9001/api/health')
-      frontend/src/lib/api.ts:36 return 'http://127.0.0.1:9001'
-      frontend/src/lib/tauri.ts:19  url.port === '9001'
-      frontend/src/lib/api.ts:142   url.port === '9001'
+      frontend/src/main.tsx:66   fetch('http://127.0.0.1:9027/api/health')
+      frontend/src/lib/api.ts:36 return 'http://127.0.0.1:9027'
+      frontend/src/lib/tauri.ts:19  url.port === '9027'
+      frontend/src/lib/api.ts:142   url.port === '9027'
 
   A sessao de 09/10 tinha convertido a porta em variavel em Python
   (`_porta_gateway`), no Core (`porta_de`), no Tauri (`porta_gateway()`) e na
-  CSP — e o **frontend ficou de fora**. Ele continuaria batendo na 9001, que e
+  CSP — e o **frontend ficou de fora**. Ele continuaria batendo na 9027, que e
   onde o `terminal64` escuta por causa do `[MCP.MetaTrader]`. O fetch nao
   receberia a identidade do gateway, e o bootstrap cairia no `catch`.
 
@@ -40,7 +40,7 @@
   token de sessao, que tambem e injetado pelo Tauri por sessao (AGENTS.md §4).
 */
 
-const PORTA_PADRAO = 9001;
+const PORTA_PADRAO = 9027;
 const PORTA_WS_PADRAO = 9002;
 
 /**
@@ -48,7 +48,7 @@ const PORTA_WS_PADRAO = 9002;
  *
  * MEDIDO: `portas.test.ts` reprovou ao recarregar os modulos
  * (`vi.resetModules()`): o modulo novo nascia com `baseLocal` vazio e
- * `apiBase()` voltava a 9001. A base vivia **dentro do modulo**, e qualquer
+ * `apiBase()` voltava a 9027. A base vivia **dentro do modulo**, e qualquer
  * recarga a perdia.
  *
  * Isso nao era hipotetico: vale para recarga de modulo em desenvolvimento, e
@@ -123,7 +123,7 @@ let baseLocal = (() => {
   return porta ? `http://127.0.0.1:${porta}` : '';
 })();
 
-/** A porta do gateway local. `9001` ate o Tauri responder. */
+/** A porta do gateway local. `9027` ate o Tauri responder. */
 export function portaGateway(): number {
   if (!baseLocal) return PORTA_PADRAO;
   try {
@@ -175,9 +175,9 @@ export function ehGatewayLocal(url: URL): boolean {
   if (url.protocol !== 'http:') return false;
   if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') return false;
   /*
-    COMPARA COM A BASE RESOLVIDA, E NAO COM '9001' ESCRITO A MAO.
+    COMPARA COM A BASE RESOLVIDA, E NAO COM '9027' ESCRITO A MAO.
 
-    Era `url.port === '9001'`. Com o gateway em 9011, essa comparacao dava
+    Era `url.port === '9027'`. Com o gateway em 9011, essa comparacao dava
     `false` para a propria requisicao do app — e o token de sessao deixava de
     ser injetado, o gateway respondia 401 em TUDO, e o sintoma seria "o app
     perdeu a sessao". O servidor estaria certo e o cliente errado: o

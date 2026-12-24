@@ -102,7 +102,10 @@ def _load_alerts_disk() -> list[dict]:
 
 def _save_alerts_disk(alerts: list[dict]) -> None:
     try:
-        _alerts_path().write_text(json.dumps(alerts, ensure_ascii=False, indent=2), encoding="utf-8")
+        path = _alerts_path()
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(json.dumps(alerts, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
     except Exception:
         pass
 
@@ -588,7 +591,10 @@ class ToolsTab:
     def save_notes(self) -> None:
         text = self.notes.get("1.0", "end")
         try:
-            self._notes_path().write_text(text, encoding="utf-8")
+            path = self._notes_path()
+            tmp = path.with_suffix(path.suffix + ".tmp")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(path)
             self.on_status(f"Notas salvas ({len(text)} caracteres)")
         except Exception as e:
             self.on_status(f"Erro ao salvar notas: {e}")

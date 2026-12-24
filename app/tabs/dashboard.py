@@ -145,7 +145,10 @@ class DashboardTab:
                         pass
                     time.sleep(interval)
                     if self._auto_running:
-                        self.refresh()
+                        try:
+                            self.frame.after(0, self.refresh)
+                        except Exception:
+                            pass
                 except Exception:
                     time.sleep(10)
 

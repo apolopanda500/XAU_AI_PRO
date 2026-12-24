@@ -105,3 +105,33 @@ button:disabled {
     overflow-x: hidden;
   }
 }
+
+/* 7. ESCALA UNICA E PADRONIZADA (remocao de modos de leitura) */
+html, body, #root {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
+}
+h1, .page-title { font-size: 18px !important; font-weight: 800 !important; letter-spacing: -0.01em !important; }
+h2, .section-title { font-size: 14px !important; font-weight: 700 !important; letter-spacing: 0.02em !important; }
+h3, .card-title { font-size: 12.5px !important; font-weight: 700 !important; text-transform: uppercase !important; letter-spacing: 0.04em !important; }
+label, .field-label { font-size: 11.5px !important; font-weight: 600 !important; color: #94a3b8 !important; }
+td, th, input[type="number"], .kpi-number, .price-cell, .lot-value, .pnl-value, code {
+  font-variant-numeric: tabular-nums !important;
+  font-size: 12.5px !important;
+}
+button:not(.mobile-bottom-nav button):not([aria-label*="janela"]) {
+  min-height: 36px !important;
+  padding: 0 14px !important;
+  font-size: 12.5px !important;
+  border-radius: 6px !important;
+}
+input:not([type="checkbox"]):not([type="radio"]), select {
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  font-size: 12.5px !important;
+  border-radius: 6px !important;
+}
+thead th { height: 36px !important; padding: 0 12px !important; font-size: 11px !important; font-weight: 700 !important; text-transform: uppercase !important; }
+tbody td { height: 36px !important; padding: 0 12px !important; font-size: 12.5px !important; }
+.panel-box, .card-surface { border-radius: 10px !important; padding: 14px !important; }

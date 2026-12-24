@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""MT5 Gateway - servico local na porta 9001 (MCP HTTP).
+"""MT5 Gateway - servico local na porta 9027 (MCP HTTP).
 
 Responde /api/health, /api/account, /api/positions, /api/history e uma rota
 de ordem explicitamente protegida, usando o pacote MetaTrader5 da maquina.
@@ -58,7 +58,7 @@ HOST = "127.0.0.1"
 
 
 def _porta_gateway() -> int:
-    """Porta do gateway, por `XAU_GATEWAY_PORT`, padrao 9001.
+    """Porta do gateway, por `XAU_GATEWAY_PORT`, padrao 9027.
 
     MEDIDO em 09/10/2026 23:41: com o MT5 aberto, o app abria a janela e o
     gateway morria logo depois de subir:
@@ -66,9 +66,9 @@ def _porta_gateway() -> int:
         PermissionError: [WinError 10013]
           mt5_gateway.py -> gateway_server.py:147 criar_servidor -> server_bind
 
-    Quem ocupava `127.0.0.1:9001` era `terminal64`, porque
+    Quem ocupava `127.0.0.1:9027` era `terminal64`, porque
     `config/assistant.ini` do MT5 tem `[MCP.MetaTrader] Enable=1` com
-    `Endpoint=http://127.0.0.1:9001/mcp` — o MT5 sobe o servidor MCP dele
+    `Endpoint=http://127.0.0.1:9027/mcp` — o MT5 sobe o servidor MCP dele
     exatamente na porta que este gateway usa. Nao e o MT5 "roubando" a porta: os
     dois foram configurados para o mesmo numero.
 
@@ -79,15 +79,15 @@ def _porta_gateway() -> int:
     """
     bruto = os.environ.get("XAU_GATEWAY_PORT", "").strip()
     if not bruto:
-        return 9001
+        return 9027
     try:
         porta = int(bruto)
     except ValueError:
-        print(f"[gateway] XAU_GATEWAY_PORT invalido: {bruto!r} -> usando 9001")
-        return 9001
+        print(f"[gateway] XAU_GATEWAY_PORT invalido: {bruto!r} -> usando 9027")
+        return 9027
     if not (1 <= porta <= 65535):
-        print(f"[gateway] XAU_GATEWAY_PORT fora da faixa: {porta} -> usando 9001")
-        return 9001
+        print(f"[gateway] XAU_GATEWAY_PORT fora da faixa: {porta} -> usando 9027")
+        return 9027
     return porta
 
 
@@ -205,7 +205,7 @@ DEFAULT_CORS_ORIGINS = {
     "http://127.0.0.1:3000",
     "http://localhost:3000",
     # A origem da propria porta do gateway entra derivando de `PORT`: com a
-    # porta movida por `XAU_GATEWAY_PORT`, um CORS fixo em 9001 deixaria de
+    # porta movida por `XAU_GATEWAY_PORT`, um CORS fixo em 9027 deixaria de
     # valer e o symptom seria "o navegador bloqueia" — o mesmo defeito de
     # nome e medida, so que agora do outro lado (AGENTS.md §5).
     f"http://127.0.0.1:{PORT}",
@@ -1500,7 +1500,7 @@ _TERMINAL_START_TIMEOUT = 25.0
 # sinal barato de "ja se registou": ela so abre depois de o MT5 inicializar.
 _TERMINAL_IPC_TIMEOUT = 20.0
 _TERMINAL_IPC_SETTLE = 5.0
-_TERMINAL_IPC_PORT = 9001
+_TERMINAL_IPC_PORT = 9027
 _AUTOSTART_OFF = {"0", "false", "nao", "não", "off", "no"}
 
 
@@ -1718,7 +1718,7 @@ def _porta_prontidao_terminal() -> int | None:
     """Porta em que o terminal publica o MCP dele, ou `None` se a sonda nao serve.
 
     `None` NAO e' "terminal fechado": e' "nao consigo distinguir". O caso real
-    e' o gateway estar na mesma porta (o padrao dele tambem e' 9001): a sonda
+    e' o gateway estar na mesma porta (o padrao dele tambem e' 9027): a sonda
     mediria a si mesma e diria "pronto" com o terminal morto — exatamente o
     tipo de medicao que mente que este patch existe para eliminar.
     """
@@ -3746,7 +3746,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"ok": True, **auto_engine.motor.snapshot()}); return
         # ---------------------------------------------------------------- planos
         # Estas rotas viviam so no `fastapi_gateway` (9003), mas o frontend fala
-        # com o gateway local (9001, ver `apiBase()`). Resultado: a tela de
+        # com o gateway local (9027, ver `apiBase()`). Resultado: a tela de
         # Planos recebia 404 em todas as cinco chamadas e aparecia vazia — era
         # ela que o usuario descreveu como "generica, sem vida".
         #
@@ -3755,10 +3755,10 @@ class Handler(BaseHTTPRequestHandler):
 # ------------------------------------------------------------- VIP e metas
         # Mesmo defeito das rotas de plano acima, agora na progressao: a rota
         # `/api/vip/progress` vivia SO no `fastapi_gateway` (9003). O frontend
-        # fala com o gateway local (9001, ver `apiBase()`), entao a aba VIP
+        # fala com o gateway local (9027, ver `apiBase()`), entao a aba VIP
         # recebia 404 em TODA chamada — com e sem token. Medido no app
         # instalado em 02/10/2026:
-        #     GET 9001/api/vip/progress -> 404   (com token valido)
+        #     GET 9027/api/vip/progress -> 404   (com token valido)
         #     GET 9003/api/vip/progress -> 404   (o core nao tem a rota)
         #
         # `/api/acesso` e nova e vai no mesmo bloco: e a arvore unica que junta
@@ -4241,7 +4241,7 @@ class Handler(BaseHTTPRequestHandler):
         # toca em ordem, conta ou saque.
         # ------------------------------------------------- motor automatico (POST)
         # Estas rotas viviam so no `fastapi_gateway` (9003), mas o painel fala
-        # com o gateway local (9001, ver `apiBase()`): apertar "Ligar" devolvia
+        # com o gateway local (9027, ver `apiBase()`): apertar "Ligar" devolvia
         # 404 e a operacao automatica NUNCA era ligada pelo app. A ordem continua
         # indo para `mt5.order_send()` — o mercado e real, em conta DEMO.
         if parsed.path in ("/api/auto/config", "/api/auto/start", "/api/auto/stop", "/api/auto/tick", "/api/auto/sugerir-limites"):

@@ -76,7 +76,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         }
     },
     "api": {
-        "backend_port": 8000,
+        "backend_port": 9027,
         "dashboard_port": 8501,
         "litellm_port": 4000,
         "backend_url": "http://127.0.0.1:9027",

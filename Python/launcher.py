@@ -200,11 +200,15 @@ def _run_dashboard(root: Path) -> int:
 # Interface nativa / skills / menu
 # ---------------------------------------------------------------------------
 
+_INSTANCE_MUTEX = None
+
+
 def _run_gui(root: Path) -> int:
     """Abre a interface nativa (Tkinter) do XAU_AI_PRO - app/core.py."""
     # Impede duas janelas quando o atalho é clicado novamente ou quando um
     # processo antigo ainda está inicializando.
-    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\XAU_AI_PRO_GUI_SINGLE_INSTANCE")
+    global _INSTANCE_MUTEX
+    _INSTANCE_MUTEX = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\XAU_AI_PRO_GUI_SINGLE_INSTANCE")
     if ctypes.windll.kernel32.GetLastError() == 183:
         _log("GUI já está em execução; nova instância ignorada.")
         return 0

@@ -44,7 +44,10 @@ class RobotTab:
                     interval = max(30, interval_sec)
                     time.sleep(interval)
                     if self._auto_running:
-                        self.check_ea()
+                        try:
+                            self.frame.after(0, self.check_ea)
+                        except Exception:
+                            pass
                 except Exception:
                     time.sleep(10)
 
@@ -465,6 +468,9 @@ class RobotTab:
         except ValueError:
             self.on_status("Valores invalidos")
             return
+        if sl <= 0:
+            self.on_status("Ordem bloqueada: Stop Loss (SL) obrigatorio (> 0)")
+            return
         if not self.robot.connected:
             self.on_status("Ordem nao enviada: MT5 desconectado")
             return
@@ -487,9 +493,16 @@ class RobotTab:
         self.on_status("Iniciando treinamento...")
         def run():
             result = get_learning_engine().full_cycle()
-            self.ai_status.configure(text="Concluido" if result.get("ok") else "Erro",
-                                     fg=Theme.SUCCESS if result.get("ok") else Theme.DANGER)
-            self.on_status(result.get("predict", {}).get("sync", {}).get("error", "Treinamento finalizado"))
+            ok = bool(result.get("ok"))
+            msg = result.get("predict", {}).get("sync", {}).get("error", "Treinamento finalizado")
+            try:
+                self.frame.after(0, lambda: self.ai_status.configure(
+                    text="Concluido" if ok else "Erro",
+                    fg=Theme.SUCCESS if ok else Theme.DANGER,
+                ))
+                self.frame.after(0, lambda: self.on_status(msg))
+            except Exception:
+                pass
         threading.Thread(target=run, daemon=True).start()
 
     def sync_predictions(self) -> None:

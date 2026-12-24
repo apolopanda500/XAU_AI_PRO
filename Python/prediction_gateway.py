@@ -74,7 +74,7 @@ def predict(symbol: str, timeframe: str, features: Any = None, max_age_sec: int 
         return unified_error(
             symbol, tf, "STALE", "model_stale",
             age_sec=status.get("age_sec"),
-            prediction=status["prediction"] if False else None,
+            prediction=None,
         )
 
     # 18.6: valida features

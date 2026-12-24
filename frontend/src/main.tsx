@@ -108,7 +108,7 @@ import './theme/desk_polish.css';
 // sobrescreve tokens de tema - só endurece o que é agnóstico a tema.
 import './theme/design_system_10_10.css';
 // Modos de leitura da Mesa Institucional (Compacto / Mesa / Auditoria).
-import './theme/reading_modes.css';
+
 // ULTIMA CAMADA DE LEITURA — celular vertical (25/11/2026).
 // ========================================================
 // MEDIDO: este arquivo existia desde 22/11 mas NAO era importado por nenhum
@@ -135,7 +135,7 @@ async function waitForGateway() {
     let retry = true;
     try {
       /*
-        A BASE VEM DE `apiBase()`, E NAO DE 'http://127.0.0.1:9001' (09/10/2026)
+        A BASE VEM DE `apiBase()`, E NAO DE 'http://127.0.0.1:9027' (09/10/2026)
         ====================================================================
         MEDIDO: com `XAU_GATEWAY_PORT=9011`, o app instalado abria uma janela
         PRETA com "Falha ao inicializar o ambiente local seguro", sem backend e
@@ -243,7 +243,7 @@ async function bootstrap() {
   }
   if (mobile) {
     // No celular o Tauri desktop nao existe, entao nao ha gateway_token_command
-    // nem espera por 127.0.0.1:9001. O token vem de /api/auth/login, guardado
+    // nem espera por 127.0.0.1:9027. O token vem de /api/auth/login, guardado
     // por LoginGate. O interceptor e instalado sempre, mesmo sem sessao: a
     // funcao de token e consultada a cada requisicao, entao o header passa a
     // existir no instante em que o login acontece.

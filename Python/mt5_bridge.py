@@ -139,7 +139,7 @@ def is_prediction_stale(timestamp_str, max_age_seconds=max_prediction_age_second
 
 
 def save_prediction_json(result, output_dir=None):
-    """Salva JSON de predicao no diretorio MT5 Files/Data."""
+    """Salva JSON de predicao no diretorio MT5 Files/Data (escrita atomica)."""
     if output_dir is None:
         output_dir = mt5_files_path
 
@@ -148,17 +148,16 @@ def save_prediction_json(result, output_dir=None):
     symbol = result.get("symbol", "UNKNOWN")
     normalized = normalize_symbol(symbol)
 
+    payload = json.dumps(result, indent=4, ensure_ascii=False)
     primary_path = output_dir / f"prediction_{normalized}.json"
-    primary_path.write_text(
-        json.dumps(result, indent=4, ensure_ascii=False),
-        encoding="utf-8"
-    )
+    tmp_primary = primary_path.with_suffix(primary_path.suffix + ".tmp")
+    tmp_primary.write_text(payload, encoding="utf-8")
+    tmp_primary.replace(primary_path)
 
     if symbol != normalized:
         alt_path = output_dir / f"prediction_{symbol}.json"
-        alt_path.write_text(
-            json.dumps(result, indent=4, ensure_ascii=False),
-            encoding="utf-8"
-        )
+        tmp_alt = alt_path.with_suffix(alt_path.suffix + ".tmp")
+        tmp_alt.write_text(payload, encoding="utf-8")
+        tmp_alt.replace(alt_path)
 
     return str(primary_path)

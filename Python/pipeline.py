@@ -716,8 +716,10 @@ def save_prediction_json(result: dict[str, Any], timeframe: str | None = None) -
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(output_path, "w", encoding="utf-8") as f:
+    tmp_path = output_path.with_suffix(output_path.suffix + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=4, ensure_ascii=False)
+    tmp_path.replace(output_path)
 
     logger.info("JSON salvo: %s", output_path)
     return output_path
@@ -1457,8 +1459,11 @@ def _ensure_feedback_tables(db_path: Path) -> None:
             timeframe TEXT NOT NULL,
             wins INTEGER NOT NULL DEFAULT 0,
             losses INTEGER NOT NULL DEFAULT 0,
-            last_updated TEXT NOT NULL
+            last_updated TEXT NOT NULL,
+            UNIQUE(symbol, timeframe)
         );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_stats_symbol_tf
+            ON feedback_stats(symbol, timeframe);
         """)
     conn.commit()
     conn.close()

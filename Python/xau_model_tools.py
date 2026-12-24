@@ -44,6 +44,13 @@ DATA_DIR = FILES_DIR / "Data"
 MODELS_DIR = HERE / "models"
 REPORT_PATH = DATA_DIR / "json_validation_report.json"
 
+
+def _write_json_atomic(path: Path, payload, indent: int = 2) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=indent, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
 DATASET_PRIMARY = DATA_DIR / "dataset_mt5_20261101.csv"
 DATASET_FALLBACK = DATA_DIR / "dataset.csv"
 
@@ -595,7 +602,7 @@ def train_timeframe(df_tf: pd.DataFrame, timeframe: str) -> dict[str, Any]:
         "last_bar": str(last_row["time"].iloc[0]),
     }
     meta_path = model_path.with_suffix(".meta.json")
-    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    _write_json_atomic(meta_path, meta, indent=2)
 
     return {"timeframe": timeframe, "status": "ok", "edge": edge, "accuracy": acc,
             "baseline": baseline, "bal_acc": bal_acc, "auc": auc,
@@ -801,7 +808,7 @@ def validate_all() -> dict[str, Any]:
         "exit_code": 0 if not errors else 1,
     }
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    _write_json_atomic(REPORT_PATH, report, indent=2)
     return report
 
 
@@ -948,7 +955,7 @@ def cmd_regen() -> None:
             skipped.append((path.name, f"barras insuficientes ({len(df)})"))
             continue
         payload = fallback_payload(dsym, df, tf)
-        path.write_text(json.dumps(payload, indent=4, ensure_ascii=False), encoding="utf-8")
+        _write_json_atomic(path, payload, indent=4)
         written.append(path.name)
 
     for name in written:
@@ -1014,7 +1021,7 @@ def cmd_publish() -> None:
     for tf, meta in metas.items():
         payload = build_prediction(tf, meta, prior)
         out = DATA_DIR / f"prediction_{SYMBOL}_{tf}.json"
-        out.write_text(json.dumps(payload, indent=4, ensure_ascii=False), encoding="utf-8")
+        _write_json_atomic(out, payload, indent=4)
         per_symbol = DATA_DIR / f"prediction_{SYMBOL}.json"
         written.append(out.name)
         per_tf[tf] = payload
@@ -1046,7 +1053,7 @@ def cmd_publish() -> None:
         }
     )
     out = DATA_DIR / f"prediction_{SYMBOL}.json"
-    out.write_text(json.dumps(chosen, indent=4, ensure_ascii=False), encoding="utf-8")
+    _write_json_atomic(out, chosen, indent=4)
     written.append(out.name)
 
     for name in written:
@@ -1089,7 +1096,7 @@ def cmd_stamp() -> None:
         payload["timestamp_source"] = "file_mtime"
         payload["publicable"] = False
         payload.setdefault("publish_reason", "sem timestamp original; idade medida pela data do ficheiro")
-        path.write_text(json.dumps(payload, indent=4, ensure_ascii=False), encoding="utf-8")
+        _write_json_atomic(path, payload, indent=4)
         stamped += 1
         print(f"[stamp] {path.name}: timestamp_utc={payload['timestamp_utc']} (mtime)")
     print(f"[stamp] carimbados={stamped} ja_tinham={skipped}")

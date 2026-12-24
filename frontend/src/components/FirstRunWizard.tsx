@@ -6,7 +6,7 @@
 // REGRAS DE ESTE COMPONENTE
 // =========================
 // 1. Nada de hardcode de porta de producao: o default e o tunel USB do
-//    ambiente de auditoria (127.0.0.1:9001 -> gateway demo do PC). O campo e
+//    ambiente de auditoria (127.0.0.1:9027 -> gateway demo do PC). O campo e
 //    editavel e fica salvo em localStorage `xau-api-base`, que e o MESMO que
 //    a tela de login/conexao le depois.
 // 2. Permissoes: nada e solicitado no mount. Cada tap do operador dispara a
@@ -27,7 +27,7 @@ const CHAVE_GATEWAY = 'xau-api-base';
 
 export default function FirstRunWizard({
   onComplete,
-  gatewayDefault = 'http://127.0.0.1:9001',
+  gatewayDefault = 'http://127.0.0.1:9027',
 }: {
   onComplete: () => void;
   gatewayDefault?: string;
@@ -142,7 +142,7 @@ export default function FirstRunWizard({
               }}
             />
             <p style={{ fontSize: 11, color: 'var(--muted, #94a3b8)', margin: '0 0 16px' }}>
-              Com o cabo USB e o `adb reverse` ativos, use http://127.0.0.1:9001. Para um gateway
+              Com o cabo USB e o `adb reverse` ativos, use http://127.0.0.1:9027. Para um gateway
               remoto, informe a URL completa (https://…).
             </p>
             <button
