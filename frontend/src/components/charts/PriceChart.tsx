@@ -1559,10 +1559,14 @@ useEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
     const aoRolar = (e: WheelEvent) => {
+      // Captura na raiz do grafico: nenhum wrapper pai com overflow/scroll
+      // rouba a roda antes do zoom. `capture: true` + stopImmediatePropagation
+      // garantem que o gesto e SEMPRE do grafico.
+      if (e.cancelable) e.preventDefault();
+      e.stopImmediatePropagation();
       const chart = chartRef.current;
       const ts = chart?.timeScale();
       if (!chart || !ts) return;
-      if (e.cancelable) e.preventDefault();
       const faixa = ts.getVisibleLogicalRange();
       if (!faixa) return;
 
@@ -1620,8 +1624,8 @@ useEffect(() => {
       // Roda comum sobre o grafico = ZOOM (comportamento esperado).
       aplicarZoom(deltaY);
     };
-    el.addEventListener('wheel', aoRolar, { passive: false });
-    return () => el.removeEventListener('wheel', aoRolar);
+    el.addEventListener('wheel', aoRolar, { passive: false, capture: true });
+    return () => el.removeEventListener('wheel', aoRolar, { capture: true });
   }, [larguraEscalaPreco, precoPorPixel, sobreEscalaDePreco, recalcularEscalaPreco]);
 
   /*
