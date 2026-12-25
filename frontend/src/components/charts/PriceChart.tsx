@@ -73,6 +73,7 @@ import { mercadoCanonico } from '../../lib/mercadoCanonico';
 */
 import { TIMEFRAMES, type ChartTimeframe } from './timeframes';
 import { cssVar } from '../../hooks/useTheme';
+import { EaChartHud, type EaLiveHudState } from './EaChartHud';
 export { TIMEFRAMES, type ChartTimeframe };
 
 type PriceChartProps = {
@@ -104,6 +105,8 @@ type PriceChartProps = {
    */
   precoAoVivo?: { price: number; title?: string; color?: string } | null;
   onMoveLine?: (ticket: number | string, kind: 'sl' | 'tp', price: number) => void;
+  // HUD estilo EA (canto superior esquerdo). Opcional, sem hardcode.
+  hudState?: EaLiveHudState | null;
   // Medias moveis exponenciais 12/26 calculadas DOS candles reais exibidos.
   // Indicador derivavel, sem fonte externa: se faltar candle, some a linha.
   ema?: boolean;
@@ -601,6 +604,7 @@ export default function PriceChart({
   markers = [],
   lines = [],
   precoAoVivo = null,
+  hudState = null,
   ema: emaProp,
   rsi: rsiProp,
   macd: macdProp,
@@ -2785,6 +2789,7 @@ useEffect(() => {
           `x` nela seria um botao que apaga a ordem que o operador acabou de
           armar por engano de um clique.
         */}
+        {hudState ? <EaChartHud state={hudState} /> : null}
         {modoOrdem && (
           <div ref={overlayOrdemRef} className="price-chart-overlay" aria-hidden="false" />
         )}

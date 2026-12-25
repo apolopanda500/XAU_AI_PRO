@@ -97,6 +97,15 @@ def treinar_simbolo_mt5(symbol: str, timeframes: list[str], bars: int = 3000) ->
         df["Symbol"] = sym_clean
         df = df.sort_values("Time").reset_index(drop=True)
 
+        # ATR(14) exigido por build_features
+        prev_close = df["Close"].shift(1)
+        tr = pd.concat([
+            (df["High"] - df["Low"]).abs(),
+            (df["High"] - prev_close).abs(),
+            (df["Low"] - prev_close).abs(),
+        ], axis=1).max(axis=1)
+        df["ATR"] = tr.rolling(14, min_periods=1).mean()
+
         feat_df = build_features(df, dropna=True).reset_index(drop=True)
         future_ret = feat_df["Close"].shift(-6) / feat_df["Close"] - 1.0
         y = (future_ret > 0).astype(int)
