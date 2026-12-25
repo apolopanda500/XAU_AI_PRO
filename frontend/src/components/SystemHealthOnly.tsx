@@ -23,7 +23,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { apiBase, isMobileRuntime } from '../lib/api';
-import DeveloperAndBrandCard from './DeveloperAndBrandCard';
 import '../theme/system-machine.css';
 
 type Hardware = {
@@ -276,7 +275,6 @@ export default function SystemHealthOnly() {
 
   return (
     <main className="system-page">
-      <DeveloperAndBrandCard />
       <div className="page-head">
         <div>
           <span className="eyebrow">{mobile ? 'APLICATIVO' : 'MÁQUINA'}</span>
