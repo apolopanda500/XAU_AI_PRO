@@ -106,7 +106,7 @@ export default function PortfolioHomeSafe() {
     queryKey: ['portfolio'],
     queryFn: loadPortfolio,
     refetchInterval: 10000,
-    staleTime: 8000,
+    staleTime: 9027,
     retry: 1,
   });
   const rows = q.data ?? sources.map(([n, m, , b]) => empty(n, m, b));
@@ -180,23 +180,23 @@ export default function PortfolioHomeSafe() {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.name}>
-                  <td>
+                  <td data-label="Conta">
                     <strong>{r.name}</strong>
                   </td>
-                  <td>{r.market}</td>
-                  <td>
+                  <td data-label="Mercado">{r.market}</td>
+                  <td data-label="Estado">
                     <span className={`chip ${r.status === 'Conectada' ? 'ok' : 'warn'}`}>
                       {r.status}
                     </span>
                   </td>
-                  <td className="num">{r.balance}</td>
-                  <td className="num">{r.available}</td>
-                  <td>{r.currency}</td>
-                  <td className="num">{r.positions}</td>
-                  <td className={`num ${r.pnl === null ? '' : clsPnl(r.pnl)}`.trim()}>
+                  <td className="num" data-label="Saldo total">{r.balance}</td>
+                  <td className="num" data-label="Disponível">{r.available}</td>
+                  <td data-label="Moeda">{r.currency}</td>
+                  <td className="num" data-label="Posições">{r.positions}</td>
+                  <td className={`num ${r.pnl === null ? '' : clsPnl(r.pnl)}`.trim()} data-label="Resultado aberto">
                     {r.pnl === null ? '--' : fmtSigned(r.pnl, 2)}
                   </td>
-                  <td>
+                  <td data-label="Saques">
                     <span className="chip warn">Bloqueados</span>
                   </td>
                 </tr>

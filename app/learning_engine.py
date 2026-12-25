@@ -212,7 +212,9 @@ class LearningEngine:
         daily_time = cfg.get("learning", "daily_time", default="02:00")
         interval = int(cfg.get("learning", "interval_minutes", default=60))
         last_daily_check = ""
-        last_interval_minute = -1
+        # Gatilho do incremental por tempo decorrido (time.monotonic):
+        # nunca pula o minuto por causa de um ciclo anterior demorado.
+        last_incremental = time.monotonic()
         while not self._stop_event.is_set():
             try:
                 now = datetime.now()
@@ -221,8 +223,8 @@ class LearningEngine:
                     last_daily_check = time_str
                     self._update_status(state="daily_training", message="Treinamento diario disparado")
                     self.full_cycle()
-                if interval > 0 and now.minute % interval == 0 and now.minute != last_interval_minute and now.second < 10:
-                    last_interval_minute = now.minute
+                if interval > 0 and (time.monotonic() - last_incremental) >= interval * 60:
+                    last_incremental = time.monotonic()
                     self._update_status(state="incremental", message="Treinamento incremental")
                     self.full_cycle()
                 if time_str != daily_time:

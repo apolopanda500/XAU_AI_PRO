@@ -33,15 +33,24 @@ def ai_settings() -> dict[str, Any]:
 
 
 def _effective_settings() -> dict[str, Any]:
-    """Retorna configuracao efetiva, priorizando env vars sobre config salva."""
+    """Retorna configuracao efetiva, priorizando env vars sobre config salva.
+
+    Fail-closed (seguranca): se a IA esta "enabled" sem chave valida (nem env
+    nem config) e o base_url nao aponta para localhost, a requisicao externa
+    e desativada e o fluxo cai direto no _ask_codex.
+    """
     s = ai_settings()
     env_key = os.environ.get("OPENAI_API_KEY") or os.environ.get("CLINE_API_KEY") or ""
     env_base = os.environ.get("CLINE_BASE_URL") or ""
     env_model = os.environ.get("CLINE_MODEL") or ""
+    base_url = env_base or s["base_url"] or "https://api.openai.com/v1"
+    has_key = bool(env_key or s["api_key"])
+    local_base = base_url.startswith("http://localhost") or "127.0.0.1" in base_url
+    enabled = (bool(env_key) or bool(s["enabled"])) and (has_key or local_base)
     return {
-        "enabled": bool(env_key) or s["enabled"],
-        "base_url": env_base or s["base_url"] or "https://api.openai.com/v1",
-        "api_key": env_key or s["api_key"] or "anything",
+        "enabled": enabled,
+        "base_url": base_url,
+        "api_key": env_key or s["api_key"] or "",
         "model": env_model or s["model"] or "gpt-4o-mini",
     }
 
@@ -128,7 +137,7 @@ def ask_ai(messages: list[dict[str, str]], timeout: float = 25.0) -> dict[str, A
         return _ask_codex(messages, timeout)
     base = s["base_url"] or "http://localhost:4000"
     model = s["model"] or "gpt-4o-mini"
-    key = s["api_key"] or "anything"
+    key = s["api_key"] or ""
 
     # Garante o sufixo /v1 quando faltar (LiteLLM local aceita /v1/chat/completions)
     url = base
@@ -148,11 +157,13 @@ def ask_ai(messages: list[dict[str, str]], timeout: float = 25.0) -> dict[str, A
         "max_tokens": 600,
     }).encode("utf-8")
 
+    headers = {"Content-Type": "application/json",
+               "User-Agent": "XAU_AI_PRO/1.3.2"}
+    if key:
+        headers["Authorization"] = "Bearer " + key
     req = urllib.request.Request(
         endpoint, data=payload,
-        headers={"Authorization": "Bearer " + key,
-                 "Content-Type": "application/json",
-                 "User-Agent": "XAU_AI_PRO/1.3.2"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:

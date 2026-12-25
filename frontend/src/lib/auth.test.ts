@@ -11,11 +11,13 @@ import {
   isLoginError,
   loginUser,
   logoutUser,
+  sessionExpirou,
   sessionToken,
   setSessionToken,
+  temSessaoMobile,
   type LoginResult,
 } from './api';
-import { installRemoteGatewayAuth } from './tauri';
+import { installRemoteGatewayAuth, setGatewayUnauthorizedHandler } from './tauri';
 
 type Store = Record<string, string>;
 
@@ -62,6 +64,12 @@ function okLogin(): LoginResult {
 }
 
 afterEach(() => {
+  try {
+    clearSessionToken();
+  } catch {
+    // limpeza best-effort entre testes
+  }
+  setGatewayUnauthorizedHandler(null);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -117,15 +125,58 @@ describe('loginUser', () => {
     const r = await loginUser('  Trader@Exemplo.com  ', 'senha');
 
     expect(isLoginError(r)).toBe(false);
-    expect(store['xau-session-token']).toBe('tok-123');
+    // "Nao lembrar": o token fica so na memoria, nunca no localStorage.
+    expect(store['xau-session-token']).toBeUndefined();
+    expect(sessionToken()).toBe('tok-123');
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('http://127.0.0.1:9001/api/auth/login');
+    expect(url).toBe('http://127.0.0.1:9027/api/auth/login');
     expect((init.headers as Record<string, string>)['Content-Type']).toBe('application/json');
     // espacos colados pelo teclado do celular sao removidos antes do envio
     expect(JSON.parse(init.body as string)).toEqual({
       email: 'Trader@Exemplo.com',
       password: 'senha',
     });
+  });
+
+  it('com lembrar dias persiste token + expiracao e pede o prazo ao gateway', async () => {
+    const store = stubWindow();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        token: 'tok-lembrado',
+        user_id: 7,
+        expires_in: 7 * 86400,
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const r = await loginUser('trader@exemplo.com', 'senha', 7);
+
+    expect(isLoginError(r)).toBe(false);
+    expect(store['xau-session-token']).toBe('tok-lembrado');
+    const exp = Number(store['xau-session-expiry']);
+    expect(exp).toBeGreaterThan(Date.now() + 6 * 86400 * 1000);
+    expect(sessionExpirou()).toBe(false);
+    expect(temSessaoMobile()).toBe(true);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      email: 'trader@exemplo.com',
+      password: 'senha',
+      remember_days: 7,
+    });
+  });
+
+  it('sessao lembrada vencida deixa de valer e e descartada', () => {
+    const store = stubWindow({
+      'xau-session-token': 'velho',
+      'xau-session-expiry': String(Date.now() - 1000),
+    });
+    expect(sessionExpirou()).toBe(true);
+    expect(temSessaoMobile()).toBe(false);
+    expect(sessionToken()).toBe('');
+    expect(store['xau-session-token']).toBeUndefined();
   });
 
   it('nao guarda nada quando o gateway recusa as credenciais', async () => {
@@ -196,8 +247,9 @@ describe('logoutUser', () => {
 describe('isGatewayRequest', () => {
   it('reconhece o gateway local', () => {
     stubWindow();
-    expect(isGatewayRequest('http://127.0.0.1:9001/api/health')).toBe(true);
-    expect(isGatewayRequest('http://localhost:9001/api/health')).toBe(true);
+    expect(isGatewayRequest('http://127.0.0.1:9027/api/health')).toBe(true);
+    expect(isGatewayRequest('http://localhost:9027/api/health')).toBe(true);
+    expect(isGatewayRequest('http://127.0.0.1:9001/api/health')).toBe(false);
   });
 
   it('reconhece o gateway remoto configurado no Android', () => {
@@ -268,5 +320,32 @@ describe('installRemoteGatewayAuth', () => {
     // O token equivale a acesso ao terminal. Enviar para host desconhecido
     // entregaria a sessao a terceiro.
     expect(seen[0].authorization).toBeUndefined();
+  });
+
+  it('401 em rota protegida aciona o retorno para o login', async () => {
+    const chamadas: string[] = [];
+    stubWindow({ 'xau-api-base': 'https://gateway.exemplo.com' }, () =>
+      Promise.resolve(new Response('{}', { status: 401 })),
+    );
+    setGatewayUnauthorizedHandler(() => chamadas.push('401'));
+
+    installRemoteGatewayAuth(() => 'tok-vencido');
+    const res = await window.fetch('https://gateway.exemplo.com/api/assets');
+
+    expect(res.status).toBe(401);
+    expect(chamadas).toEqual(['401']);
+  });
+
+  it('401 no proprio login nao dispara o retorno (credencial errada)', async () => {
+    const chamadas: string[] = [];
+    stubWindow({ 'xau-api-base': 'https://gateway.exemplo.com' }, () =>
+      Promise.resolve(new Response('{}', { status: 401 })),
+    );
+    setGatewayUnauthorizedHandler(() => chamadas.push('401'));
+
+    installRemoteGatewayAuth(() => 'tok-abc');
+    await window.fetch('https://gateway.exemplo.com/api/auth/login', { method: 'POST' });
+
+    expect(chamadas).toEqual([]);
   });
 });

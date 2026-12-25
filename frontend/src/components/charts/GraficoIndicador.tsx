@@ -34,11 +34,20 @@ import { rsiValores, macdValores, stocValores } from './PriceChart';
 
 export type IndicadorId = 'rsi' | 'macd' | 'stoch';
 
+type Faixa = { from: number; to: number };
+
 type Props = {
   candles: MarketCandle[];
   /** `rsi` desenha uma linha 0..100; `macd` desenha macd, sinal e histograma. */
   indicador: IndicadorId;
   altura?: number;
+  /**
+   * Faixa logica visivel do grafico principal. O subpainel usa a MESMA janela
+   * (e o mesmo recorte) para o indicador acompanhar cada candle no pan/zoom.
+   */
+  visibleRange?: Faixa | null;
+  /** Devolve o pan/zoom feito no subpainel para o grafico principal. */
+  onVisibleRangeChange?: (range: Faixa) => void;
 };
 
 /** Ponto de serie alinhado pelo indice do candle. `null` fica `null`. */
@@ -49,9 +58,18 @@ function paraSerie(candles: MarketCandle[], valor: number | null, i: number) {
   };
 }
 
-export function GraficoIndicador({ candles, indicador, altura = 132 }: Props) {
+export function GraficoIndicador({
+  candles,
+  indicador,
+  altura = 132,
+  visibleRange = null,
+  onVisibleRangeChange,
+}: Props) {
   const alvoRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const onRangeRef = useRef(onVisibleRangeChange);
+  onRangeRef.current = onVisibleRangeChange;
+  const aplicandoRef = useRef(false);
 
   useEffect(() => {
     const alvo = alvoRef.current;
@@ -191,12 +209,31 @@ export function GraficoIndicador({ candles, indicador, altura = 132 }: Props) {
       );
     }
 
-    chart.timeScale().fitContent();
+    const escala = chart.timeScale();
+    const aoMudarFaixa = (faixa: Faixa | null) => {
+      if (!faixa || aplicandoRef.current) return;
+      onRangeRef.current?.(faixa);
+    };
+    escala.subscribeVisibleLogicalRangeChange?.(aoMudarFaixa as never);
+    escala.fitContent();
     return () => {
+      escala.unsubscribeVisibleLogicalRangeChange?.(aoMudarFaixa as never);
       chart.remove();
       chartRef.current = null;
     };
   }, [candles, indicador, altura]);
+
+  // Aplica a janela do grafico principal sem recriar o canvas a cada pan.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !visibleRange) return;
+    aplicandoRef.current = true;
+    try {
+      chart.timeScale().setVisibleLogicalRange?.(visibleRange);
+    } finally {
+      aplicandoRef.current = false;
+    }
+  }, [visibleRange, candles, indicador, altura]);
 
   /*
     QUANTOS CANDLES CADA INDICADOR EXIGE — e o piso, nunca a diferenca.

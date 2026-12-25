@@ -4,13 +4,28 @@ Tela de Login do XAU_AI_PRO - producao real com contas reais e sessao demo.
 """
 from __future__ import annotations
 
+import json
 import tkinter as tk
+from pathlib import Path
 from typing import Callable
 
 from app.components.cards import Card
-from app.components.button import PrimaryButton, SecondaryButton, AccentButton
+from app.components.button import ProButton
 from app.config_manager import get_config
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
+
+
+def _read_version() -> str:
+    """Le a versao de Docs/version.json (fonte unica)."""
+    try:
+        data = json.loads((Path(__file__).resolve().parent.parent / "Docs" / "version.json").read_text(encoding="utf-8"))
+        return str(data.get("version", "desconhecida"))
+    except Exception:
+        return "desconhecida"
+
+
+VERSION = _read_version()
+
 
 class LoginScreen(tk.Frame):
     """Tela de login com opcoes: login normal, conta demo e cadastro."""
@@ -20,7 +35,12 @@ class LoginScreen(tk.Frame):
         super().__init__(parent, bg=Theme.BG)
         self._on_success = on_login_success
         self._on_settings = on_switch_to_settings
+        self._login_button: ProButton | None = None
         self._build()
+
+    def _set_login_button(self, enabled: bool) -> None:
+        if self._login_button is not None:
+            self._login_button.set_enabled(enabled)
 
     def _build(self) -> None:
         self._bg_canvas = tk.Canvas(self, bd=0, highlightthickness=0,
@@ -31,8 +51,8 @@ class LoginScreen(tk.Frame):
         tk.Label(header, text="XAU AI PRO", bg=Theme.BG_SECONDARY,
                  fg=Theme.PRIMARY, font=(Theme.FONT_FAMILY, 32, "bold"),
                  anchor="w").pack(side="left")
-        tk.Label(header, text="v1.2.4  ·  Trading Desk VIPS",
-                 bg=Theme.BG_SECONDARY, fg=Theme.TEXT_MUTED,
+        tk.Label(header, text=f"v{VERSION}", bg=Theme.BG_SECONDARY,
+                 fg=Theme.TEXT_MUTED,
                  font=(Theme.FONT_FAMILY, 11)).pack(side="left", padx=(12, 0))
         self.card = Card(self._bg_canvas, title="Acesso à Plataforma")
         self.card.pack(fill="x", padx=40, pady=(8, 16))
@@ -60,3 +80,33 @@ class LoginScreen(tk.Frame):
                                        fg=Theme.DANGER, font=(Theme.FONT_FAMILY, 9),
                                        anchor="w")
         self._status_label.pack(fill="x", padx=16, pady=(8, 4))
+        # Botoes: Entrar (valida credenciais) e ir para as configuracoes.
+        btns = tk.Frame(self.card.body, bg=Theme.CARD)
+        btns.pack(fill="x", padx=16, pady=(4, 8))
+        self._login_button = ProButton(btns, "Entrar", self._do_login,
+                                      variant="PRIMARY", font_size=11, bold=True)
+        self._login_button.pack(side="left", padx=(0, 8))
+        ProButton(btns, "Conta demo", lambda: self._on_success("demo") if self._on_success else None,
+                  variant="GHOST", font_size=10).pack(side="left")
+        ProButton(btns, "Trocar de conta", self._on_settings,
+                  variant="GHOST", font_size=10).pack(side="left")
+
+    def _do_login(self) -> None:
+        """Valida usuario/senha via get_config().authenticate (fail-closed)."""
+        username = (self._user_var.get() or "").strip()
+        password = self._pass_var.get() or ""
+        if not username or not password:
+            self._status_label.configure(text="Informe usuario e senha")
+            return
+        # Botao desabilitado durante a verificacao
+        self._set_login_button(enabled=False)
+        try:
+            ok = bool(get_config().authenticate(username, password))
+        except Exception:
+            ok = False
+        if ok:
+            if self._on_success:
+                self._on_success(username)
+            return
+        self._set_login_button(enabled=True)
+        self._status_label.configure(text="Usuario ou senha invalidos")

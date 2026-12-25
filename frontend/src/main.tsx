@@ -44,6 +44,20 @@ import { GATEWAY_BUILD } from './version';
   novo volta a congelar. Por isso `portas.test.ts` trava a ordem, e a base
   continua resolvida por `lib/portas.ts` — a fonte unica.
 */
+// Bloqueia o menu generico do WebView/navegador ("Inspecionar", "Recarregar",
+// "Voltar") fora de campos editaveis. O menu proprio do grafico (botao
+// direito) trata o evento antes e continua funcionando.
+document.addEventListener('contextmenu', (e) => {
+  const target = e.target as HTMLElement | null;
+  const isEditable =
+    target?.tagName === 'INPUT' ||
+    target?.tagName === 'TEXTAREA' ||
+    target?.isContentEditable === true;
+  if (!isEditable) {
+    e.preventDefault();
+  }
+});
+
 import './theme/global.css';
 import './theme/market.css';
 
@@ -94,8 +108,8 @@ import './theme/desk_polish.css';
 // Acabamento numero/tabela/foco (10/10). Carregado por último, mas não
 // sobrescreve tokens de tema - só endurece o que é agnóstico a tema.
 import './theme/design_system_10_10.css';
-// Modos de leitura da Mesa Institucional (Compacto / Mesa / Auditoria).
-import './theme/reading_modes.css';
+// Componentes da Mesa Institucional (secoes, seletor de ativos, boleta).
+import './theme/institutional.css';
 // ULTIMA CAMADA DE LEITURA — celular vertical (25/11/2026).
 // ========================================================
 // MEDIDO: este arquivo existia desde 22/11 mas NAO era importado por nenhum

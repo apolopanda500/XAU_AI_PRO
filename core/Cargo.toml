@@ -1,6 +1,6 @@
 [package]
 name = "xau-ai-pro-core"
-version = "1.2.191"
+version = "1.2.198"
 edition = "2021"
 
 [lib]

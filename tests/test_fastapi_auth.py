@@ -56,6 +56,29 @@ def test_login_e_alcancavel_sem_token(client):
     assert body["expires_in"] == 3600
 
 
+def test_login_com_lembrar_dias_devolve_expiracao_em_dias(client):
+    remote_auth.register("trader@exemplo.com", SENHA)
+    r = client.post(
+        "/api/auth/login",
+        json={"email": "trader@exemplo.com", "password": SENHA, "remember_days": 30},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["expires_in"] == 30 * 86400
+    token = r.json()["token"]
+    ok = client.get("/api/health", headers={"Authorization": f"Bearer {token}"})
+    assert ok.status_code == 200
+
+
+def test_login_lembrar_dias_acima_do_limite_e_limitado(client):
+    remote_auth.register("trader@exemplo.com", SENHA)
+    r = client.post(
+        "/api/auth/login",
+        json={"email": "trader@exemplo.com", "password": SENHA, "remember_days": 9999},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["expires_in"] == 365 * 86400
+
+
 def test_register_e_alcancavel_sem_token_mas_responde_403_por_padrao(client):
     r = client.post("/api/auth/register", json={"email": "novo@exemplo.com", "password": SENHA})
     assert r.status_code == 403
@@ -131,6 +154,36 @@ def test_header_sem_prefixo_bearer_e_recusado(client):
     token = _login(client)
     r = client.get("/api/health", headers={"Authorization": token})
     assert r.status_code == 401
+
+
+def test_x_token_com_token_estatico_abre_rota(client):
+    """Paridade com o EA, que envia `x-token: CopilotHubToken`."""
+    r = client.get("/api/health", headers={"x-token": "token-estatico-do-desktop"})
+    assert r.status_code == 200
+
+
+def test_x_copilot_token_com_token_estatico_abre_rota(client):
+    r = client.get("/api/health", headers={"X-Copilot-Token": "token-estatico-do-desktop"})
+    assert r.status_code == 200
+
+
+def test_x_token_errado_recusa(client):
+    assert client.get("/api/health", headers={"x-token": "errado"}).status_code == 401
+    assert client.get("/api/health", headers={"X-Copilot-Token": "errado"}).status_code == 401
+
+
+def test_cors_preflight_permite_os_cabecalhos_de_token(client):
+    r = client.options(
+        "/api/health",
+        headers={
+            "Origin": "http://tauri.localhost",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-token, x-copilot-token",
+        },
+    )
+    assert r.status_code == 200
+    permitidos = r.headers.get("access-control-allow-headers", "").lower()
+    assert "x-token" in permitidos and "x-copilot-token" in permitidos
 
 
 def test_me_confere_o_token(client):

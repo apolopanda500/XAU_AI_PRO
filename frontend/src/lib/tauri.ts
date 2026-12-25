@@ -13,7 +13,7 @@ type FetchInit = Parameters<typeof fetch>[1];
   O GATEWAY LOCAL, EM QUALQUER PORTA (09/10/2026)
   ================================================
   MEDIDO: com `XAU_GATEWAY_PORT=9011`, este era
-  `url.port === '9001' && loopback`. A requisicao do proprio app deixava de ser
+  `url.port === '9027' && loopback`. A requisicao do proprio app deixava de ser
   reconhecida como local, o `Authorization: Bearer` nao era injetado, e o
   gateway respondia 401 em TUDO. O sintoma seria "o app perdeu a sessao" — e
   o servidor estaria certo: e o cliente que checava a porta errada (AGENTS.md
@@ -56,7 +56,7 @@ export function installGatewayAuth(token: string): void {
 
 // Injeta o token de sessão em chamadas ao gateway.
 //
-// installGatewayAuth acima só cobre 127.0.0.1:9001, porque o desktop só fala
+// installGatewayAuth acima só cobre 127.0.0.1:9027, porque o desktop só fala
 // com o gateway local empacotado. No Android o gateway fica no PC/VPS do
 // trader, então a URL é remota e aquele interceptor não se aplica — sem isto o
 // app Android recebe 401 em toda requisição.
@@ -67,6 +67,30 @@ export function installGatewayAuth(token: string): void {
 // Só injeta no gateway. Injetar em qualquer URL vazaria o token de sessão para
 // terceros (CDN de gráficos, analytics, telemetria) — o token equivale a acesso
 // ao terminal, então ele não pode sair para host desconhecido.
+// Rotas de autenticacao em que 401 e resposta normal (credencial errada) e nao
+// "sessao vencida": um 401 ali nao deve disparar o retorno para a tela de login.
+const PUBLIC_AUTH_PATHS = ['/api/auth/login', '/api/auth/register', '/api/auth/ping'];
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Registra quem volta para a tela de login quando o gateway responde 401 numa rota protegida. */
+export function setGatewayUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
+function urlDaRequisicao(input: FetchInput): string {
+  return typeof Request !== 'undefined' && input instanceof Request ? input.url : String(input);
+}
+
+function rotaPublicaDeAuth(url: string): boolean {
+  try {
+    const caminho = new URL(url).pathname.replace(/\/+$/, '');
+    return PUBLIC_AUTH_PATHS.includes(caminho);
+  } catch {
+    return false;
+  }
+}
+
 export function installRemoteGatewayAuth(getToken: () => string): void {
   const originalFetch = window.fetch.bind(window);
   window.fetch = (input, init) => {
@@ -77,6 +101,19 @@ export function installRemoteGatewayAuth(getToken: () => string): void {
     const headers = new Headers(requestHeaders);
     new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
     headers.set('Authorization', `Bearer ${token}`);
-    return originalFetch(input, { ...init, headers });
+    const url = urlDaRequisicao(input);
+    return originalFetch(input, { ...init, headers }).then((resposta) => {
+      // Sessao expirada/invalida no gateway (TTL de 1 h ou revogada): limpa o
+      // token local e devolve o usuario a tela de login em vez de deixar o app
+      // preso em telas com erro 401 ate limpar os dados.
+      if (resposta.status === 401 && !rotaPublicaDeAuth(url)) {
+        try {
+          unauthorizedHandler?.();
+        } catch {
+          // handler nunca pode derrubar a resposta original
+        }
+      }
+      return resposta;
+    });
   };
 }

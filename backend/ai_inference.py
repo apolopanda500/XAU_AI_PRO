@@ -334,11 +334,29 @@ def candidatos_de_simbolo(simbolo: str) -> list[str]:
     """Formas do mesmo ativo onde pode haver artefato (`BTCUSDT_H1`...).
 
     Ordem: o pedido literal primeiro (um `BTCUSDT_H1.pkl` treinado na
-    exchange vence o alias); depois as formas no quote do terminal.
+    exchange vence o alias); depois as formas no quote do terminal; por
+    ultimo o MULTI da CLASSE (23/12/2026).
+
+    O MULTI vem por ultimo porque e o mais generico: um `GOLD_M15.pkl`
+    proprio sempre vence o `MULTI_METALS`. Sem ele na lista, o GOLD (ouro da
+    XM) dizia "modelo nao publicado ou ausente" mesmo com o modelo da classe
+    treinado e publicavel - a IA nunca ligava para os ativos negociados.
     """
     from backend.symbols import formas as _formas
 
-    return _formas(simbolo)
+    saida = _formas(simbolo)
+    try:
+        from backend import asset_classes as _ac
+
+        classe = _ac.classe_de(simbolo)
+        if classe in _ac.CLASSES_COM_DADO:
+            multi = _ac.nome_do_modelo_multi(classe)
+            if multi not in saida:
+                saida.append(multi)
+    except (KeyError, ValueError):
+        # Classe desconhecida nao inventa candidato: fica so o que existe.
+        pass
+    return saida
 
 
 def _nome_de_artefato(simbolo: str, timeframe: str) -> str | None:
@@ -748,6 +766,11 @@ def _carregar(symbol: str, timeframe: str) -> tuple[Any | None, dict[str, Any]]:
         for nome in _nomes_de_artefato(candidato, timeframe):
             carregado, meta = _carregar_artefato(candidato, nome, MODELOS_V3_DIR)
             if carregado is not None:
+                if ultimo_meta and str(ultimo_meta.get("publish_reason") or "").strip():
+                    meta = dict(meta)
+                    meta["cobertura_sobre_recusa"] = str(
+                        ultimo_meta.get("publish_reason") or ""
+                    )
                 return carregado, meta
             if meta and not ultimo_meta:
                 ultimo_meta = meta
@@ -757,8 +780,16 @@ def _carregar(symbol: str, timeframe: str) -> tuple[Any | None, dict[str, Any]]:
         for nome in _nomes_de_artefato(candidato, timeframe):
             carregado, meta = _carregar_artefato(candidato, nome)
             if carregado is not None:
+                # O MULTI da classe tambem entra em `candidatos_de_simbolo`
+                # (f69d210b). Se veio depois de uma recusa do modelo do ativo,
+                # a recusa nao pode ser apagada: viaja no meta devolvido.
+                if ultimo_meta and str(ultimo_meta.get("publish_reason") or "").strip():
+                    meta = dict(meta)
+                    meta["cobertura_sobre_recusa"] = str(
+                        ultimo_meta.get("publish_reason") or ""
+                    )
                 return carregado, meta
-            if meta:
+            if meta and not ultimo_meta:
                 ultimo_meta = meta
     # MODELO DA CLASSE ANTES DA RECUSA DO MODELO DO ATIVO (D-175)
     # ==========================================================

@@ -17,7 +17,7 @@ from __future__ import annotations
 import tkinter as tk
 from typing import Callable
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class ProButton(tk.Canvas):
@@ -42,10 +42,12 @@ class ProButton(tk.Canvas):
                  variant: str = "PRIMARY", font_size: int = 9, bold: bool = False,
                  padx: int = 14, pady: int = 7, radius: int = Theme.BORDER_RADIUS,
                  width: int | None = None, **_ignored) -> None:
+        self._variant = variant
         spec = self._VARIANTS.get(variant, self._VARIANTS["PRIMARY"])
-        super().__init__(parent, bg=parent["bg"], highlightthickness=0,
+        super().__init__(parent, bg=parent["bg"] if "bg" in parent.keys() else Theme.BG, highlightthickness=0,
                          cursor="hand2" if command else "arrow")
         self._command = command
+        self._variant = variant
         self._spec = spec
         self._radius = radius
         self._text = text
@@ -83,6 +85,34 @@ class ProButton(tk.Canvas):
     def _draw(self, bg: str) -> None:
         outline = Theme.BORDER_ACCENT if self._enabled and bg == self._spec["bg_hover"] else self._spec["outline"]
         self._round_rect(bg if self._enabled else Theme.TEXT_DISABLED, outline)
+
+    # ------------------------------------------------------------- tema
+    @staticmethod
+    def _variants_do_tema() -> dict:
+        """Le as cores ATUAIS de Theme (o tema pode ser trocado em runtime)."""
+        return {
+            "PRIMARY": {"bg": Theme.PRIMARY_DARK, "bg_hover": Theme.PRIMARY,
+                        "bg_pressed": "#005ecb", "fg": "#ffffff",
+                        "outline": Theme.BORDER_LIGHT},
+            "SUCCESS": {"bg": Theme.SUCCESS_DARK, "bg_hover": Theme.SUCCESS,
+                        "bg_pressed": "#0a9a43", "fg": "#ffffff",
+                        "outline": Theme.BORDER_LIGHT},
+            "DANGER": {"bg": Theme.DANGER_DARK, "bg_hover": Theme.DANGER,
+                       "bg_pressed": "#a02038", "fg": "#ffffff",
+                       "outline": Theme.BORDER_LIGHT},
+            "GHOST": {"bg": Theme.PANEL, "bg_hover": Theme.CARD_HOVER,
+                      "bg_pressed": Theme.CARD, "fg": Theme.TEXT_SECONDARY,
+                      "outline": Theme.BORDER},
+        }
+
+    def _refresh_theme(self) -> None:
+        """Reaplica as cores atuais da Theme e redesenha o botao.
+
+        Chamado por TopNav._refresh_theme() ao trocar de tema.
+        """
+        self._VARIANTS = self._variants_do_tema()
+        self._spec = self._VARIANTS.get(self._variant, self._VARIANTS["PRIMARY"])
+        self._draw(self._spec["bg"])
 
     # ------------------------------------------------------------- estados
     def _on_enter(self, _e=None) -> None:
@@ -125,6 +155,25 @@ class ProButton(tk.Canvas):
 
     def set_text(self, text: str) -> None:
         self._text = text
+        self._draw(self._spec["bg"])
+
+    def _refresh_theme(self) -> None:
+        """Reconstroi cores a partir do Theme atual (troca de tema em runtime)."""
+        variants = {
+            "PRIMARY": {"bg": Theme.PRIMARY_DARK, "bg_hover": Theme.PRIMARY,
+                        "bg_pressed": "#005ecb", "fg": "#ffffff", "outline": Theme.BORDER_LIGHT},
+            "SUCCESS": {"bg": Theme.SUCCESS_DARK, "bg_hover": Theme.SUCCESS,
+                        "bg_pressed": "#0a9a43", "fg": "#ffffff", "outline": Theme.BORDER_LIGHT},
+            "DANGER": {"bg": Theme.DANGER_DARK, "bg_hover": Theme.DANGER,
+                       "bg_pressed": "#a02038", "fg": "#ffffff", "outline": Theme.BORDER_LIGHT},
+            "GHOST": {"bg": Theme.PANEL, "bg_hover": Theme.CARD_HOVER,
+                      "bg_pressed": Theme.CARD, "fg": Theme.TEXT_SECONDARY, "outline": Theme.BORDER},
+        }
+        self._spec = variants.get(self._variant, variants["PRIMARY"])
+        try:
+            self.configure(bg=self.master["bg"])
+        except Exception:
+            pass
         self._draw(self._spec["bg"])
 
 

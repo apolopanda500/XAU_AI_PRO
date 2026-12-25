@@ -923,7 +923,7 @@ const [periodoDoGrafico, setPeriodoDoGrafico] = useState<string>('');
                 : 'Leitura ao vivo'
             }
           >
-            {sinais.length} sinais no gráfico
+            {sinais.length} {sinais.length === 1 ? 'sinal' : 'sinais'} no gráfico
             {sinaisVelhos && idadeSeg !== null ? ` · há ${idadeSeg}s` : ''}
           </span>
         </div>
@@ -948,7 +948,7 @@ const [periodoDoGrafico, setPeriodoDoGrafico] = useState<string>('');
       <div className="grafico-viewport">
         <PriceChart
           symbol={simbolo}
-          height="100%"
+          height="var(--grafico-altura, clamp(320px, 48vh, 620px))"
           broker={broker as never}
         market={market as never}
         timeframe={tempoEscolhido as never}

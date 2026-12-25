@@ -9,6 +9,7 @@ Nenhum modelo inexistente pode ser interpretado como valido.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import json
 import sys
@@ -102,6 +103,7 @@ def model_status(symbol: str, timeframe: str) -> dict[str, Any]:
     try:
         age_sec = _mtime_age_sec(p)
         size = p.stat().st_size
+        sha256 = hashlib.sha256(p.read_bytes()).hexdigest()
         # P1.48: o artefacto e a fonte. O .meta.json manda no veredicto de
         # publicacao e na versao de features; as constantes sao so fallback.
         meta = _read_meta(p)
@@ -109,6 +111,16 @@ def model_status(symbol: str, timeframe: str) -> dict[str, Any]:
         feat_count = meta.get("feature_count")
         publicable = meta.get("publicable", None)
         publish_reason = str(meta.get("publish_reason") or "")
+        if meta.get("sha256") and str(meta["sha256"]).lower() != sha256:
+            return {
+                "symbol": symbol, "timeframe": timeframe.upper(),
+                "model": f"{symbol}_{timeframe.upper()}", "path": str(p),
+                "exists": True, "status": ERROR,
+                "reason": "model_checksum_mismatch",
+                "sha256": sha256,
+                "age_sec": int(age_sec), "size_bytes": size,
+                "type": "pickle",
+            }
         if publicable is False:
             # Recusa identica a de backend/ai_inference.py: um modelo
             # reprovado na porta de edge nao pode ser servido com READY.
@@ -121,7 +133,7 @@ def model_status(symbol: str, timeframe: str) -> dict[str, Any]:
                 "age_sec": int(age_sec), "age_hours": round(age_sec / 3600, 1),
                 "size_bytes": size, "model_version": MODEL_VERSION,
                 "feature_version": feat_ver, "feature_count": feat_count,
-                "type": "pickle",
+                "sha256": sha256, "type": "pickle",
             }
         status = READY if age_sec <= MAX_AGE_READY_SEC else STALE
         return {
@@ -132,7 +144,7 @@ def model_status(symbol: str, timeframe: str) -> dict[str, Any]:
             "age_sec": int(age_sec), "age_hours": round(age_sec / 3600, 1),
             "size_bytes": size, "model_version": MODEL_VERSION,
             "feature_version": feat_ver, "feature_count": feat_count,
-            "type": "pickle",
+            "sha256": sha256, "type": "pickle",
         }
     except Exception as e:  # noqa: BLE001
         return {
@@ -140,30 +152,6 @@ def model_status(symbol: str, timeframe: str) -> dict[str, Any]:
             "model": f"{symbol}_{timeframe.upper()}", "path": str(p),
             "exists": True, "status": ERROR, "reason": f"load_error: {e}",
         }
-
-
-def ModelExists(symbol: str, timeframe: str) -> bool:
-    return model_path(symbol, timeframe).exists()
-
-
-def ModelIsReady(symbol: str, timeframe: str) -> bool:
-    return model_status(symbol, timeframe)["status"] == READY
-
-
-def ModelVersion(symbol: str, timeframe: str) -> str:
-    return model_status(symbol, timeframe).get("model_version", "")
-
-
-def ModelAge(symbol: str, timeframe: str) -> int:
-    return int(model_status(symbol, timeframe).get("age_sec", -1))
-
-
-def ModelFeatureVersion(symbol: str, timeframe: str) -> str:
-    return model_status(symbol, timeframe).get("feature_version", "")
-
-
-def ModelPath(symbol: str, timeframe: str) -> str:
-    return str(model_path(symbol, timeframe))
 
 
 def list_models() -> list[dict[str, Any]]:

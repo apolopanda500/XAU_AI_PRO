@@ -1,0 +1,11 @@
+# Includes que o repositorio NAO vendoriza.
+#
+# Uma entrada por linha, grafia LITERAL (compara-se o texto, nao um curinga):
+# um `#include` com typo tem de reprovar. Cada linha leva o motivo.
+#
+# MEDIDO 04/12/2026: `MQL5/Include` deste repositorio tem apenas `KCI` e
+# `XAU_AI_PRO`. A biblioteca padrao da MetaQuotes nao esta no repositorio -
+# ela vem da instalacao do terminal (MQL5\Include\Trade\*.mqh). Por isso
+# estes includes resolvem na maquina do autor e nao no checkout do CI.
+
+Trade/Trade.mqh        # CTrade/CPositionInfo/COrderInfo: biblioteca padrao MetaQuotes (8 sitios)

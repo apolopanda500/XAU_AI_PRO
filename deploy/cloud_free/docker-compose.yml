@@ -1,0 +1,52 @@
+# Deploy 24/7 na VM Linux (Oracle Cloud): gateway em modo standalone + tunel
+# Cloudflare. Copie .env.cloud.example para .env.cloud na VM, preencha os
+# segredos e suba com `docker compose --env-file .env.cloud up -d --build`.
+#
+# Nada aqui altera o gateway local (127.0.0.1:9027) nem o .ex5 do MT5.
+services:
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/cloud_free/Dockerfile
+    image: xau-ai-pro-gateway:cloud
+    restart: unless-stopped
+    env_file:
+      - .env.cloud
+    environment:
+      XAU_CLOUD_STANDALONE: "1"
+      XAU_GATEWAY_HOST: "0.0.0.0"
+      XAU_GATEWAY_PORT: "9027"
+      XAU_AUTH_DB: "/app/Data/auth.sqlite3"
+      # Ponte MT5: leituras que dependem do terminal vao para o gateway do PC
+      # quando o quick tunnel dele estiver publicado (ver pc_upstream.txt).
+      # Somente GET; comandos continuam nesta VM, onde as travas de risco ficam.
+      XAU_PC_BRIDGE_DIR: "/app/config-xau"
+      XAU_PC_BRIDGE_TOKEN: "${XAU_PC_BRIDGE_TOKEN:-}"
+    # Publica so no loopback da VM para diagnostico local; o acesso externo
+    # passa pelo tunel cloudflared abaixo.
+    ports:
+      - "127.0.0.1:9027:9027"
+    volumes:
+      - xau_cloud_data:/app/Data
+      - /home/ubuntu/.config/xau:/app/config-xau:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9027/api/auth/ping', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file:
+      - .env.cloud
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+volumes:
+  xau_cloud_data:

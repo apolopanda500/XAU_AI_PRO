@@ -11,6 +11,7 @@ Seguranca: so baixa assets do repositorio oficial (owner/repo fixos).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -66,33 +67,43 @@ def expected_asset_name() -> str:
     return "xau_ai_pro_setup"
 
 
-def find_update_asset(assets: list) -> dict[str, Any] | None:
-    """Seleciona o asset Setup do release mais recente com fallback seguro.
+def _is_update_asset(name: str) -> bool:
+    """True para assets de instalador.
 
-    Ordem:
-      1) correspondência exata versionada ``XAU_AI_PRO_Setup_<versão>.exe``;
-      2) qualquer asset iniciado por ``XAU_AI_PRO_Setup_`` e terminado em
-         ``.exe`` (o mais recente por nome).
+    Aceita Inno Setup (``XAU_AI_PRO_Setup_<versao>.exe``) e Tauri/NSIS
+    (``XAU.AI.PRO_*_x64-setup.exe``).
     """
-    expected = expected_asset_name()
-    candidates = []
-    for asset in assets or []:
-        name = str(asset.get("name", ""))
-        lowered = name.lower()
-        if not lowered.startswith(expected) or not lowered.endswith(".exe"):
-            continue
-        candidates.append(asset)
+    lowered = name.lower()
+    if lowered.startswith("xau_ai_pro_setup_") and lowered.endswith(".exe"):
+        return True
+    if lowered.startswith("xau.ai.pro_") and lowered.endswith(".exe") and "_x64-setup" in lowered:
+        return True
+    return False
+
+
+def _asset_version(name: str) -> tuple[int, ...]:
+    """Extrai (major, minor, patch) da versao no nome do asset."""
+    import re
+
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", name)
+    if not m:
+        return (0, 0, 0)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def find_update_asset(assets: list) -> dict[str, Any] | None:
+    """Seleciona o asset de instalador do release mais recente.
+
+    Aceita Inno Setup (``XAU_AI_PRO_Setup_<versao>.exe``) e Tauri/NSIS
+    (``XAU.AI.PRO_*_x64-setup.exe``).
+    """
+    candidates = [asset for asset in (assets or []) if _is_update_asset(str(asset.get("name", "")))]
     if not candidates:
         return None
 
     def asset_key(asset: dict) -> tuple:
         name = str(asset.get("name", ""))
-        stem = name[:-4] if name.lower().endswith(".exe") else name
-        version_text = stem[len("XAU_AI_PRO_Setup_"):] if len(stem) > len("XAU_AI_PRO_Setup_") else ""
-        try:
-            return (1, parse_semver(version_text), name.lower())
-        except Exception:
-            return (0, (0, 0, 0), name.lower())
+        return (_asset_version(name), name.lower())
 
     candidates.sort(key=asset_key, reverse=True)
     chosen = candidates[0]
@@ -100,6 +111,9 @@ def find_update_asset(assets: list) -> dict[str, Any] | None:
         "name": chosen.get("name", ""),
         "url": chosen.get("browser_download_url", ""),
         "size": chosen.get("size", 0),
+        # GitHub passou a expor `digest` ("sha256:<hex>") por asset da API.
+        # Quando presente, o download e conferido antes de executar.
+        "digest": chosen.get("digest", "") or "",
     }
 
 
@@ -134,18 +148,33 @@ def check_update() -> dict[str, Any]:
     remote = rel.get("tag", "")
     has = is_newer(remote, local)
     asset = find_update_asset(rel.get("assets", []))
+    if asset is not None:
+        asset["sha256"] = find_expected_sha256(rel.get("assets", []), asset["name"])
     return _res(True, has_update=has, local=local, remote=remote,
                 asset=asset, notes=rel.get("notes", ""))
 
 
 def download_asset(url: str, dest: Path,
-                   progress: Callable[[int, int], None] | None = None) -> dict[str, Any]:
-    """Baixa o asset com callback de progresso (baixados, total)."""
+                   progress: Callable[[int, int], None] | None = None,
+                   expected_digest: str = "") -> dict[str, Any]:
+    """Baixa o asset com callback de progresso (baixados, total).
+
+    `expected_digest` no formato "sha256:<hex>" (campo `digest` da API do
+    GitHub). Quando informado, o arquivo baixado e conferido por SHA-256 e
+    removido se divergir. Ausente nao bloqueia releases antigos sem digest.
+    """
     if not url.startswith(f"https://github.com/{GITHUB_OWNER}/{GITHUB_REPO}/"):
         return _res(False, error="URL de origem nao autorizada")
+    digest_esperado = ""
+    if expected_digest:
+        algo, _, hexdigest = str(expected_digest).partition(":")
+        if algo.lower() != "sha256" or len(hexdigest) != 64:
+            return _res(False, error="Digest do asset invalido")
+        digest_esperado = hexdigest.lower()
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
     req = urllib.request.Request(url, headers=_UA)
+    sha = hashlib.sha256()
     try:
         with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as fh:
             total = int(resp.headers.get("Content-Length", 0))
@@ -155,26 +184,73 @@ def download_asset(url: str, dest: Path,
                 if not chunk:
                     break
                 fh.write(chunk)
+                sha.update(chunk)
                 done += len(chunk)
                 if progress:
                     progress(done, total)
+        obtido = sha.hexdigest()
+        if digest_esperado and obtido != digest_esperado:
+            tmp.unlink(missing_ok=True)
+            return _res(False, error="Digest SHA-256 do atualizador nao confere")
         tmp.replace(dest)
-        return _res(True, path=str(dest), size=dest.stat().st_size)
+        return _res(True, path=str(dest), size=dest.stat().st_size,
+                    sha256=obtido, verified=bool(digest_esperado))
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
         return _res(False, error=f"Falha no download: {e}")
 
 
-def install_update(setup_path: str | Path) -> dict[str, Any]:
-    """Executa o instalador baixado. O app deve ser fechado pelo usuario."""
+def install_update(setup_path: str | Path, expected_sha256: str | None = None) -> dict[str, Any]:
+    """Executa o instalador baixado. O app deve ser fechado pelo usuario.
+
+    Se `expected_sha256` for informado, o hash do arquivo e verificado
+    antes de iniciar (SHA256SUMS.txt do release).
+    """
     p = Path(setup_path)
     if not p.exists():
         return _res(False, error="Instalador nao encontrado")
+    if expected_sha256 is not None and not verify_sha256(p, expected_sha256):
+        return _res(False, error="Hash SHA-256 do instalador invalido")
     try:
         subprocess.Popen(["cmd", "/c", "start", "", str(p)], close_fds=True)
         return _res(True, message="Instalador iniciado. Feche o XAU AI PRO para concluir.")
     except Exception as e:  # noqa: BLE001
         return _res(False, error=f"Falha ao iniciar: {e}")
+
+
+SHA256SUMS_NAME = "SHA256SUMS.txt"
+
+
+def find_expected_sha256(assets: list, asset_name: str) -> str | None:
+    """Procura o hash SHA-256 do asset no arquivo SHA256SUMS.txt do release."""
+    for asset in assets or []:
+        if str(asset.get("name", "")) != SHA256SUMS_NAME:
+            continue
+        url = asset.get("browser_download_url")
+        if not url:
+            continue
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=15) as resp:
+                text = resp.read().decode("utf-8", errors="replace")
+        except Exception:
+            continue
+        for line in text.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].lstrip("*").strip() == asset_name:
+                return parts[0].lower()
+        return None
+    return None
+
+
+def verify_sha256(dest: Path, expected_sha256: str) -> bool:
+    """Compara o hash SHA-256 do arquivo com o esperado."""
+    import hashlib
+
+    h = hashlib.sha256()
+    with dest.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest() == expected_sha256.strip().lower()
 
 
 class AppUpdater:
@@ -196,11 +272,11 @@ class AppUpdater:
         return check_update()
 
     @staticmethod
-    def download_asset(url: str, dest, progress=None) -> dict:
+    def download_asset(url: str, dest, progress=None, expected_digest: str = "") -> dict:
         if isinstance(dest, str):
             dest = Path(dest)
-        return download_asset(url, dest, progress)
+        return download_asset(url, dest, progress, expected_digest)
 
     @staticmethod
-    def install_update(setup_path) -> dict:
-        return install_update(setup_path)
+    def install_update(setup_path, expected_sha256=None) -> dict:
+        return install_update(setup_path, expected_sha256=expected_sha256)

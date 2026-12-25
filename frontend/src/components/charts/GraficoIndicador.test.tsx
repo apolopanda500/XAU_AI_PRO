@@ -18,6 +18,8 @@ const seriesSetData = vi.fn();
 const createLineSeries = vi.fn(() => ({ setData: seriesSetData, createPriceLine: vi.fn() }));
 const createHistogramSeries = vi.fn(() => ({ setData: seriesSetData }));
 let fitContent = vi.fn();
+let timeScaleApi: Record<string, any> | null = null;
+const rangeHandlers: Array<(r: { from: number; to: number }) => void> = [];
 
 vi.mock('lightweight-charts', () => {
   // v5: `addLineSeries`/`addHistogramSeries` nao existem. O duble recebe a
@@ -37,7 +39,19 @@ vi.mock('lightweight-charts', () => {
         if (definicao === HistogramSeries) return createHistogramSeries();
         throw new Error(`definicao de serie inesperada: ${String(definicao)}`);
       }),
-      timeScale: () => ({ fitContent: () => fitContent() }),
+      timeScale: () => {
+        if (!timeScaleApi) {
+          timeScaleApi = {
+            fitContent: () => fitContent(),
+            setVisibleLogicalRange: vi.fn(),
+            subscribeVisibleLogicalRangeChange: vi.fn((handler: (r: { from: number; to: number }) => void) => {
+              rangeHandlers.push(handler);
+            }),
+            unsubscribeVisibleLogicalRangeChange: vi.fn(),
+          };
+        }
+        return timeScaleApi;
+      },
       remove: vi.fn(),
     })),
   };
@@ -155,5 +169,33 @@ describe('GraficoIndicador — o painel', () => {
     expect(container.querySelector('.market-subchart-canvas')).toBeNull();
     expect(screen.getByText(/Stochastic \(14, 3, 3\) precisa de 16 candles; há 0\./)).toBeTruthy();
     expect(screen.queryByText(/precisa de -\d+ candles/)).toBeNull();
+  });
+
+  it('Aplica a janela visivel do grafico principal (sync do pan/zoom)', () => {
+    const faixa = { from: 10, to: 20 };
+    render(
+      <GraficoIndicador
+        candles={candles(60)}
+        indicador="rsi"
+        visibleRange={faixa}
+        onVisibleRangeChange={vi.fn()}
+      />,
+    );
+    expect(timeScaleApi?.setVisibleLogicalRange).toHaveBeenCalledWith(faixa);
+  });
+
+  it('Devolve o pan/zoom do subpainel ao grafico principal', () => {
+    const onRangeChange = vi.fn();
+    render(
+      <GraficoIndicador
+        candles={candles(60)}
+        indicador="rsi"
+        onVisibleRangeChange={onRangeChange}
+      />,
+    );
+    expect(rangeHandlers.length).toBeGreaterThan(0);
+    const handler = rangeHandlers[rangeHandlers.length - 1];
+    handler({ from: 1, to: 2 });
+    expect(onRangeChange).toHaveBeenCalledWith({ from: 1, to: 2 });
   });
 });

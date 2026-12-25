@@ -30,7 +30,7 @@ const eaRoom = io.of('/ws/ea');
 const mobileRoom = io.of('/ws/mobile');
 const mobileDevices = new Map();
 const mobileSessions = new Map();
-const GATEWAY_URL = process.env.XAU_GATEWAY_URL || 'http://127.0.0.1:9001';
+const GATEWAY_URL = process.env.XAU_GATEWAY_URL || 'http://127.0.0.1:9027';
 async function relayGateway(pathname) {
   const response = await fetch(`${GATEWAY_URL}${pathname}`, { signal: AbortSignal.timeout(4000) });
   if (!response.ok) throw new Error(`Gateway HTTP ${response.status}`);

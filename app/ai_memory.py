@@ -39,6 +39,23 @@ FACTS_DEFAULT = [
     "Fatos de mercado: ativos refgio tendem a subir com juros reais caindo e stress global.",
 ]
 
+# Retencao maxima de alerts (evita crescimento indefinido do SQLite).
+ALERT_MAX = 500
+
+
+def _prune_alerts() -> None:
+    """Mantem apenas os ultimos ALERT_MAX registros de kind='alert'."""
+    c = _conn()
+    try:
+        c.execute(
+            "DELETE FROM memories WHERE kind='alert' AND id NOT IN "
+            "(SELECT id FROM memories WHERE kind='alert' ORDER BY id DESC LIMIT ?)",
+            (ALERT_MAX,),
+        )
+        c.commit()
+    finally:
+        c.close()
+
 
 def _conn() -> sqlite3.Connection:
     _DB.parent.mkdir(parents=True, exist_ok=True)
@@ -227,6 +244,7 @@ class AIKeepAlive(threading.Thread):
             self.last_beat_text = _brief_status()
             try:
                 remember("alert", "keepalive", {"uptime_s": int(time.time() - self.started_at)})
+                _prune_alerts()
             except Exception:
                 pass
             self._stop_flag.wait(self.interval)

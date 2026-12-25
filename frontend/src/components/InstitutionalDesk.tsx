@@ -26,13 +26,12 @@ import { escopoAtivo } from '../lib/escopoAtivo';
 import { fichaDoAtivo } from '../lib/volumeUnidade';
 import type { Broker } from '../lib/connections';
 import CollapsibleSection from './CollapsibleSection';
-import ReadingModeBar from './ReadingModeBar';
 import AssetSymbolPicker from './AssetSymbolPicker';
 import { BankrollPanel, OrdersPanel } from './BankrollAndOrdersPanel';
 import OrderTicketPro from './OrderTicketPro';
 
 export default function InstitutionalDesk() {
-  const { estado, ressincronizar } = useRealtimeLiveStore();
+  const { estado } = useRealtimeLiveStore();
   const simbolo = useAppStore((s) => s.selectedSymbol);
   const definirSimbolo = useAppStore((s) => s.setSelectedSymbol);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
@@ -65,12 +64,6 @@ export default function InstitutionalDesk() {
 
   return (
     <div className="mesa-institucional">
-      <ReadingModeBar
-        websocket={estado.websocket}
-        atualizadoEm={estado.ultimaSincronizacao}
-        onRessincronizar={ressincronizar}
-      />
-
       <CollapsibleSection
         id="mesa_ativo"
         title="Ativo e catalogo"

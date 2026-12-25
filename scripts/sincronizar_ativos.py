@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -38,7 +39,8 @@ def _token() -> str:
 
 def _get(path: str, token: str) -> dict | None:
     req = urllib.request.Request(
-        "http://127.0.0.1:9001" + path, headers={"Authorization": f"Bearer {token}"}
+        f"http://127.0.0.1:{os.getenv('XAU_GATEWAY_PORT', '9027') or '9027'}" + path,
+        headers={"Authorization": f"Bearer {token}"}
     )
     try:
         with urllib.request.urlopen(req, timeout=60) as r:

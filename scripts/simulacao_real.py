@@ -2,14 +2,14 @@
 """Bateria de simulacao REAL do app XAU AI PRO.
 
 Roda contra o gateway que estiver no ar (porta lida de XAU_GATEWAY_PORT ou
-9001) e exercita o motor automatico de ponta a ponta em DEMO:
+9027) e exercita o motor automatico de ponta a ponta em DEMO:
 
   1. /api/health (gateway vivo)
   2. /api/auto/sugerir-limites (IA estuda a serie)
   3. /api/auto/config (aplica os limites sugeridos)
   4. /api/auto/start (liga o motor)
   5. /api/auto/tick N vezes (ciclos reais: inferencia + risk_gate + intent_log)
-  6. /api/auto/status (confirma ligado e contadores)
+  6. /api/auto/state (confirma ligado e contadores)
   7. /api/auto/stop (desliga)
 
 Uso:
@@ -29,7 +29,7 @@ import urllib.request
 
 
 def _porta() -> int:
-    return int(os.getenv("XAU_GATEWAY_PORT", "9001") or "9001")
+    return int(os.getenv("XAU_GATEWAY_PORT", "9027") or "9027")
 
 
 def _token() -> str:
@@ -55,6 +55,38 @@ def _req(metodo: str, caminho: str, corpo=None, timeout: int = 30):
             return e.code, {"error": str(e)}
     except Exception as exc:  # noqa: BLE001
         return 0, {"error": f"{type(exc).__name__}: {exc}"}
+
+
+def _conexoes() -> list[dict]:
+    """Lista as conexoes ativas no gateway."""
+    st, d = _req("GET", "/api/connections")
+    if st == 200 and d.get("ok"):
+        return d.get("connections", [])
+    return []
+
+
+def _conta_id(args) -> str | None:
+    """Retorna o account_id da primeira conexao ativa que casa com
+    broker/market da simulacao. Necessario quando ha mais de uma conta
+    ativa para o mesmo par."""
+    # Mesma regra de `connection_store.resolve_connection`: conexao de sessao
+    # MT5 serve todos os mercados (o `market` gravado e so rotulo); exchange
+    # com API key continua exigindo o mercado exato. Sempre ATIVA.
+    candidatas = []
+    for c in _conexoes():
+        if not c.get("active", True):
+            continue
+        if str(c.get("broker", "")).lower() != args.broker.lower():
+            continue
+        mesmo_mercado = str(c.get("market", "")).lower() == args.market.lower()
+        if mesmo_mercado or str(c.get("credential_source", "")) == "session":
+            candidatas.append(c)
+    exata = next(
+        (c for c in candidatas if str(c.get("market", "")).lower() == args.market.lower()),
+        None,
+    )
+    escolhida = exata or (candidatas[0] if candidatas else None)
+    return str(escolhida.get("id", "")).strip() if escolhida else None
 
 
 def main() -> int:
@@ -87,13 +119,22 @@ def main() -> int:
     limites = d.get("limites") if ok else None
     passo("sugerir-limites", ok, f"status={st} conf={limites.get('confianca_minima') if limites else None}")
 
-    # 3. aplicar limites
+    # 3. selecionar a conta ativa para o broker/market (o motor exige
+    # account_id quando ha mais de uma conta ativa para o mesmo par)
+    conta_id = _conta_id(args)
+    if conta_id:
+        print(f"[INFO] conta selecionada: {conta_id}")
+
+    # 3. aplicar limites (o payload de config aceita account_id)
     if ok:
-        st, d = _req("POST", "/api/auto/config", {
+        payload_config = {
             "simbolo": args.simbolo, "timeframe": args.tf,
             "broker": args.broker, "market": args.market,
             "limites": limites,
-        })
+        }
+        if conta_id:
+            payload_config["account_id"] = conta_id
+        st, d = _req("POST", "/api/auto/config", payload_config)
         passo("config", st == 200 and d.get("ok") is True, f"status={st}")
 
     # 4. ligar motor
@@ -113,8 +154,11 @@ def main() -> int:
         time.sleep(0.5)
 
     # 6. status
-    st, d = _req("GET", "/api/auto/status")
-    passo("status", st == 200, f"status={st} ligado={d.get('ligado') if isinstance(d,dict) else '?'}")
+    st, d = _req("GET", "/api/auto/state")
+    # `/api/auto/state` devolve o snapshot do motor: a chave e `ativo`, nao
+    # `ligado` (nome do endpoint antigo /api/auto/status).
+    ativo = d.get("ativo", d.get("ligado")) if isinstance(d, dict) else "?"
+    passo("status", st == 200, f"status={st} ativo={ativo}")
 
     # 7. desligar
     st, d = _req("POST", "/api/auto/stop", {})

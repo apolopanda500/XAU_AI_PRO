@@ -25,13 +25,13 @@ def train() -> None:
         pipeline.load_dataset()
         pipeline.clean_data()
         pipeline.generate_features()
-        summary = pipeline.train_all_models(timeframes=["M5"])
+        timeframes = [a.strip().upper() for a in sys.argv[1:] if a.strip()] or ["M5"]
+        summary = pipeline.train_all_models(timeframes=timeframes)
 
         print()
         print("Treinamento concluído.")
         print("Resumo:")
         
-        total_trades = 0
         successful_models = 0
         
         for symbol, info in summary.items():

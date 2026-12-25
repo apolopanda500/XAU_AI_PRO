@@ -18,7 +18,7 @@ from typing import Callable
 
 from app.components.cards import Card, PrimaryButton, SecondaryButton, AccentButton
 from app.data.indicators import calculate, ALL_INDICATORS
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class StrategyTester(tk.Frame):
@@ -32,6 +32,7 @@ class StrategyTester(tk.Frame):
         self._candles: list[dict] = []
         self._signals: list[dict] = []
         self._indicators: dict = {}
+        self._zoom: float = 1.0
         self._build()
 
     def _build(self):
@@ -110,6 +111,11 @@ class StrategyTester(tk.Frame):
         self.chart_canvas = tk.Canvas(chart_card.body, bg=Theme.BG, highlightthickness=0)
         self.chart_canvas.pack(fill="both", expand=True)
         self.chart_canvas.bind("<Configure>", lambda e: self._draw_chart())
+        # Zoom direto na roda do mouse e menu de contexto no botao direito.
+        self.chart_canvas.bind("<MouseWheel>", self._on_wheel)
+        self.chart_canvas.bind("<Button-4>", lambda e: self._aplicar_zoom(1.15))
+        self.chart_canvas.bind("<Button-5>", lambda e: self._aplicar_zoom(0.87))
+        self.chart_canvas.bind("<Button-3>", self._open_chart_menu)
 
     def _build_results(self, parent, row, col):
         panel = tk.Frame(parent, bg=Theme.BG_SECONDARY, width=250)
@@ -279,7 +285,10 @@ class StrategyTester(tk.Frame):
         chart_w = w - padding * 2
 
         # Determinar range de preços
-        visible = self._candles[-100:]  # ultimos 100 candles
+        n_total = len(self._candles)
+        zoom = max(0.25, min(6.0, float(getattr(self, "_zoom", 1.0))))
+        qtd = max(10, min(n_total, int(100 * zoom)))
+        visible = self._candles[-qtd:]
         if not visible:
             return
         max_price = max(c["high"] for c in visible)
@@ -322,6 +331,31 @@ class StrategyTester(tk.Frame):
                 marker = "▲" if s["type"] == "BUY" else "▼"
                 canvas.create_text(x, y - 10, text=marker, fill=color,
                                  font=(Theme.FONT_FAMILY, 12, "bold"))
+
+    def _aplicar_zoom(self, fator: float) -> None:
+        self._zoom = max(0.25, min(6.0, float(self._zoom) * fator))
+        self._draw_chart()
+
+    def _on_wheel(self, event) -> None:
+        self._aplicar_zoom(1.15 if getattr(event, "delta", 0) > 0 else 0.87)
+
+    def _reset_chart_view(self) -> None:
+        self._zoom = 1.0
+        self._draw_chart()
+
+    def _open_chart_menu(self, event) -> None:
+        try:
+            menu = tk.Menu(self.chart_canvas, tearoff=0)
+            menu.add_command(label="+ Aumentar Zoom", command=lambda: self._aplicar_zoom(1.15))
+            menu.add_command(label="- Diminuir Zoom", command=lambda: self._aplicar_zoom(0.87))
+            menu.add_command(label="Centralizar / Resetar Zoom", command=self._reset_chart_view)
+            self._chart_menu = menu
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+        except Exception:
+            pass
 
     def _clear(self):
         """Limpa todos os dados."""

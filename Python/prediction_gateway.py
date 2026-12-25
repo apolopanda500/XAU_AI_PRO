@@ -74,7 +74,6 @@ def predict(symbol: str, timeframe: str, features: Any = None, max_age_sec: int 
         return unified_error(
             symbol, tf, "STALE", "model_stale",
             age_sec=status.get("age_sec"),
-            prediction=status["prediction"] if False else None,
         )
 
     # 18.6: valida features
@@ -95,9 +94,13 @@ def predict(symbol: str, timeframe: str, features: Any = None, max_age_sec: int 
 
     # Carrega e preve (ja validado READY + features)
     try:
+        import hashlib
         import pickle
-        with open(status["path"], "rb") as fh:
-            model = pickle.load(fh)
+        raw = Path(status["path"]).read_bytes()
+        esperado = str(status.get("sha256") or "")
+        if esperado and hashlib.sha256(raw).hexdigest() != esperado:
+            return unified_error(symbol, tf, "ERROR", "model_checksum_mismatch")
+        model = pickle.loads(raw)
         # features padrao se nao fornecido: usar linha 0 do modelo? exige contexto.
         # Aqui esperamos features explicitas (DataFrame 1xN ou array 1xN).
         pred_int = int(model.predict(features)[0])

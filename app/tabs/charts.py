@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.components.cards import Card, SecondaryButton, AccentButton
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 from backend.planos.caminhos import get_data_dir
 
 from app.data.indicators import _sma, _ema, _rsi  # noqa: E402,F401 (deduplicado)
@@ -164,10 +164,14 @@ class ChartCanvas(tk.Canvas):
         self.bind("<Button-1>", self._on_click)
         self.bind("<B1-Motion>", self._on_drag)
         self.bind("<ButtonRelease-1>", self._on_release)
-        self.bind("<MouseWheel>", self._on_wheel)
+        self.bind("<MouseWheel>", self._on_wheel)          # Windows/macOS
+        self.bind("<Button-4>", lambda e: self._aplicar_zoom(1.15, e.x))  # Linux
+        self.bind("<Button-5>", lambda e: self._aplicar_zoom(0.87, e.x))  # Linux
+        self.bind("<Button-3>", self._open_chart_menu)
         self.bind("<Motion>", self._on_motion)
         self.bind("<Leave>", self._on_leave)
         self.bind("<Delete>", lambda e: self.delete_selected())
+        self._chart_menu = None
 
     # ---------------- API publica ----------------
     def set_data(self, candles, kind="candles"):
@@ -437,9 +441,15 @@ class ChartCanvas(tk.Canvas):
     def _draw_line(self, vals, left, top, right, bot, lo, rng, color):
         pts = []
         for i, v in enumerate(vals):
-            if v is None:
+            x = self._x(i, left, right)
+            # Recorte horizontal: linha de indicador fora da janela visivel
+            # vazava para o eixo de precos e nao acompanhava pan/zoom.
+            if v is None or x < left or x > right:
+                if len(pts) >= 4:
+                    self.create_line(pts, fill=color, width=1.2)
+                pts = []
                 continue
-            pts.extend([self._x(i, left, right), self._y(v, top, bot, lo, rng)])
+            pts.extend([x, self._y(v, top, bot, lo, rng)])
         if len(pts) >= 4:
             self.create_line(pts, fill=color, width=1.2)
 
@@ -454,9 +464,14 @@ class ChartCanvas(tk.Canvas):
         rng = (hi - lo) or 1.0
         pts = []
         for i, v in enumerate(vals):
-            if v is None:
-                continue
             x = self._x(i, vleft, vright)
+            # Mesma janela e mesmo recorte dos candles: durante o pan/zoom o
+            # subpainel so desenha a faixa visivel [vleft, vright].
+            if v is None or x < vleft or x > vright:
+                if len(pts) >= 4:
+                    self.create_line(pts, fill=Theme.WARNING if panel_name == "rsi" else Theme.ACCENT, width=1.2)
+                pts = []
+                continue
             y = vbot - (vbot - vtop) * (v - lo) / rng
             pts.extend([x, y])
         if len(pts) >= 4:
@@ -469,6 +484,11 @@ class ChartCanvas(tk.Canvas):
                              font=(Theme.FONT_MONO, 8), anchor="ne")
 
     def _draw_volume(self, panels):
+        # A flag desliga o desenho por inteiro: sem esta guarda o volume
+        # continuava sendo pintado sobre os candles quando _panels omitia o
+        # subpainel e _panel_rect caia no fallback panels[0][1] (preco).
+        if not self._show_volume:
+            return
         rect = self._panel_rect("volume", panels)
         vl, vt, vr, vb = rect
         vols = [c.get("volume", 0) for c in self._candles]
@@ -478,7 +498,9 @@ class ChartCanvas(tk.Canvas):
         n = len(self._candles)
         for i in range(n):
             x0 = self._x(i, vl, vr)
-            x1 = self._x(i + 0.5, vl, vr) if i < n - 1 else x0 + 2
+            if x0 < vl or x0 > vr:
+                continue
+            x1 = min(vr, self._x(i + 0.5, vl, vr)) if i < n - 1 else min(vr, x0 + 2)
             v = vols[i]
             y_top = vb - (vb - vt) * v / mx
             color = Theme.SUCCESS if self._candles[i]["close"] >= self._candles[i]["open"] else Theme.DANGER
@@ -613,9 +635,79 @@ class ChartCanvas(tk.Canvas):
         self._pan_start = None
         self._drag_anchor = None
 
-    def _on_wheel(self, event):
-        self._zoom = max(0.5, min(3.0, self._zoom * (1.1 if event.delta > 0 else 0.9)))
+    def _aplicar_zoom(self, fator: float, x_ancora: float | None = None) -> None:
+        """Zoom ancorado no cursor (roda direta, sem Shift/Ctrl)."""
+        old = self._zoom
+        new = max(0.25, min(6.0, old * fator))
+        if new == old:
+            return
+        if x_ancora is not None and self._candles:
+            w = max(self.winfo_width(), 320)
+            h = max(self.winfo_height(), 220)
+            left, right = self._pad_l, w - self._pad_r
+            largura = max(1.0, right - left)
+            n = max(1, len(self._candles))
+            # conserva o tempo sob o ponteiro: x = left + pan + largura*i/n*zoom
+            i_rel = (x_ancora - left - self._pan_x) / (largura * old)
+            self._pan_x = x_ancora - left - i_rel * largura * new
+            _ = (h, n)
+        self._zoom = new
         self._draw()
+
+    def _on_wheel(self, event):
+        # Roda comum sobre o grafico = zoom direto (sem Shift/Ctrl).
+        self._aplicar_zoom(1.15 if event.delta > 0 else 0.87, event.x)
+
+    def _reset_chart_view(self):
+        """Centraliza o grafico e restaura o zoom 100%."""
+        self._pan_x = 0.0
+        self._zoom = 1.0
+        self._draw()
+
+    def _toggle_grid(self):
+        self._grid = not self._grid
+        self._draw()
+
+    def _clear_drawings_action(self):
+        self.clear_drawings()
+
+    def _export_chart_image(self):
+        """Salva imagem do grafico (PNG via PIL, fallback PostScript)."""
+        try:
+            from tkinter import filedialog
+            caminho = filedialog.asksaveasfilename(
+                title="Salvar imagem do grafico",
+                defaultextension=".png",
+                filetypes=[("PNG", "*.png"), ("PostScript", "*.ps")],
+            )
+            if not caminho:
+                return
+            if caminho.lower().endswith(".ps") or not self.save_png(caminho):
+                self.save_ps(caminho)
+        except Exception:
+            pass
+
+    def _open_chart_menu(self, event):
+        """Menu de contexto profissional no botao direito (<Button-3>)."""
+        try:
+            menu = tk.Menu(
+                self, tearoff=0, bg="#0f172a", fg="#f8fafc",
+                activebackground="#1e293b", activeforeground="#f59e0b",
+            )
+            menu.add_command(label="+ Aumentar Zoom", command=lambda: self._aplicar_zoom(1.15))
+            menu.add_command(label="- Diminuir Zoom", command=lambda: self._aplicar_zoom(0.87))
+            menu.add_command(label="Centralizar / Resetar Zoom", command=self._reset_chart_view)
+            menu.add_separator()
+            menu.add_command(label="Exibir / Ocultar Grade", command=self._toggle_grid)
+            menu.add_command(label="Limpar Desenhos", command=self._clear_drawings_action)
+            menu.add_command(label="Salvar Imagem do Grafico", command=self._export_chart_image)
+            self._chart_menu = menu
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+        except Exception:
+            pass
 
     def _on_motion(self, event):
         self._hover = (event.x, event.y)
@@ -965,18 +1057,18 @@ class ChartsTab:
             # reconhecido virava M5 sem aviso, e o operador via um grafico de
             # um timeframe que nao pediu, sem como descobrir. Aqui timeframe
             # desconhecido e recusa com motivo, e a tela mostra a razao.
-            tf = tfmap.get(minutes)
-            if tf is None:
+            mt5_tf = tfmap.get(minutes)
+            if mt5_tf is None:
                 raise ValueError(
                     f"timeframe nao suportado: {minutes} minutos. "
                     f"use um de {sorted(tfmap)}"
                 )
             with mt5_lock:
                 mt5.symbol_select(symbol, True)
-                rates = mt5.copy_rates_from_pos(symbol, tf, 0, limit)
+                rates = mt5.copy_rates_from_pos(symbol, mt5_tf, 0, limit)
                 if rates is None and mt5.initialize():
                     mt5.symbol_select(symbol, True)
-                    rates = mt5.copy_rates_from_pos(symbol, tf, 0, limit)
+                    rates = mt5.copy_rates_from_pos(symbol, mt5_tf, 0, limit)
             if rates is not None and len(rates):
                 for r in rates[-limit:]:
                     candles.append({"symbol": symbol,

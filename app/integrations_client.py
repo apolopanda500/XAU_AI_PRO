@@ -311,19 +311,21 @@ def _endpoint_gateway_mt5(default_endpoint: str, salvo: str) -> str:
     puro, e o mesmo resolver que ja corrigiu o lado do MCP em 22/10/2026.
     Nao ha segunda copia da regra de porta aqui.
 
-    So mexe no que ainda e DEFAULT DE FABRICA (o `9001` do `.json`, ou vazio).
-    Porta que o operador digitou e respeitada: o ambiente vence o padrao, nao
-    a escolha explicita.
+    So mexe no que ainda e DEFAULT DE FABRICA (o `9001` legado ou o `9027`
+    do `.json`, ou vazio). Config salva antiga com 9001 e migrada para a
+    porta do ambiente. Porta que o operador digitou e respeitada: o ambiente
+    vence o padrao, nao a escolha explicita.
     """
     atual = (salvo or default_endpoint or "").strip().rstrip("/")
-    if atual and atual != "http://127.0.0.1:9001":
+    padroes_de_fabrica = {"http://127.0.0.1:9027", "http://127.0.0.1:9001"}
+    if atual and atual not in padroes_de_fabrica:
         return atual
     try:
         from backend.trading_mcp import gateway_padrao  # noqa: PLC0415
 
         return gateway_padrao(os.environ)
     except Exception:  # noqa: BLE001
-        return "http://127.0.0.1:9001"
+        return "http://127.0.0.1:9027"
 
 
 def load_mcp_servers(

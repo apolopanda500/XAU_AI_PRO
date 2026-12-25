@@ -533,7 +533,7 @@ fn porta_gateway() -> u16 {
         .ok()
         .and_then(|v| v.trim().parse::<u16>().ok())
         .filter(|p| *p > 0)
-        .unwrap_or(9001)
+        .unwrap_or(9027)
 }
 
 fn porta_core() -> u16 {

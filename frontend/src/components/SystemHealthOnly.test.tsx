@@ -15,12 +15,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
+const { invokeMock, mobileMock, apiBaseMock } = vi.hoisted(() => ({
+  invokeMock: vi.fn(),
+  mobileMock: vi.fn(() => false),
+  apiBaseMock: vi.fn(() => 'http://127.0.0.1:9000'),
+}));
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: invokeMock }));
 vi.mock('../lib/api', () => ({
-  apiBase: () => 'http://127.0.0.1:9000',
-  isMobileRuntime: () => false,
+  apiBase: () => apiBaseMock(),
+  isMobileRuntime: () => mobileMock(),
 }));
 
 const { default: SystemHealthOnly, limparCacheSistema } = await import('./SystemHealthOnly');
@@ -48,6 +52,8 @@ describe('SystemHealthOnly — cache e carregamento', () => {
   beforeEach(() => {
     limparCacheSistema();
     invokeMock.mockReset();
+    mobileMock.mockReturnValue(false);
+    apiBaseMock.mockReturnValue('http://127.0.0.1:9000');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({ ok: true })),
@@ -123,6 +129,8 @@ describe('SystemHealthOnly — as quatro secoes, numeradas como no MT5', () => {
   beforeEach(() => {
     limparCacheSistema();
     invokeMock.mockReset();
+    mobileMock.mockReturnValue(false);
+    apiBaseMock.mockReturnValue('http://127.0.0.1:9000');
     invokeMock.mockResolvedValue(HW);
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
   });
@@ -168,6 +176,8 @@ describe('SystemHealthOnly — nenhum trace na tela', () => {
   beforeEach(() => {
     limparCacheSistema();
     invokeMock.mockReset();
+    mobileMock.mockReturnValue(false);
+    apiBaseMock.mockReturnValue('http://127.0.0.1:9000');
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
   });
 
@@ -234,5 +244,56 @@ describe('SystemHealthOnly — nenhum trace na tela', () => {
       (n) => n.textContent,
     );
     expect(medidas).toContain('Vídeo');
+  });
+});
+
+// ==========================================================================
+// CELULAR: nunca chama hardware_telemetry nem mostra texto de Windows/PC
+// ==========================================================================
+describe('SystemHealthOnly — cliente móvel sem leituras incompatíveis', () => {
+  beforeEach(() => {
+    limparCacheSistema();
+    invokeMock.mockReset();
+    mobileMock.mockReturnValue(true);
+    apiBaseMock.mockReturnValue('https://xau-gw-proxy.rickjax123.workers.dev');
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    mobileMock.mockReturnValue(false);
+    apiBaseMock.mockReturnValue('http://127.0.0.1:9000');
+  });
+
+  it('nao invoca hardware_telemetry e mostra conexao em vez de máquina', async () => {
+    const { container } = render(<SystemHealthOnly />);
+    await screen.findByText(/Gateway respondendo/);
+    expect(invokeMock).not.toHaveBeenCalled();
+    const texto = container.textContent || '';
+    for (const proibido of ['Windows', 'PowerShell', 'WMI', 'Telemetria local', 'CPU', 'Máquina', 'MAQUINA']) {
+      expect(texto).not.toContain(proibido);
+    }
+    expect(texto).toContain('Conexão');
+    expect(texto).toContain('Aplicativo');
+    expect(texto).toContain('Cliente móvel');
+  });
+
+  it('mostra erro amigavel quando o gateway nao responde, sem stack do SO', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('powershell indisponivel'))));
+    render(<SystemHealthOnly />);
+    await screen.findByText('Gateway sem resposta');
+    expect(invokeMock).not.toHaveBeenCalled();
+    expect(screen.queryByText(/powershell/i)).toBeNull();
+    expect(screen.queryByText(/Falha na leitura/)).toBeNull();
+  });
+
+  it('gateway remoto tambem e tratado como cliente movel mesmo sem UA Android', async () => {
+    limparCacheSistema();
+    mobileMock.mockReturnValue(false);
+    apiBaseMock.mockReturnValue('https://xau-gw-proxy.rickjax123.workers.dev');
+    render(<SystemHealthOnly />);
+    await screen.findByText(/Gateway respondendo/);
+    expect(invokeMock).not.toHaveBeenCalled();
   });
 });

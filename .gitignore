@@ -305,6 +305,10 @@ experiments/isolated/
 /*.scr
 /*.sys
 
+# Marcadores de runtime escritos pelo EA em MQL5\Files\XAU_AI_PRO
+# (logger_echo.visto, KILL_SWITCH.auto.visto): estado local, nunca versionar.
+/*.visto
+
 # Assinatura de plano e estado local do usuario: nunca versionar
 app/data/subscriptions.json
 

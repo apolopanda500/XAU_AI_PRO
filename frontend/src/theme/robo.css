@@ -419,7 +419,11 @@
    O ticket vira uma coluna na ordem da leitura. O botão desce por último e
    ocupa a largura toda — é o elemento que não pode ficar estreito, porque é
    onde o clique errado custa dinheiro. */
-@media (max-width: 860px) {
+/* O ticket tem largura minima real de ~800px (lote+volume+protecao+presets+
+   enviar). Abaixo de 1240px de viewport (content util menor que isso) as
+   colunas quebravam para fora do card: MEDIDO em 1024x768, `.robo-ticket-niveis`
+   ia ate x=1040. A quebra para 2 colunas vale agora ja nesse ponto. */
+@media (max-width: 1240px) {
   .robo-ticket {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
@@ -430,12 +434,24 @@
   }
 
   .robo-ticket-protecao {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .robo-ticket-enviar {
     min-width: 0;
     width: 100%;
+  }
+
+  /* Itens extras do painel de ordem (niveis, requisito, avisos) ocupam a
+     linha inteira em vez de disputar coluna com o preco. O seletor e escopado
+     em `.robo-ticket` para nao colidir com a regra propria de cada item. */
+  .robo-ticket .robo-ticket-niveis,
+  .robo-ticket .robo-ticket-requisito,
+  .robo-ticket .robo-ticket-sem-protecao,
+  .robo-ticket > .hint {
+    grid-column: 1 / -1;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -451,7 +467,7 @@
       'enviar';
   }
 
-.robo-ticket-protecao {
+  .robo-ticket-protecao {
     grid-template-columns: minmax(0, 1fr);
   }
 }

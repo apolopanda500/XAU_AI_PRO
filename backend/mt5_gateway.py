@@ -58,7 +58,7 @@ HOST = "127.0.0.1"
 
 
 def _porta_gateway() -> int:
-    """Porta do gateway, por `XAU_GATEWAY_PORT`, padrao 9001.
+    """Porta do gateway, por `XAU_GATEWAY_PORT`, padrao 9027.
 
     MEDIDO em 09/10/2026 23:41: com o MT5 aberto, o app abria a janela e o
     gateway morria logo depois de subir:
@@ -68,9 +68,9 @@ def _porta_gateway() -> int:
 
     Quem ocupava `127.0.0.1:9001` era `terminal64`, porque
     `config/assistant.ini` do MT5 tem `[MCP.MetaTrader] Enable=1` com
-    `Endpoint=http://127.0.0.1:9001/mcp` — o MT5 sobe o servidor MCP dele
-    exatamente na porta que este gateway usa. Nao e o MT5 "roubando" a porta: os
-    dois foram configurados para o mesmo numero.
+    `Endpoint=http://127.0.0.1:9001/mcp` - o MT5 sobe o servidor MCP dele
+    exatamente na porta 9001. O gateway passou a usar 9027 por padrao para
+    nao disputar a porta do terminal; `_TERMINAL_IPC_PORT` continua 9001.
 
     Valor invalido cai no padrao em vez de derrubar o gateway: porta errada
     leitura em silencio e' pior que porta errada recusada. `XAU_GATEWAY_PORT`
@@ -79,15 +79,15 @@ def _porta_gateway() -> int:
     """
     bruto = os.environ.get("XAU_GATEWAY_PORT", "").strip()
     if not bruto:
-        return 9001
+        return 9027
     try:
         porta = int(bruto)
     except ValueError:
-        print(f"[gateway] XAU_GATEWAY_PORT invalido: {bruto!r} -> usando 9001")
-        return 9001
+        print(f"[gateway] XAU_GATEWAY_PORT invalido: {bruto!r} -> usando 9027")
+        return 9027
     if not (1 <= porta <= 65535):
-        print(f"[gateway] XAU_GATEWAY_PORT fora da faixa: {porta} -> usando 9001")
-        return 9001
+        print(f"[gateway] XAU_GATEWAY_PORT fora da faixa: {porta} -> usando 9027")
+        return 9027
     return porta
 
 

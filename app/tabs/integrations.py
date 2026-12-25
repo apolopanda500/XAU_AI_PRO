@@ -31,7 +31,7 @@ from app.integrations_client import (
 from app import updater
 from app.market_data import MarketData
 from app.mt5_robot import MT5Robot
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -136,10 +136,6 @@ class IntegrationsTab:
         form = tk.Frame(card.body, bg=Theme.CARD)
         form.pack(fill="x", padx=8, pady=8)
         self.mcp_servers = load_mcp_servers()
-        # O TradingView é público e deve ficar ativo por padrão para que a
-        # aba Mercado/Pesquisa consiga exibir cotações imediatamente.
-        if "tradingview" in self.mcp_servers and not self.mcp_servers["tradingview"].get("enabled"):
-            self.mcp_servers["tradingview"]["enabled"] = True
         self.mcp_server_entries = {}
         row = 0
         for sid, server in self.mcp_servers.items():
@@ -532,6 +528,7 @@ class IntegrationsTab:
             return
         self.btn_install.configure(state="disabled")
         size_total = self._update_asset.get("size", 0)
+        digest = str(self._update_asset.get("digest", "") or "")
         tmp = updater.Path(os.environ.get("TEMP", str(updater.Path.home()))) / "XAU_AI_PRO_Setup.exe"
 
         def progress(done: int, total: int) -> None:
@@ -542,7 +539,7 @@ class IntegrationsTab:
                     text=f"Baixando... {pct:3d}%  ({mb:.1f} MB)"))
 
         def worker() -> None:
-            r = updater.download_asset(url, tmp, progress)
+            r = updater.download_asset(url, tmp, progress, expected_digest=digest)
             def ui() -> None:
                 if not r.get("ok"):
                     self.res_update.configure(text=f"✘ {r.get('error','')}", fg=Theme.DANGER)

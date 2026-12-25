@@ -6,6 +6,7 @@ Reusa os 36 helpers puros de mt5_gateway e expõe os mesmos
 """
 from __future__ import annotations
 
+import hmac
 import sys
 import time
 import os
@@ -40,6 +41,7 @@ from Python.model_registry import model_catalog
 from backend.planos.social_paper import follow_strategy, following_strategies, list_strategies, unfollow_strategy
 from backend.planos.subscriptions import activate_local_plan, get_subscription, list_plans
 from backend import remote_auth
+from backend import mt5_bridge
 
 API_TOKEN = gw.API_TOKEN
 RATE_LIMIT_MAX = gw.RATE_LIMIT_MAX
@@ -55,6 +57,101 @@ ALLOW_SELF_REGISTER = os.environ.get("XAU_ALLOW_SELF_REGISTER", "0") == "1"
 # Rotas que NAO exigem token: quem nao tem token ainda precisa delas para
 # conseguir um. Todo o resto continua protegido.
 PUBLIC_AUTH_PATHS = {"/api/auth/login", "/api/auth/register", "/api/auth/ping"}
+
+
+# Modo nuvem (VM Linux sem terminal MT5): cotações vem de fonte publica HTTP.
+# Lido a cada pedido para testes e para o compose alternar sem recompilar.
+def _cloud_standalone() -> bool:
+    return os.getenv("XAU_CLOUD_STANDALONE", "0").strip() == "1"
+
+
+def _mt5_conectado() -> bool:
+    """Sessao MT5 ativa neste processo. Import ausente no Linux vira False."""
+    try:
+        return bool(gw._mt5_connected())
+    except Exception:  # noqa: BLE001 - sonda nunca derruba rota
+        return False
+
+
+def _usar_standalone() -> bool:
+    """XAU_CLOUD_STANDALONE=1 e sem terminal MT5 conectado localmente."""
+    return _cloud_standalone() and not _mt5_conectado()
+
+
+def _public_candles(symbol: str, timeframe: str = "M5", limit: int = 300) -> dict:
+    """Candles de fonte publica HTTP (sem MT5), com procedencia e execucao=False.
+
+    Nunca levanta excecao: falha vira `ok=False` com motivo estruturado para a
+    rota responder JSON, nunca 500.
+    """
+    from backend import mercado_publico
+
+    simbolo = str(symbol or "").strip().upper()
+    tf = str(timeframe or "M5").strip().upper() or "M5"
+    try:
+        limite = max(1, min(int(limit), 2000))
+    except (TypeError, ValueError):
+        limite = 300
+    base = {
+        "broker": "mt5",
+        "market": "other",
+        "source": "mercado_publico",
+        "symbol": simbolo,
+        "timeframe": tf,
+        "execucao": False,
+        "fallback_publico": True,
+        "withdrawals_enabled": False,
+    }
+    if not simbolo:
+        return {**base, "ok": False, "status": "invalid", "candles": [], "count": 0,
+                "error": "symbol obrigatorio"}
+    try:
+        publico = mercado_publico.ohlc_publico(simbolo, tf, limite)
+    except Exception as exc:  # noqa: BLE001 - rede fora, fonte sem equivalente
+        return {**base, "ok": False, "status": "unavailable", "candles": [], "count": 0,
+                "error": f"fonte publica indisponivel: {type(exc).__name__}"}
+    dados = publico if isinstance(publico, dict) else {}
+    candles = dados.get("candles")
+    candles = candles if isinstance(candles, list) else []
+    return {
+        **base,
+        **{k: v for k, v in dados.items() if k != "candles"},
+        "ok": bool(candles),
+        "status": "ok" if candles else "unavailable",
+        "candles": candles,
+        "count": len(candles),
+        "error": None if candles else f"sem candles publicos para {simbolo} ({tf})",
+    }
+
+
+def _public_quote(symbol: str) -> dict:
+    """Cotacao de referencia publica (execucao=False) para o modo nuvem."""
+    from backend import mercado_publico
+
+    simbolo = str(symbol or "").strip().upper()
+    dados = None
+    if simbolo:
+        try:
+            dados = mercado_publico.cotacao(simbolo)
+        except Exception:  # noqa: BLE001 - rede fora vira status unavailable
+            dados = None
+    preco = dados.get("price") if isinstance(dados, dict) else None
+    return {
+        "symbol": simbolo,
+        "bid": None,
+        "ask": None,
+        "last": preco,
+        "price": preco,
+        "spread": None,
+        "volume": None,
+        "source": "mercado_publico",
+        "fonte": dados.get("fonte") if isinstance(dados, dict) else None,
+        "execucao": False,
+        "fallback_publico": True,
+        "status": "ok" if preco is not None else "unavailable",
+        "received_at": gw.utc_now(),
+        "error": None if preco is not None else f"cotacao publica indisponivel para {simbolo or 'symbol vazio'}",
+    }
 
 # Cache curto dos tokens de sessao, para nao abrir o sqlite a cada requisicao.
 _SESSION_CACHE: dict[str, float] = {}
@@ -149,7 +246,17 @@ async def _auth_rate_limit(request, call_next):  # type: ignore[no-untyped-def]
         # Paridade com mt5_gateway.py (_autorizado), que ja e fail-closed.
         return _send({"ok": False, "error": "sem token configurado"}, 401)
     auth = request.headers.get("authorization", "")
-    if auth != f"Bearer {API_TOKEN}":
+    # Aceita tambem x-token / X-Copilot-Token com o MESMO API_TOKEN: e o esquema
+    # usado pelo app Android (5 pontos) e pelo EA Copilot. Sem esta paridade o
+    # cliente recebe 401 mesmo com o token correto, porque o middleware so lia
+    # o cabecalho "authorization".
+    auth_alt = (request.headers.get("x-token", "")
+                or request.headers.get("x-copilot-token", "")).strip()
+    # Comparacao em tempo constante (bytes para cabecalhos nao-ASCII nao
+    # levantarem TypeError e virarem 500).
+    bearer_ok = hmac.compare_digest(auth.encode("utf-8"), f"Bearer {API_TOKEN}".encode("utf-8"))
+    alt_ok = bool(auth_alt) and hmac.compare_digest(auth_alt.encode("utf-8"), API_TOKEN.encode("utf-8"))
+    if not (bearer_ok or alt_ok):
         # Token de sessao emitido por /api/auth/login (usado pelo app
         # Android, que nao tem o Tauri desktop para injetar API_TOKEN).
         token = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
@@ -158,6 +265,13 @@ async def _auth_rate_limit(request, call_next):  # type: ignore[no-untyped-def]
             return _send({"ok": False, "error": "token invalido"}, 401)
     if gw.THIRD_PARTY_READ_ONLY and request.method.upper() not in {"GET", "HEAD", "OPTIONS"} and path != "/api/universal/emergency-stop":
         return _send({"ok": False, "status": "blocked", "error": "perfil de compatibilidade somente leitura", "commands_enabled": False, "execution_enabled": False, "withdrawals_enabled": False}, 403)
+    # Ponte MT5 (VM sem terminal -> gateway do PC, quando online). Leitura e
+    # a unica escrita segura (`/api/auto/config`): o resto dos comandos fica
+    # nesta VM, onde as travas de risco valem. O proprio `mt5_bridge` decide
+    # o que atravessa; se o PC nao responder, `None` e o handler local segue.
+    encaminhado = await mt5_bridge.encaminhar(request)
+    if encaminhado is not None:
+        return encaminhado
     if gw.RATE_LIMIT_MAX <= 0 and gw.RATE_LIMIT_CMD_MAX <= 0:
         return await call_next(request)
     is_command = request.method.upper() != "GET"
@@ -178,7 +292,12 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(gw.CORS_ORIGINS),
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        "x-token",
+        "X-Copilot-Token",
+    ],
 )
 
 
@@ -196,8 +315,62 @@ def _read_error_status(exc: Exception) -> int:
 
 @app.get("/api/health")
 async def health() -> dict:
+    standalone = _cloud_standalone()
+    conectado = False if standalone else _mt5_conectado()
     return {"ok": True, "uptime_sec": int(time.time() - gw._T0),
-            "source": "mt5_gateway", "gateway_build": gw.GATEWAY_BUILD}
+            "source": "mt5_gateway", "gateway_build": gw.GATEWAY_BUILD,
+            "mode": "cloud_standalone" if standalone else "local",
+            "standalone": standalone,
+            "terminal_connected": bool(conectado),
+            "pc_bridge": mt5_bridge.estado(),
+            "public_market_fallback": standalone and not conectado}
+
+
+@app.get("/api/mobile/control")
+async def mobile_control_route() -> JSONResponse:
+    """Retrato da conta ativa para a tela movel - SOMENTE LEITURA.
+
+    Nao envia ordem, nao fecha posicao, nao altera stop, nao cancela e nao
+    movimenta saldo: `backend/mobile_control.py` so normaliza leitura.
+
+    Sem terminal MT5 (modo nuvem) a rota continua respondendo 200 com o selo
+    `read_only`, os blocos marcados como indisponiveis e o motivo - nunca 500.
+    """
+    from backend import mobile_control
+
+    standalone = _cloud_standalone()
+    bruto: dict = {}
+    erros: list[str] = []
+    try:
+        bruto = await _read_call(gw._payload, timeout=8.0)
+    except Exception as exc:  # noqa: BLE001 - leitura nunca derruba a rota
+        erros.append(f"terminal: {exc}")
+    try:
+        saude = {
+            "ok": True,
+            "gateway_build": gw.GATEWAY_BUILD,
+            "uptime_sec": int(time.time() - gw._T0),
+            "terminal_connected": False if standalone else _mt5_conectado(),
+        }
+    except Exception as exc:  # noqa: BLE001
+        saude = {"ok": False}
+        erros.append(f"saude: {exc}")
+    risco: dict = {}
+    if not standalone and saude.get("terminal_connected"):
+        try:
+            risco = await _read_call(gw._risk_state, gw._mt5(), timeout=8.0)
+        except Exception as exc:  # noqa: BLE001
+            risco = {}
+            erros.append(f"risco: {exc}")
+    try:
+        corpo = mobile_control.montar_de_leitura(bruto, saude, risco, erros)
+    except Exception:  # noqa: BLE001 - retrato de recusa em vez de 500
+        corpo = mobile_control.montar_de_leitura(
+            {}, {"ok": True, "gateway_build": gw.GATEWAY_BUILD}, {}, erros
+        )
+    corpo["standalone"] = standalone
+    corpo["source"] = "mercado_publico" if standalone else "mt5_gateway"
+    return _send(corpo)
 
 
 # --------------------------------------------------------------------------
@@ -508,6 +681,8 @@ def _pred_tarefa_terminou(chave: tuple[str, str], tarefa) -> None:  # type: igno
 class LoginRequest(BaseModel):
     email: str
     password: str
+    # 0 = validade padrao do servidor (1 h); >0 = dias de "lembrar sessao".
+    remember_days: int = 0
 
 
 class RegisterRequest(BaseModel):
@@ -544,13 +719,13 @@ async def auth_login(body: LoginRequest) -> JSONResponse:
     nao revelar quais emails estao cadastrados.
     """
     try:
-        token, user_id = remote_auth.login(body.email, body.password)
+        token, user_id = remote_auth.login(body.email, body.password, body.remember_days)
     except PermissionError as exc:
         return _send({"ok": False, "error": str(exc)}, 401)
     except ValueError as exc:
         return _send({"ok": False, "error": str(exc)}, 422)
     return _send({"ok": True, "token": token, "user_id": user_id,
-                  "expires_in": remote_auth.SESSION_TTL})
+                  "expires_in": remote_auth.session_ttl(body.remember_days)})
 
 
 @app.get("/api/auth/me")
@@ -677,7 +852,6 @@ async def ai_predict(symbol: str = "", timeframe: str = "") -> dict:
 def _ai_predict_sync(symbol: str, timeframe: str) -> dict:  # type: ignore[no-untyped-def]
     import pandas as pd
 
-    from backend.mt5_gateway import _mt5_candles
     from backend.symbol_aliases import para_corretora
 
     # O NOME DO MODELO E O NOME DA CORRETORA NAO SAO O MESMO (medido 05/10/2026).
@@ -695,7 +869,15 @@ def _ai_predict_sync(symbol: str, timeframe: str) -> dict:  # type: ignore[no-un
     # CORRETORA de volta — nao o que a leitura de candles precisa.
     simbolo_corretora = para_corretora("mt5", symbol)
 
-    candles = _mt5_candles(simbolo_corretora, timeframe, 600)
+    if _usar_standalone():
+        candles = _public_candles(simbolo_corretora, timeframe, 600)
+    else:
+        from backend.mt5_gateway import _mt5_candles
+
+        try:
+            candles = _mt5_candles(simbolo_corretora, timeframe, 600)
+        except Exception as exc:  # noqa: BLE001 - sem MT5 vira recusa, nunca 500
+            candles = {"ok": False, "candles": [], "error": str(exc)}
     if candles is None:
         return {
             "ok": False,
@@ -988,6 +1170,7 @@ async def auto_tick() -> dict:
     import pandas as pd
 
     from backend.mt5_gateway import _trade_order, _mt5, _mt5_candles, _risk_state
+    from backend.symbol_aliases import para_corretora
 
     m = auto_engine.motor
 
@@ -997,8 +1180,25 @@ async def auto_tick() -> dict:
     def enviar(payload: dict[str, Any]) -> dict[str, Any]:
         return _trade_order(payload)
 
-    candles = _mt5_candles(m.simbolo, m.timeframe, 600)
-    df = pd.DataFrame(candles or [])
+    # Mesmo alias da previsao real: o modelo usa XAUUSD, a corretora pode
+    # chamar GOLD; sem isso o tick automatico pedia o nome do modelo ao MT5.
+    candles = _mt5_candles(para_corretora("mt5", m.simbolo), m.timeframe, 600)
+    # `_mt5_candles` devolve a RESPOSTA canonica (ok, status, provenance,
+    # candles, ...), nao a lista de linhas: passar o dict inteiro ao
+    # DataFrame misturava escalares com a lista e estourava em
+    # "Mixing dicts with non-Series may lead to ambiguous ordering".
+    linhas = candles.get("candles") if isinstance(candles, dict) else candles
+    if not linhas:
+        return {"ok": False, "error": f"serie vazia para {m.simbolo} {m.timeframe}"}
+    df = pd.DataFrame(linhas)
+    # Mesmos ajustes da previsao real (bloco de linhas acima): colunas
+    # em minusculo viram PascalCase e Time vira datetime index.
+    df = df.rename(columns={c: c.capitalize() for c in df.columns})
+    if "Time" in df.columns:
+        df["Time"] = pd.to_datetime(df["Time"], unit="s", errors="coerce", utc=True)
+        df = df.dropna(subset=["Time"]).sort_values("Time").set_index("Time", drop=False)
+    if df.empty:
+        return {"ok": False, "error": f"serie vazia para {m.simbolo} {m.timeframe}"}
     inf = ai_inference.inferir(m.simbolo, df, m.timeframe)
     decisao = m.ciclo_unico(lambda s, t: inf, enviar, risk_state)
     return {"ok": True, "decision": decisao.para_dict()}
@@ -1264,6 +1464,12 @@ async def market_quotes(symbols: str = Query(..., min_length=1), broker: str = Q
 
 @app.get("/api/assets/{symbol}/quote")
 async def asset_quote(symbol: str) -> dict:
+    # Modo nuvem: sem terminal MT5 o `gw._quote` estoura `ModuleNotFoundError:
+    # MetaTrader5` e a rota virava HTTP 500 (medido 20/12/2026 na VM Oracle).
+    # A cotacao publica responde com procedencia e execucao=False, igual as
+    # rotas /api/mt5/quote(s).
+    if _usar_standalone():
+        return await _read_call(_public_quote, symbol, timeout=20.0)
     result = await _read_call(gw._quote, symbol)
     return result
 
@@ -1372,7 +1578,10 @@ async def audit_commands() -> dict:
 
 
 @app.get("/api/mt5/quote")
-async def mt5_quote(symbol: str = Query(min_length=1)) -> dict:
+async def mt5_quote(symbol: str = Query(min_length=1)):
+    if _usar_standalone():
+        resultado = await _read_call(_public_quote, symbol, timeout=20.0)
+        return _send(resultado, 200 if resultado.get("status") == "ok" else 503)
     try:
         return gw._quote(symbol)
     except (LookupError, ValueError) as exc:
@@ -1384,6 +1593,14 @@ async def mt5_quote(symbol: str = Query(min_length=1)) -> dict:
 @app.get("/api/mt5/quotes")
 async def mt5_quotes(symbols: str = Query(min_length=1)) -> dict:
     out, errors = [], []
+    if _usar_standalone():
+        for sym in symbols.split(","):
+            q = await _read_call(_public_quote, sym.strip(), timeout=20.0)
+            if q.get("status") == "ok":
+                out.append(q)
+            else:
+                errors.append({"symbol": sym.strip(), "error": q.get("error")})
+        return {"quotes": out, "errors": errors}
     for sym in symbols.split(","):
         try:
             out.append(gw._quote(sym.strip()))
@@ -1396,10 +1613,16 @@ async def mt5_quotes(symbols: str = Query(min_length=1)) -> dict:
 async def mt5_candles(symbol: str = Query(min_length=1),
                       timeframe: str = Query(default="M5"),
                       count: int = Query(default=300, ge=1, le=2000)) -> JSONResponse:
+    if _usar_standalone():
+        resultado = await _read_call(_public_candles, symbol, timeframe, count, timeout=20.0)
+        return _send(resultado, 200 if resultado.get("ok") else 503)
     try:
         return _send(gw._mt5_candles(symbol, timeframe, count))
     except Exception as exc:
-        return _send({"ok": False, "error": str(exc), "candles": [], "count": 0}, 503)
+        resultado = {"ok": False, "error": str(exc), "candles": [], "count": 0}
+        if _cloud_standalone():
+            resultado = _public_candles(symbol, timeframe, count)
+        return _send(resultado, 200 if resultado.get("ok") else 503)
 
 
 # ---------------------------------------------------------------------------
@@ -1451,12 +1674,21 @@ async def backtest_run(payload: dict) -> JSONResponse:
 
 @app.get("/api/history")
 async def history(days: int = Query(default=30), symbol: str = Query(default="")) -> dict:
+    # Modo nuvem: `gw._history()` tambem importa MetaTrader5 e virava HTTP 500
+    # (aba Historico no aparelho). Sem terminal nao ha negocios locais: devolve
+    # a mesma forma com lista vazia e procedencia explicita.
+    if _usar_standalone():
+        return {"deals": [], "count": 0, "days": max(1, min(int(days), 3650)),
+                "standalone": True, "source": "cloud_standalone"}
     return gw._history(days, symbol)
 
 
 @app.get("/api/execution/history")
 async def execution_history() -> dict:
-        return gw._history(30, "")
+    if _usar_standalone():
+        return {"deals": [], "count": 0, "days": 30,
+                "standalone": True, "source": "cloud_standalone"}
+    return gw._history(30, "")
 
 
 # ---------------------------------------------------------------------------
@@ -1464,6 +1696,14 @@ async def execution_history() -> dict:
 # ---------------------------------------------------------------------------
 @app.get("/api/ea/status")
 async def ea_status() -> dict:
+    # Modo nuvem: sem terminal MT5 o `gw._ea_status()` importa MetaTrader5 e a
+    # rota devolvia HTTP 500 (medido 21/12/2026 no emulador). Responde o mesmo
+    # contrato com o EA ausente e a procedencia declarada; fora da nuvem nada
+    # muda.
+    if _usar_standalone():
+        return {"ok": True, "ea_heartbeat": {"live": False, "state": "sem terminal"},
+                "live": False, "terminal_connected": False, "autotrading": False,
+                "standalone": True, "source": "cloud_standalone"}
     return gw._ea_status()
 
 
@@ -1802,6 +2042,20 @@ async def trade_cancel_all_orders(payload: dict) -> JSONResponse:
 # ---------------------------------------------------------------------------
 @app.get("/api/universal/history")
 async def universal_history(broker: str, market: str, symbol: str = "", days: int = 0, account_id: str = "") -> JSONResponse:
+    if broker.strip().lower() == "mt5" and _usar_standalone():
+        # Modo nuvem: sem terminal MT5 `gw._universal_history` estourava
+        # ModuleNotFoundError e a aba Historico mostrava o texto cru do erro
+        # ("mt5: No module named 'MetaTrader5'"). Sem terminal nao ha negocios
+        # locais: lista vazia com `connected=False` para a tela dizer que o
+        # terminal esta fechado, e nao fingir "nenhum registro no periodo".
+        result = {
+            "ok": True, "broker": "mt5", "market": (market or "other").lower(),
+            "endpoint": "history", "status": "ok", "source": "cloud_standalone",
+            "standalone": True, "deals": [], "count": 0, "days": days or 30,
+            "connected": False, "execucao": False,
+            "error": None,
+        }
+        return _send(result, 200)
     try:
         result = await _read_call(gw._universal_history, broker.lower(), market.lower(), symbol, days, account_id)
         return _send(result, gw._response_status(result))
@@ -1832,6 +2086,17 @@ async def universal_positions(broker: str = Query(min_length=1), market: str = Q
 
 @app.get("/api/universal/quote")
 async def universal_quote(broker: str, market: str, symbol: str) -> JSONResponse:
+    if broker.strip().lower() == "mt5" and _usar_standalone():
+        q = await _read_call(_public_quote, symbol, timeout=20.0)
+        status = "ok" if q.get("status") == "ok" else "unavailable"
+        result = gw.canonical_market_response(
+            broker="mt5", market=market.lower(), source="mercado_publico",
+            endpoint="ticker", status=status, symbol=q["symbol"],
+            bid=q["bid"], ask=q["ask"], last=q["last"], price=q["price"],
+            spread=q["spread"], fonte=q.get("fonte"), execucao=False,
+            fallback_publico=True, error=None if status == "ok" else q.get("error"),
+        )
+        return _send(result, 200 if status == "ok" else 503)
     try:
         result = await _read_call(gw._universal_quote, broker.lower(), market.lower(), symbol)
         return _send(result, gw._response_status(result))
@@ -1842,6 +2107,28 @@ async def universal_quote(broker: str, market: str, symbol: str) -> JSONResponse
 
 @app.get("/api/universal/quotes")
 async def universal_quotes(broker: str = Query(min_length=1), market: str = Query(min_length=1), symbols: str = Query(min_length=1)) -> JSONResponse:
+    if broker.strip().lower() == "mt5" and _usar_standalone():
+        items = [item.strip().upper() for item in symbols.split(",") if item.strip()]
+        quotes, errors = [], []
+        for sym in items[:24]:
+            q = await _read_call(_public_quote, sym, timeout=20.0)
+            if q.get("status") == "ok":
+                quotes.append({
+                    "symbol": q["symbol"], "bid": None, "ask": None, "last": q["last"],
+                    "price": q["price"], "spread": None, "status": "ok", "ok": True,
+                    "source": "mercado_publico", "fonte": q.get("fonte"),
+                    "execucao": False, "fallback_publico": True,
+                })
+            else:
+                errors.append({"symbol": sym, "error": q.get("error")})
+        status = "ok" if quotes and not errors else "partial" if quotes else "unavailable"
+        result = gw.canonical_market_response(
+            broker="mt5", market=market.lower(), source="mercado_publico",
+            status=status, symbols=items, quotes=quotes, errors=errors, count=len(quotes),
+            execucao=False, fallback_publico=True,
+            error=None if quotes else "nenhuma cotacao publica disponivel",
+        )
+        return _send(result, 200 if quotes else 503)
     try:
         items = [item.strip() for item in symbols.split(",") if item.strip()]
         result = await _read_call(gw._universal_quotes, broker.lower(), market.lower(), items)
@@ -1873,6 +2160,11 @@ async def universal_capabilities(broker: str = Query(min_length=1), market: str 
 
 @app.get("/api/universal/candles")
 async def universal_candles(broker: str = Query(min_length=1), market: str = Query(min_length=1), symbol: str = Query(min_length=1), timeframe: str = Query(default="M5"), interval: str | None = None, limit: int = Query(default=500, ge=1, le=2000)) -> JSONResponse:
+    if broker.strip().lower() == "mt5" and _usar_standalone():
+        tf = interval or timeframe
+        result = await _read_call(_public_candles, symbol, tf, limit, timeout=20.0)
+        result["market"] = market.lower()
+        return _send(result, 200 if result.get("ok") else 503)
     try:
         result = await _read_call(gw._universal_candles, broker.lower(), market.lower(), symbol, interval or timeframe, limit)
         return _send(result, gw._response_status(result))
@@ -2140,8 +2432,6 @@ def boot_status() -> dict[str, Any]:
 
 
 # --- vigia do terminal: quem mantem o terminal vivo nao pode ser o EA ---
-import threading
-import time
 
 def _vigia_passo(medir, reanimar) -> str:
     """Um passo do vigia. Devolve o que aconteceu, sem efeito escondido.
@@ -2180,6 +2470,8 @@ def _iniciar_vigia_terminal(intervalo: float | None = None) -> bool:
     import threading
 
     global _VIGIA_FIO
+    if _cloud_standalone():
+        return False
     if intervalo is None:
         intervalo = _intervalo_vigia_terminal()
     if intervalo <= 0:
@@ -2248,8 +2540,12 @@ def boot_report() -> dict:
 
 def main() -> None:
     import uvicorn
+    standalone = _cloud_standalone()
+    host = os.getenv("XAU_GATEWAY_HOST", "127.0.0.1").strip() or "127.0.0.1"
     if gw.THIRD_PARTY_READ_ONLY:
         print("[gateway] perfil de compatibilidade somente leitura ativo")
+    elif standalone:
+        print("[gateway] modo nuvem standalone ativo (sem terminal MT5; candles publicos)")
     else:
         print(f"[gateway] boot: {boot_report()}")
         gw.start_guardian_loop()
@@ -2258,9 +2554,9 @@ def main() -> None:
     _porta = _porta_gateway()
     print(
         f"[gateway] FastAPI Universal Gateway v1.2.4 rodando em "
-        f"http://127.0.0.1:{_porta}"
+        f"http://{host}:{_porta}"
     )
-    uvicorn.run(app, host="127.0.0.1", port=_porta, log_level="info")
+    uvicorn.run(app, host=host, port=_porta, log_level="info")
 
 
 # Rotas espelhadas da mt5_gateway (auto/sugerir-limites, publico/ohlc).

@@ -9,10 +9,10 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
-class MexcTreeview(ttk.Treeview):
+class XauTreeview(ttk.Treeview):
     """Treeview com estilo terminal de trading (fundo escuro, grid sutil)."""
 
     def __init__(self, parent, columns: list[tuple[str, str, int]], height: int = 14, **kwargs):
@@ -31,7 +31,7 @@ class MexcTreeview(ttk.Treeview):
         style.theme_use("clam")
         # Grid/trading terminal look
         style.configure(
-            "Mexc.Treeview",
+            "Xau.Treeview",
             background=Theme.CARD_ALT,
             foreground=Theme.TEXT,
             fieldbackground=Theme.CARD_ALT,
@@ -42,7 +42,7 @@ class MexcTreeview(ttk.Treeview):
         )
         # Cabeçalho estilo terminal
         style.configure(
-            "Mexc.Treeview.Heading",
+            "Xau.Treeview.Heading",
             background=Theme.PANEL,
             foreground=Theme.TEXT_SECONDARY,
             bordercolor=Theme.BORDER,
@@ -51,11 +51,11 @@ class MexcTreeview(ttk.Treeview):
         )
         # Linhas alternadas (zebra)
         style.map(
-            "Mexc.Treeview",
+            "Xau.Treeview",
             background=[("selected", Theme.CARD_HOVER)],
             foreground=[("selected", Theme.TEXT)],
         )
-        self.configure(style="Mexc.Treeview")
+        self.configure(style="Xau.Treeview")
 
     def _cell_str(self, value: Any) -> str:
         if value is None:
@@ -120,7 +120,7 @@ class ScrollableTable(tk.Frame):
 
     def __init__(self, parent, columns: list[tuple[str, str, int]], height: int = 14, **kwargs):
         super().__init__(parent, bg=Theme.CARD, **kwargs)
-        self.tree = MexcTreeview(self, columns=columns, height=height)
+        self.tree = XauTreeview(self, columns=columns, height=height)
         self.tree.pack(side="left", fill="both", expand=True)
         vs = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
         vs.pack(side="right", fill="y")
@@ -202,3 +202,7 @@ class HistoryTable(ScrollableTable):
         self.tree.tag_configure("loss", foreground=Theme.DANGER)
         self.tree.tag_configure("even", background=Theme.CARD_ALT)
         self.tree.tag_configure("odd", background=Theme.CARD)
+
+
+# Retrocompatibilidade: nome antigo continua importavel.
+MexcTreeview = XauTreeview

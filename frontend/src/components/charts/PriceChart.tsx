@@ -73,6 +73,7 @@ import { mercadoCanonico } from '../../lib/mercadoCanonico';
 */
 import { TIMEFRAMES, type ChartTimeframe } from './timeframes';
 import { cssVar } from '../../hooks/useTheme';
+import { EaChartHud, type EaLiveHudState } from './EaChartHud';
 export { TIMEFRAMES, type ChartTimeframe };
 
 type PriceChartProps = {
@@ -104,6 +105,8 @@ type PriceChartProps = {
    */
   precoAoVivo?: { price: number; title?: string; color?: string } | null;
   onMoveLine?: (ticket: number | string, kind: 'sl' | 'tp', price: number) => void;
+  // HUD estilo EA (canto superior esquerdo). Opcional, sem hardcode.
+  hudState?: EaLiveHudState | null;
   // Medias moveis exponenciais 12/26 calculadas DOS candles reais exibidos.
   // Indicador derivavel, sem fonte externa: se faltar candle, some a linha.
   ema?: boolean;
@@ -601,6 +604,7 @@ export default function PriceChart({
   markers = [],
   lines = [],
   precoAoVivo = null,
+  hudState = null,
   ema: emaProp,
   rsi: rsiProp,
   macd: macdProp,
@@ -676,6 +680,14 @@ export default function PriceChart({
   */
   const [gradeVisivel, setGradeVisivel] = useState(false);
   const [volumeVisivel, setVolumeVisivel] = useState(true);
+  /*
+    JANELA VISIVEL COMPARTILHADA COM OS SUBPAINEIS (24/12/2026).
+    O grafico principal e a fonte unica de pan/zoom; a faixa logica e publicada
+    aqui e os canvases de RSI/ATR/MACD/Stoch aplicam a MESMA faixa, para cada
+    ponto ficar alinhado ao candle correspondente. `null` significa "ainda nao
+    houve pan/zoom" e os subpaineis usam fitContent.
+  */
+  const [faixaVisivel, setFaixaVisivel] = useState<{ from: number; to: number } | null>(null);
   /*
     O ARRASTE COM O BOTAO DO MEIO (11/11/2026)
     -------------------------------------------
@@ -808,6 +820,36 @@ export default function PriceChart({
   */
   const wrapRef = useRef<HTMLDivElement>(null);
   const [telaCheia, setTelaCheia] = useState(false);
+  const [indicadoresAbertos, setIndicadoresAbertos] = useState(false);
+  useEffect(() => {
+    if (telaCheia) setIndicadoresAbertos(false);
+  }, [telaCheia]);
+  /*
+    ALTURA DEFINIDA PARA `height="100%"` (22/12/2026, app morto por memoria).
+    ----------------------------------------------------------------
+    MEDIDO no celular: Graphics 53 MB -> 449 MB -> 1,7 GB em segundos e o
+    Android matava o app (`lmkd`). No Chromium headful o `.market-chart-canvas`
+    crescia de 10.107 px para 281.382 px em 12 s.
+
+    Causa: a cadeia `height:100%` (`.grafico-viewport .market-chart-wrap` ->
+    `.market-chart-canvas`) nao tinha altura definida no pai. O canvas virava
+    conteudo do pai, o `ResizeObserver` lia o novo `clientHeight` e chamava
+    `applyOptions({ height })`, que aumentava o canvas de novo - realimentacao
+    infinita. Aqui `100%` vira um numero calculado pela viewport; o CSS deixa
+    de depender de porcentagem e o observer so reage a mudanca real de tamanho.
+  */
+  const [alturaViewport, setAlturaViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerHeight : 800,
+  );
+  useEffect(() => {
+    if (height !== '100%') return undefined;
+    const aoRedimensionar = () => setAlturaViewport(window.innerHeight);
+    window.addEventListener('resize', aoRedimensionar);
+    return () => window.removeEventListener('resize', aoRedimensionar);
+  }, [height]);
+  const alturaResolvida = height === '100%'
+    ? Math.max(280, Math.min(640, Math.round(alturaViewport * 0.55)))
+    : height;
   const suportaTelaCheia =
     typeof document !== 'undefined' && Boolean(document.documentElement.requestFullscreen);
   const alternarTelaCheia = useCallback(() => {
@@ -1166,9 +1208,17 @@ const activeMarket = mercadoParaConsulta(market, broker);
     // e o ResizeObserver so corrigia se clientHeight > 0 — que era 0. Agora
     // medimos o container primeiro e so caimos no piso se ele ainda estiver
     // vazio. O CSS .grafico-viewport garante a altura real; aqui so a lemos.
-    const _medido = containerRef.current.clientHeight;
-    const chartHeight = typeof height === 'number'
-      ? height
+    //
+    // FREIO DO `ResizeObserver` (23/12/2026): o teto nao e enfeite. Sem altura
+    // definida no pai, o container do grafico passa a ser dimensionado pelo
+    // proprio canvas e cada leitura do observer aplica uma altura maior -
+    // MEDIDO em 1.2.191: 894x742176 px crescendo ~30 mil px/s, 95% de um
+    // nucleo. Um grafico util vive em centenas de px; 2400 e so o limite que
+    // quebra o ciclo mesmo se o CSS do pai regredir.
+    const MAX_ALTURA_GRAFICO = 2400;
+    const _medido = Math.min(containerRef.current.clientHeight, MAX_ALTURA_GRAFICO);
+    const chartHeight = typeof alturaResolvida === 'number'
+      ? alturaResolvida
       : (_medido > 0 ? _medido : 360);
     // Padrao XM: fundo do tema, grade quase invisivel, sem borda gritando.
     // Leve = pouca tinta, so preco. Candles + volume embaixo, legenda OHLC
@@ -1300,15 +1350,31 @@ chartRef.current = chart;
       legenda.append(`O `, etiqueta('', ponto.open), ` H `, etiqueta('', ponto.high), ` L `, etiqueta('', ponto.low), ` C `, etiqueta('', ponto.close));
     };
     chart.subscribeCrosshairMove(aoMirar);
+    // Publica a faixa logica visivel para os subpaineis (RSI, ATR, MACD,
+    // Stoch). Metodos opcionais no duble de teste, obrigatorios na lib real.
+    const escalaTempo = chart.timeScale();
+    const aoMudarFaixa = (faixa: { from: number; to: number } | null) => {
+      if (!faixa) return;
+      setFaixaVisivel({ from: faixa.from, to: faixa.to });
+    };
+    escalaTempo.subscribeVisibleLogicalRangeChange?.(aoMudarFaixa as never);
     setChartReady(true);
+    let ultimaLargura = 0;
+    let ultimaAltura = 0;
     const observer =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
             const el = containerRef.current;
             if (!el) return;
             const width = el.clientWidth;
-            const altura = el.clientHeight;
-            if (width > 0 && altura > 0) chart.applyOptions({ width, height: altura });
+            // Mesmo freio da altura inicial (`MAX_ALTURA_GRAFICO`): o
+            // observer nunca pode devolver ao grafico uma altura de loop.
+            const altura = Math.min(el.clientHeight, MAX_ALTURA_GRAFICO);
+            if (width <= 0 || altura <= 0) return;
+            if (width === ultimaLargura && altura === ultimaAltura) return;
+            ultimaLargura = width;
+            ultimaAltura = altura;
+            chart.applyOptions({ width, height: altura });
           })
         : null;
     observer?.observe(containerRef.current);
@@ -1335,6 +1401,7 @@ chartRef.current = chart;
       observer?.disconnect();
       obsTema?.disconnect();
       chart.unsubscribeCrosshairMove(aoMirar);
+      escalaTempo.unsubscribeVisibleLogicalRangeChange?.(aoMudarFaixa as never);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -1342,7 +1409,7 @@ chartRef.current = chart;
       marcadoresRef.current = null;
       linhaVivaRef.current = null;
     };
-  }, [height]);
+  }, [alturaResolvida]);
 
   /*
     LINHA DE PRECO AO VIVO (<= 1 s)
@@ -1528,14 +1595,19 @@ useEffect(() => {
 }, [chartReady, tipoGrafico, criarSerie]);
 
   /*
-    A RODA DO MOUSE, COMO NO MT5 E NO TRADINGVIEW (11/11/2026)
+    A RODA DO MOUSE, COMO NO MT5 E NO TRADINGVIEW (23/12/2026)
     ===========================================================
-    Tres destinos para o MESMO gesto, decididos pelo LADO onde o mouse esta:
+    Destinos do gesto, decididos pela posicao/modificador:
 
-      Ctrl/ Cmd + roda  -> zoom em torno do ponteiro (o gesto de quem ja sabe);
-      sobre a ESCALA    -> rolagem VERTICAL dos precos ("barra lateral direita
-                           com valores igual no traderview");
-      sobre o GRAFICO   -> rolagem do TEMPO, na hora e sem espera.
+      roda no GRAFICO   -> ZOOM (aproximar/afastar) em torno do ponteiro;
+      Shift + roda      -> rolagem horizontal do TEMPO (pan);
+      Ctrl/Cmd + roda   -> zoom (tambem);
+      sobre a ESCALA    -> rolagem VERTICAL dos precos (barra lateral).
+
+    Antes a roda comum no grafico rolava o tempo e NAO dava zoom (o usuario
+    precisava de Ctrl). O pedido foi: "rolamento dentro do grafico nao esta
+    diminuindo e aumentando zoom". O padrao esperado de plataforma de trading
+    e roda = zoom; pan fica no arrasto (botao esquerdo/meio) e no Shift+roda.
 
     `passive: false` e obrigatorio: e o unico jeito de `preventDefault` e
     segurar a pagina de rolar junto com o grafico.
@@ -1544,51 +1616,73 @@ useEffect(() => {
     const el = containerRef.current;
     if (!el) return undefined;
     const aoRolar = (e: WheelEvent) => {
+      // Captura na raiz do grafico: nenhum wrapper pai com overflow/scroll
+      // rouba a roda antes do zoom. `capture: true` + stopImmediatePropagation
+      // garantem que o gesto e SEMPRE do grafico.
+      if (e.cancelable) e.preventDefault();
+      e.stopImmediatePropagation();
       const chart = chartRef.current;
       const ts = chart?.timeScale();
       if (!chart || !ts) return;
-      if (e.cancelable) e.preventDefault();
       const faixa = ts.getVisibleLogicalRange();
       if (!faixa) return;
 
-      if (e.ctrlKey || e.metaKey) {
-        if (e.deltaY === 0) return;
+      const aplicarZoom = (delta: number) => {
+        if (delta === 0) return;
         const rect = el.getBoundingClientRect();
         const largura = Math.max(1, rect.width - larguraEscalaPreco());
         const rel = Math.min(1, Math.max(0, (e.clientX - rect.left) / largura));
-        const fator = e.deltaY > 0 ? 1.12 : 0.89;
+        // deltaY > 0 (roda para baixo) = afasta; deltaY < 0 = aproxima.
+        const fator = delta > 0 ? 1.15 : 0.87;
         const ancora = faixa.from + rel * (faixa.to - faixa.from);
-        ts.setVisibleLogicalRange({
-          from: ancora - (ancora - faixa.from) * fator,
-          to: ancora + (faixa.to - ancora) * fator,
-        });
-        return;
-      }
+        const de = ancora - (ancora - faixa.from) * fator;
+        const ate = ancora + (faixa.to - ancora) * fator;
+        // limite minimo/maximo para nao colapsar nem estourar a faixa
+        if (ate - de < 5) return;
+        ts.setVisibleLogicalRange({ from: de, to: ate });
+      };
 
+      // Sobre a escala de preco: rolagem vertical dos precos.
       if (sobreEscalaDePreco(e.clientX)) {
+        // Ctrl/Shift sobre a escala tambem vira zoom (gesto util).
+        if (e.ctrlKey || e.metaKey) {
+          aplicarZoom(e.deltaY || e.deltaX);
+          return;
+        }
         const px = precoPorPixel();
         if (px > 0) {
-          // Roda pra BAIXO = escala desce = precos menores na tela, como a
-          // barra de rolagem de qualquer janela.
+          // Roda pra BAIXO = escala desce = precos menores na tela.
           deslocamentoPreco.current -= e.deltaY * px;
           recalcularEscalaPreco();
         }
         return;
       }
 
-      // Rolar o grafico. `deltaX` (touchpad) manda quando existe; a roda
-      // comum so manda `deltaY`. VELOCIDADE_ROLAGEM: 1,5px por unidade contra
-      // os 0,8px da rolagem nativa — quase o dobro, e roda de VERDADE onde
-      // antes so existia zoom.
-      const bruto = e.deltaX !== 0 ? -e.deltaX : e.deltaY;
-      const barra = ts.options().barSpacing || 6;
-      const barras = (bruto * VELOCIDADE_ROLAGEM) / barra;
-      if (barras !== 0) {
-        ts.setVisibleLogicalRange({ from: faixa.from + barras, to: faixa.to + barras });
+      // Ctrl/Cmd + roda = zoom (atalho classico).
+      if (e.ctrlKey || e.metaKey) {
+        aplicarZoom(e.deltaY || e.deltaX);
+        return;
       }
+
+      // Shift + roda (ou touchpad horizontal dominante) = pan horizontal.
+      const deltaX = e.deltaX;
+      const deltaY = e.deltaY;
+      const querPanHorizontal = e.shiftKey || (Math.abs(deltaX) > Math.abs(deltaY) && deltaX !== 0);
+      if (querPanHorizontal) {
+        const bruto = deltaX !== 0 ? -deltaX : deltaY;
+        const barra = ts.options().barSpacing || 6;
+        const barras = (bruto * VELOCIDADE_ROLAGEM) / barra;
+        if (barras !== 0) {
+          ts.setVisibleLogicalRange({ from: faixa.from + barras, to: faixa.to + barras });
+        }
+        return;
+      }
+
+      // Roda comum sobre o grafico = ZOOM (comportamento esperado).
+      aplicarZoom(deltaY);
     };
-    el.addEventListener('wheel', aoRolar, { passive: false });
-    return () => el.removeEventListener('wheel', aoRolar);
+    el.addEventListener('wheel', aoRolar, { passive: false, capture: true });
+    return () => el.removeEventListener('wheel', aoRolar, { capture: true });
   }, [larguraEscalaPreco, precoPorPixel, sobreEscalaDePreco, recalcularEscalaPreco]);
 
   /*
@@ -1803,7 +1897,7 @@ useEffect(() => {
     series.setData(data);
     // Volume embaixo, na cor do candle (padrao das plataformas).
     const vol = volumeRef.current;
-    if (vol) {
+    if (vol && volumeVisivel) {
       vol.setData(
         displayCandles.map((candle) => ({
           time: candle.time as UTCTimestamp,
@@ -1987,7 +2081,7 @@ useEffect(() => {
     deslocamentoPreco.current = 0;
     chartRef.current?.timeScale().fitContent();
   }
-  }, [chartReady, displayCandles, markers, lines, emaExterno, tipoGrafico, seriesAtivo, extras]);
+  }, [chartReady, displayCandles, markers, lines, emaExterno, tipoGrafico, seriesAtivo, extras, volumeVisivel]);
 
   // Arrastar SL/TP estilo MT5. So linhas com ticket+kind sao moveis; a
   // entrada nunca arrasta. O preco segue o mouse via rAF (sem travar) e
@@ -2556,7 +2650,7 @@ useEffect(() => {
           consumidor real (EMA/RSI/MACD pelas props, SMA/Bollinger/VWAP pelos
           `extras`), e o Estocastico continua como roteiro, sem botao.
         */}
-        <details className="painel-indicadores-wrap">
+        <details className="painel-indicadores-wrap" open={indicadoresAbertos} onToggle={(e) => setIndicadoresAbertos((e.currentTarget as HTMLDetailsElement).open)}>
           <summary>Indicadores (7)</summary>
         <PainelIndicadores
           ativos={{
@@ -2710,7 +2804,7 @@ useEffect(() => {
         <div
           ref={containerRef}
           className="market-chart-canvas"
-          style={{ height: telaCheia ? '100%' : (typeof height === 'number' ? height + 'px' : height ?? '100%') }}
+          style={{ height: telaCheia ? '100%' : (typeof alturaResolvida === 'number' ? alturaResolvida + 'px' : alturaResolvida ?? '100%') }}
           aria-label={`Gráfico de candles de ${symbol || 'ativo'}`}
           aria-describedby="price-chart-summary"
           role="img"
@@ -2745,6 +2839,7 @@ useEffect(() => {
           `x` nela seria um botao que apaga a ordem que o operador acabou de
           armar por engano de um clique.
         */}
+        {hudState ? <EaChartHud state={hudState} /> : null}
         {modoOrdem && (
           <div ref={overlayOrdemRef} className="price-chart-overlay" aria-hidden="false" />
         )}
@@ -2757,12 +2852,29 @@ useEffect(() => {
         </p>
       )}
             {rsiExterno && (
-        <GraficoIndicador candles={displayCandles} indicador="rsi" />
+        <GraficoIndicador
+          candles={displayCandles}
+          indicador="rsi"
+          visibleRange={faixaVisivel}
+          onVisibleRangeChange={(r) => chartRef.current?.timeScale().setVisibleLogicalRange(r)}
+        />
       )}
       {macdExterno && (
-        <GraficoIndicador candles={displayCandles} indicador="macd" />
+        <GraficoIndicador
+          candles={displayCandles}
+          indicador="macd"
+          visibleRange={faixaVisivel}
+          onVisibleRangeChange={(r) => chartRef.current?.timeScale().setVisibleLogicalRange(r)}
+        />
       )}
-      {stochExterno && <GraficoIndicador candles={displayCandles} indicador="stoch" />}
+      {stochExterno && (
+        <GraficoIndicador
+          candles={displayCandles}
+          indicador="stoch"
+          visibleRange={faixaVisivel}
+          onVisibleRangeChange={(r) => chartRef.current?.timeScale().setVisibleLogicalRange(r)}
+        />
+      )}
       <div ref={legendaRef} className="muted mono" aria-hidden="true" style={{ fontSize: 12 }} />
       {/*
         A BASE DO GRAFICO (05/10/2026) — o dono mandou "como XM".

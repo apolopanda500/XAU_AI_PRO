@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   detectTerminal,
   marketsFor,
@@ -7,6 +7,7 @@ import {
   type TerminalAccount,
 } from '../lib/connections';
 import { contaAtivaId, definirEscopoAtivo } from '../lib/escopoAtivo';
+import { agruparContasMt5, type ContaMt5Agrupada } from '../lib/contasMt5';
 import {
   EVENTO_AUTO_SYNC_MT5,
   identidadeDaSessaoMt5,
@@ -127,10 +128,22 @@ export default function MT5AccountsPanel() {
     }
   };
 
-  const usar = (conta: Connection) => {
-    definirEscopoAtivo('mt5', conta.market || MERCADO_MT5, conta.id);
-    setAtiva(conta.id);
-    setStatus(`${conta.id.split(':').slice(2).join(':') || conta.id} passa a ser a conta usada pelo app.`);
+  /*
+    UMA CONTA LOGADA = UMA LINHA (23/12/2026)
+    =========================================
+    O gateway registra uma conexao por mercado (contrato do motor). A tela
+    mostrava as nove como nove contas com "Usar esta conta" cada - "opcoes
+    fantasma de contas". Aqui a identidade e o rotulo da conta; os mercados
+    viram uma lista unica e ha UM botao por conta de verdade.
+  */
+  const grupos = useMemo(() => agruparContasMt5(contas), [contas]);
+
+  const usar = (grupo: ContaMt5Agrupada, id: string) => {
+    const conexao = grupo.conexoes.find((item) => item.id === id);
+    if (!conexao) return;
+    definirEscopoAtivo('mt5', conexao.market || MERCADO_MT5, conexao.id);
+    setAtiva(conexao.id);
+    setStatus(`${grupo.rotulo} passa a ser a conta usada pelo app.`);
   };
 
   return (
@@ -177,19 +190,25 @@ export default function MT5AccountsPanel() {
       </div>
 
       <h3>Contas MT5 vinculadas · todos os mercados</h3>
-      {contas.length === 0 ? (
+      {grupos.length === 0 ? (
         <p className="hint">Nenhuma conta MT5 registrada ainda.</p>
       ) : (
-        <ul className="hint">
-          {contas.map((conta) => {
-            const emUso = ativa === conta.id;
+        <ul className="hint lista-contas-mt5">
+          {grupos.map((grupo) => {
+            const idEscolhido = ativa || contaAtivaId();
+            const id =
+              (idEscolhido && grupo.conexoes.find((item) => item.id === idEscolhido)?.id) ||
+              grupo.conexoes[0]?.id ||
+              '';
+            const emUso = Boolean(idEscolhido && grupo.conexoes.some((item) => item.id === idEscolhido));
             return (
-              <li key={conta.id}>
-                {conta.id.split(':').slice(2).join(':') || conta.id} · {conta.market}
-                {conta.active === false ? ' · desativada' : ''}
+              <li key={grupo.chave} data-conta-mt5={grupo.chave}>
+                {grupo.rotulo} · {grupo.mercados.length} mercado
+                {grupo.mercados.length === 1 ? '' : 's'} ({grupo.mercados.join(', ')})
+                {!grupo.ativa ? ' · desativada' : ''}
                 {emUso ? ' · EM USO' : ''}
-                {!emUso && (
-                  <button type="button" className="btn ghost" onClick={() => usar(conta)}>
+                {!emUso && id && (
+                  <button type="button" className="btn ghost" onClick={() => usar(grupo, id)}>
                     Usar esta conta
                   </button>
                 )}

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -29,7 +30,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 SAIDA = RAIZ / "Reports" / "endurance"
-GATEWAY = "http://127.0.0.1:9001"
+GATEWAY = f"http://127.0.0.1:{os.getenv('XAU_GATEWAY_PORT', '9027') or '9027'}"
 ARQUIVO_TOKEN = RAIZ / "Temp" / "gateway_token.txt"
 
 # Campo que a ausencia, sozinho, ja e incidente.

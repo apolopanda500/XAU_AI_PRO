@@ -10,11 +10,29 @@
  */
 
 import { useEffect, useState } from 'react';
-import { apiBase } from '../lib/api';
+import { apiBase, isMobileRuntime } from '../lib/api';
+import { DEVELOPER_PROFILE } from '../config/developerProfile';
 import { APP_VERSION } from '../version';
 import '../theme/confianca.css';
 
 const api = apiBase();
+
+/**
+ * Nome da plataforma em que o app esta rodando AGORA.
+ * O selo dizia "Windows" fixo, mesmo no APK Android (MEDIDO no A05s em
+ * 22/12/2026): leitura incompativel com o aparelho. Deriva do user-agent,
+ * que e o mesmo sinal que `isMobileRuntime` usa.
+ */
+function plataformaAtual(): string {
+  if (typeof navigator === 'undefined') return 'Desktop';
+  const ua = navigator.userAgent || '';
+  if (/android/i.test(ua)) return 'Android';
+  if (/iphone|ipad|ipod/i.test(ua)) return 'iOS';
+  if (/windows nt/i.test(ua)) return 'Windows';
+  if (/mac os x|macintosh/i.test(ua)) return 'macOS';
+  if (/linux/i.test(ua)) return 'Linux';
+  return 'Desktop';
+}
 /** A trava unica do projeto. Nenhuma delas muda em nenhum plano. */
 const TRAVAS_FIXAS = [
   {
@@ -124,12 +142,12 @@ export default function DeclaracoesConfianca({ statusGateway }: Props) {
         </div>
         <div className="selo-desenvolvedor">
           <span className="selo-rotulo">Desenvolvido por</span>
-          <strong className="selo-nome-dev">Henrique de Carvalho</strong>
-          <a className="selo-contato" href="mailto:rickjax1234@gmail.com">
-            rickjax1234@gmail.com
+          <strong className="selo-nome-dev">{DEVELOPER_PROFILE.fullName}</strong>
+          <a className="selo-contato" href={`mailto:${DEVELOPER_PROFILE.email}`}>
+            {DEVELOPER_PROFILE.email}
           </a>
-          <a className="selo-contato" href="tel:+5521983158911">
-            +55 (21) 9-8315-8911
+          <a className="selo-contato" href={`tel:+55${DEVELOPER_PROFILE.phoneRaw}`}>
+            {DEVELOPER_PROFILE.phoneFormatted}
           </a>
         </div>
       </header>
@@ -138,13 +156,17 @@ export default function DeclaracoesConfianca({ statusGateway }: Props) {
         <h3>O que este app e</h3>
         <p>
           Terminal local de operacao com governanca de risco, para ouro/metal. O modelo de IA roda na
-          sua maquina, aponta a direcao e mostra a confianca - voce decide se a ordem sai. O EA opera
-          no MetaTrader 5 (build v1.2.210, janela de forward de 30 dias aberta em 12/11/2026) e o
-          desktop fala com o gateway local do proprio app - sem token valido de sessao, toda rota
-          devolve 401. O app nao negocia sozinho sem voce pedir.
+          sua maquina ou no gateway configurado, aponta a direcao e mostra a confianca - voce decide
+          se a ordem sai. O EA opera no MetaTrader 5 (build v1.2.210, janela de forward de 30 dias
+          aberta em 12/11/2026) e{' '}
+          {isMobileRuntime()
+            ? 'o aplicativo fala com o gateway configurado (na nuvem ou no seu PC)'
+            : 'o desktop fala com o gateway local do proprio app'}{' '}
+          - sem token valido de sessao, toda rota devolve 401. O app nao negocia sozinho sem voce
+          pedir.
         </p>
         <p className="muted">
-          Build: XAU AI PRO v{APP_VERSION} · Windows · conta conectada agora:{' '}
+          Build: XAU AI PRO v{APP_VERSION} · {plataformaAtual()} · conta conectada agora:{' '}
           {conta?.login
             ? `${conta.login} · ${conta.broker ?? conta.servidor ?? 'broker local'}`
             : 'nenhuma (o app funciona sem corretora)'}
@@ -162,21 +184,25 @@ export default function DeclaracoesConfianca({ statusGateway }: Props) {
         </ul>
       </section>
 
-      <section className="confianca-bloco">
-        <h3>Se o Windows accuse o instalador</h3>
-        <p>
-          O aviso aparece porque o binario ainda nao tem certificado de uma autoridade certificadora
-          publica — e o comportamento padrao do Windows para executavel fora da loja oficial, nao um
-          sinal de virus. O codigo-fonte esta neste repositorio e o binario e construido a partir
-          dele na sua frente.
-        </p>
-        {/* statusGateway nao e passado por caller hoje; o fallback nao finge um teste
-            que nao rodou ("verificando...") — declara o que a tela sabe. */}
-        <p className="muted">
-          Estado do gateway agora:{' '}
-          {statusGateway ?? gateway ?? 'nao verificado (a chamada /api/health falhou ou o gateway ainda nao subiu)'}
-        </p>
-      </section>
+      {/* Aviso de SmartScreen do instalador do Windows: nao existe no APK.
+          Mostrar isso no celular era leitura de outra plataforma. */}
+      {!isMobileRuntime() && (
+        <section className="confianca-bloco">
+          <h3>Se o Windows accuse o instalador</h3>
+          <p>
+            O aviso aparece porque o binario ainda nao tem certificado de uma autoridade certificadora
+            publica — e o comportamento padrao do Windows para executavel fora da loja oficial, nao um
+            sinal de virus. O codigo-fonte esta neste repositorio e o binario e construido a partir
+            dele na sua frente.
+          </p>
+          {/* statusGateway nao e passado por caller hoje; o fallback nao finge um teste
+              que nao rodou ("verificando...") — declara o que a tela sabe. */}
+          <p className="muted">
+            Estado do gateway agora:{' '}
+            {statusGateway ?? gateway ?? 'nao verificado (a chamada /api/health falhou ou o gateway ainda nao subiu)'}
+          </p>
+        </section>
+      )}
     </div>
   );
 }

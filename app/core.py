@@ -29,7 +29,7 @@ from app.tabs.tools import ToolsTab
 from app.tabs.combined import CombinedTab
 from app.tabs.strategy_tester import StrategyTester
 from app.tabs.robot_vision import RobotVision
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 from app.components.button import ProButton
 from backend.planos.caminhos import ensure_paths
 from app.runtime_metrics import set_gui_fps
@@ -99,17 +99,6 @@ class XAUAProApp:
         self.header.pack(fill="x", padx=24, pady=(16, 0))
         self.header.pack_propagate(False)
 
-        # Clock widget (digital) no canto direito do header
-        self.clock_frame = tk.Frame(self.header, bg=Theme.BG_SECONDARY)
-        self.clock_frame.pack(side="right", padx=16, pady=4)
-        self.clock_label = tk.Label(
-            self.clock_frame,
-            text="--:--  --/--",
-            bg=Theme.BG_SECONDARY,
-            fg=Theme.PRIMARY,
-            font=(Theme.FONT_MONO, 13, "bold"),
-        )
-        self.clock_label.pack(side="right")
         # Botao hamburger: puxa/esconde a barra lateral de abas.
         self.btn_sidebar = ProButton(
             self.header, "☰", self._toggle_sidebar,
@@ -196,18 +185,19 @@ class XAUAProApp:
             "tester": lambda: StrategyTester(self.tab_container, self._set_status),
             "vision": lambda: RobotVision(self.tab_container, self.robot, self.market, self._set_status),
             "settings": lambda: SettingsTab(self.tab_container, self.robot, self.market, self._set_status),
+            "system": lambda: SettingsTab(self.tab_container, self.robot, self.market, self._set_status),
             "connections": lambda: IntegrationsTab(self.tab_container, self.robot, self.market, self._set_status),
             "tools": lambda: ToolsTab(self.tab_container, self.robot, self.market, self._set_status),
             "integrations": lambda: IntegrationsTab(self.tab_container, self.robot, self.market, self._set_status),
         }
         # Compatibilidade: chaves antigas da Sidebar mapeiam para os destinos
         # do TopNav (a Sidebar continua funcionando sem duplicar abas).
+        # "system" nao e alias: a aba system abre direto (factory acima).
         self._legacy_nav = {
             "market": "market",
             "robot": "robot",
             "tester": "tester",
             "vision": "vision",
-            "system": "settings",
         }
         self._navigate("dashboard")
         self._start_threads()
@@ -247,7 +237,7 @@ class XAUAProApp:
                 self.tabs[key].frame.pack_forget()
             except Exception:
                 pass
-            if key == "settings":
+            if key in ("settings", "system"):
                 try:
                     self.tabs[key].start_monitor()
                 except Exception:
@@ -407,7 +397,7 @@ class XAUAProApp:
             get_learning_engine().start_scheduler()
         if self.cfg.get("mt5", "auto_connect", default=True):
             threading.Thread(target=self.robot.connect, daemon=True).start()
-        # MT5 Gateway local (porta 9001) - MCP em background, junto com o app.
+        # MT5 Gateway local (porta 9027 por padrao) - MCP em background, junto com o app.
         try:
             from app.mt5_gateway import start_gateway
             threading.Thread(target=start_gateway, daemon=True).start()
@@ -481,10 +471,6 @@ class XAUAProApp:
             try:
                 from app.ai_memory import stop_keepalive
                 stop_keepalive()
-            except Exception:
-                pass
-            try:
-                self.animated_bg.stop()
             except Exception:
                 pass
             self.market.disconnect()

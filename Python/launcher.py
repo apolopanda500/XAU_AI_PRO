@@ -35,7 +35,7 @@ try:
 except Exception:
     pass
 
-VERSION = "1.2.0"  # se sobreescribe desde el archivo VERSION de la raiz al arrancar (ver main)
+VERSION = "1.2.196"  # se sobreescribe desde el archivo VERSION de la raiz al arrancar (ver main)
 APP_NAME = "XAU_AI_PRO"
 
 # Portas padrao do dashboard web (Streamlit)
@@ -44,6 +44,11 @@ FALLBACK_PORT = 8502
 
 # Comandos que abrem a interface nativa (Tkinter)
 _GUI_COMMANDS = {"gui", "desktop", "app"}
+
+# Handle do mutex de instancia unica mantido no escopo do modulo: se ficar so
+# na variavel local de `_run_gui`, o handle e liberado ao retornar e a segunda
+# janela deixa de ser bloqueada.
+_INSTANCE_MUTEX: object | None = None
 
 
 def _log(msg: str) -> None:
@@ -204,7 +209,10 @@ def _run_gui(root: Path) -> int:
     """Abre a interface nativa (Tkinter) do XAU_AI_PRO - app/core.py."""
     # Impede duas janelas quando o atalho é clicado novamente ou quando um
     # processo antigo ainda está inicializando.
-    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Global\\XAU_AI_PRO_GUI_SINGLE_INSTANCE")
+    global _INSTANCE_MUTEX
+    _INSTANCE_MUTEX = ctypes.windll.kernel32.CreateMutexW(
+        None, False, "Global\\XAU_AI_PRO_GUI_SINGLE_INSTANCE"
+    )
     if ctypes.windll.kernel32.GetLastError() == 183:
         _log("GUI já está em execução; nova instância ignorada.")
         return 0

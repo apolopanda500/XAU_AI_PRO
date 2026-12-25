@@ -372,7 +372,7 @@ def test_executar_nao_levanta(monkeypatch):
     assert relatorio.resultados
     nomes = {r.nome for r in relatorio.resultados}
     assert "guarda MQL5" in nomes
-    assert any("porta 9001 (gateway)" in n for n in nomes)
+    assert any("porta 9027 (gateway)" in n for n in nomes)
 
 
 def test_imprimir_marca_cada_estado(capsys):

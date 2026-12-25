@@ -455,12 +455,28 @@ def treinar_classe(classe: str) -> dict[str, Any]:
 
         _registrar_hash(caminho_pkl, resultado)
         resultado.update(publicable=True, publish_reason="")
+
+        # P1.3712: o `.meta.json` e o ficheiro que a tela le. Gravar aqui um
+        # resultado REPROVADO fazia a tela anunciar um treino novo enquanto o
+        # `.pkl` em disco continuava a ser o antigo - medido em 04/12/2026:
+        # MULTI_FIAT.meta.json 2 753 -> 2 791 B e MULTI_METALS.meta.json
+        # 2 518 -> 2 560 B com train_date 2026-12-04, e os `.pkl` de 25/11.
+        # A reprovacao passa a ter ficheiro proprio e o `.meta.json` fica
+        # intocado, para que "publicavel" e "publicado" nao possam divergir.
+        (MODELOS_DIR / f"{nome}.meta.json").write_text(
+            json.dumps(resultado, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        # Um sucesso novo substitui o veredito reprovado anterior: manter o
+        # `.meta.reprovado.json` antigo ao lado do `.pkl` publicado deixaria
+        # dois vereditos contraditorios para o mesmo artefato.
+        (MODELOS_DIR / f"{nome}.meta.reprovado.json").unlink(missing_ok=True)
     else:
         resultado.update(publicable=False, publish_reason=motivo)
 
-    (MODELOS_DIR / f"{nome}.meta.json").write_text(
-        json.dumps(resultado, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+        (MODELOS_DIR / f"{nome}.meta.reprovado.json").write_text(
+            json.dumps(resultado, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+
     return resultado
 
 

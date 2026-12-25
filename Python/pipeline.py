@@ -22,6 +22,7 @@ import json
 import os
 import hashlib
 import time
+import tempfile
 from datetime import datetime, timezone
 import logging
 import sqlite3
@@ -75,7 +76,17 @@ except ImportError:
         output_dir.mkdir(parents=True, exist_ok=True)
         symbol = result.get("symbol", "UNKNOWN")
         primary_path = output_dir / f"prediction_{symbol}.json"
-        primary_path.write_text(json.dumps(result, indent=4, ensure_ascii=False), encoding="utf-8")
+        fd, tmp = tempfile.mkstemp(dir=str(output_dir), prefix=f".{primary_path.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(result, indent=4, ensure_ascii=False))
+            os.replace(tmp, primary_path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
         return str(primary_path)
 
 # ============================================================
@@ -716,8 +727,17 @@ def save_prediction_json(result: dict[str, Any], timeframe: str | None = None) -
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=4, ensure_ascii=False)
+    fd, tmp = tempfile.mkstemp(dir=str(output_path.parent), prefix=f".{output_path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(result, fh, indent=4, ensure_ascii=False)
+        os.replace(tmp, output_path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
     logger.info("JSON salvo: %s", output_path)
     return output_path
@@ -1457,9 +1477,20 @@ def _ensure_feedback_tables(db_path: Path) -> None:
             timeframe TEXT NOT NULL,
             wins INTEGER NOT NULL DEFAULT 0,
             losses INTEGER NOT NULL DEFAULT 0,
-            last_updated TEXT NOT NULL
+            last_updated TEXT NOT NULL,
+            UNIQUE(symbol, timeframe)
         );
         """)
+    # Bancos antigos foram criados sem a restricao UNIQUE; sem ela o
+    # ON CONFLICT(symbol, timeframe) falha e o feedback se perde.
+    try:
+        cursor.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_stats_symbol_tf "
+            "ON feedback_stats(symbol, timeframe)"
+        )
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     conn.close()
 

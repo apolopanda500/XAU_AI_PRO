@@ -1,4 +1,98 @@
 
+# Changelog
+
+## [1.2.198] - 23/12/2026 - app: conta unica no seletor, grafico sem recorte e leitura em todas as resolucoes
+
+### Corrigido
+- `frontend/src/components/ConnectionSettings.tsx`: a MESMA conta MT5
+  aparecia nove vezes (uma por mercado) com nove botoes "Usar esta conta" -
+  lido como contas fantasmas. Agora e UMA linha por conta, com os mercados em
+  chips tocaveis (trocam o mercado ativo) e as acoes valendo para o mercado
+  escolhido.
+- `frontend/src/theme/mobile-readability.css`: removido o teto de 420px que
+  RECORTAVA o canvas do grafico (o JS podia criar 502px); a descricao dos
+  indicadores quebra em linhas em vez de sumir no corte; em 701-900px a
+  tabela encolhe para o cartao em vez de vazar.
+- `backend/ai_inference.py`: o MULTI da classe entra como ultimo candidato de
+  simbolo - `GOLD` (ouro da XM) alcanca o `MULTI_METALS`. Sem isso a IA
+  respondia "modelo nao publicado ou ausente" para os ativos negociados.
+- AUDITORIA multi-resolucao (320x568, 360x640, 411x914, 412x915, 393x852,
+  760x360 deitado): overflow 0, nenhum texto cortado, nenhuma fonte < 10px e
+  grafico entre 280 e 640px.
+
+## [1.2.197] - 22/12/2026 - celular: leitura limpa (letras, espacos, modos vertical e horizontal)
+
+### Corrigido
+- `frontend/src/theme/mobile-readability.css`: barra superior nao
+  sobrepoe mais o relogio de fuso ("FLEET" encostava em "UTC-3"); ela quebra
+  em linhas curtas com o relogio alinhado a direita. Sub-abas do robo rolam na
+  horizontal em vez de cortar "Operacoes". Chips, botoes `xs`/`sm` e titulos
+  de cartao com a mesma altura e a mesma fonte (antes cada um vinha de uma
+  folha e a fileira parecia bolhas de tamanhos aleatorios). Faixa de conta do
+  terminal vira grade 2 colunas com rotulo em caixa alta 10px e valor 13px.
+  Cabecalhos de tabela nunca mais sao cortados letra a letra ("T A L ·
+  ABERTUR"); tabelas com `data-label` em cada celula escondem o cabecalho
+  redundante. Novo bloco para celular DEITADO (barra quebravel, rolagem
+  controlada, 4 celulas por linha) e para telas <=380px.
+- `frontend/src/components/UniversalLiveTerminal.tsx` e
+  `frontend/src/components/tabs/HistoryTab.tsx`: todas as celulas das tabelas
+  de posicoes, eventos e historico carregam `data-label`, entao no celular
+  cada linha vira um cartao rotulo/valor legivel em vez de numeros soltos.
+  "EA viva · 1.4s" virou "EA ativo · 1,4s" (concordancia e virgula pt-BR).
+- `frontend/src/components/AcompanharModelos.tsx`: "1 sinais no grafico"
+  virou "1 sinal" (plural acompanha o numero).
+- `frontend/src/components/tabs/HistoryTab.tsx` (CSS): filtros do Historico
+  em uma coluna; a contagem "Exibindo N operacoes" deixa de flutuar ao lado
+  do Periodo e vira bloco proprio; faixa de dia com largura inteira.
+
+## [1.2.196] - 22/12/2026 - celular: ponte MT5 da VM e fim do crash por memoria
+
+### Corrigido
+- `frontend/src/components/charts/PriceChart.tsx`, `theme/market.css` e
+  `theme/mobile-readability.css`: o grafico deixava o canvas crescer sem
+  limite no WebView (10.107 px -> 281.382 px em 12 s; memoria Graphics
+  53 MB -> 1,7 GB), e o Android matava o app por `lmkd`. `height="100%"`
+  agora vira altura numerica calculada pela viewport (418 px no A05s,
+  495 px no desktop), o CSS nao usa mais `height: 100%` em cascata, o
+  `ResizeObserver` ignora medidas repetidas e tem teto de 1400 px.
+- `backend/mt5_bridge.py`: 5xx do PC (ex.: terminal sem conexao) e
+  repassado como resposta real do PC, sem ativar cooldown de 25 s.
+
+### Adicionado
+- Ponha MT5 somente leitura da VM Oracle para o gateway do PC
+  (`backend/mt5_bridge.py`, middleware em `backend/fastapi_gateway.py`,
+  mount `/home/ubuntu/.config/xau` no compose, token do PC via
+  `XAU_PC_BRIDGE_TOKEN` em `.env.cloud`). Rotas de sessao/publicas ficam
+  na VM; comandos (POST) nunca atravessam a ponte. Com o PC online, o app
+  mostra `EA: no grafico` com o heartbeat real (conta XMGlobal-MT5 6,
+  saldo 12.429,03); sem o PC, cai no handler local.
+- `tests/test_mt5_bridge.py`: 7 testes travando whitelist, somente
+  leitura, rotas locais e cooldown.
+
+## [Unreleased] - 22/12/2026 - app: leituras do celular sem termos de desktop
+
+### Corrigido
+- `frontend/src/components/SystemHealthOnly.tsx`: a aba Sistema no celular
+  nao invoca mais `hardware_telemetry` (WMI/PowerShell). A deteccao
+  `isMobileClient()` cobre UA Android/iOS, gateway remoto (Worker/VM) e
+  aparelho por toque; a tela mostra Cores "Conexao" e "Aplicativo" com
+  latencia do gateway, sem texto de Windows/PC/CPU. MEDIDO no A05s.
+- `frontend/src/components/MobileBottomNav.tsx` e
+  `frontend/src/theme/mobile-readability.css`: barra inferior fixa de 64px +
+  safe-area, 6 alvos iguais, rotulos com `nowrap` + ellipsis (nao invadem o
+  vizinho), sem faixa vazia abaixo dela e com espaco reservado no conteudo.
+- `frontend/src/theme/calendar.css`: o Calendario economico vira cartoes no
+  celular; o cabecalho de 7 colunas nao sobrepoe mais "EVENTO" em
+  "IMPORTANCIA" e os valores Ant/Prev/Real ganham rotulo proprio.
+- `frontend/src/components/tabs/PortfolioHomeSafe.tsx` e
+  `frontend/src/theme/mobile-readability.css`: tabela da Carteira com
+  `data-label` e sem o `min-width: 800px` do desktop - o valor nao fica mais
+  fora da tela.
+- `frontend/src/components/DeclaracoesConfianca.tsx`: o selo declara a
+  plataforma real (Android no APK) e o aviso de instalador do Windows so
+  aparece no desktop.
+- Versionados 9 portadores em 1.2.195 (`scripts/sync_version.py --check`).
+
 ## [Unreleased] - 13/11/2026 - app: ROBO sem scroll emperrado, grafico acessivel
 
 ### Corrigido

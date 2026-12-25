@@ -293,13 +293,81 @@
   não colapsar. Antes o canvas tinha `height={640}` fixo e nascia abaixo da
   dobra em telas baixas (medido: y=1089 em viewport 900px).
 */
+/*
+  A ALTURA DO `grafico-viewport` E OBRIGATORIA (23/12/2026)
+  ---------------------------------------------------------
+  O `height: calc(100vh - 330px)` vivia num `style` inline no
+  `AcompanharModelos.tsx` e se perdeu na resolucao de conflito do commit
+  `8ee8a00e`. Sem altura DEFINIDA no pai, o `height: 100%` do
+  `.market-chart-wrap` vira `auto` e o canvas do lightweight-charts passa a
+  ditar a altura do container: o `ResizeObserver` do `PriceChart` mede o
+  container, aplica a altura, o container cresce com o proprio canvas e o
+  ciclo nao para. MEDIDO no app 1.2.191: canvas 894x742176 crescendo ~30 mil
+  px/s, renderer do WebView2 em ~95% de um nucleo e 1,8 GB de memoria.
+  `overflow: hidden` fecha o mesmo ciclo por baixo: conteudo do grafico nao
+  pode mais empurrar a altura do viewport.
+*/
+/*
+  A ALTURA E DO CANVAS, NAO DO VIEWPORT (23/12/2026)
+  --------------------------------------------------
+  O `height: calc(100vh - 330px)` + `overflow: hidden` no `.grafico-viewport`
+  cortava o cabecalho/ferramentas do `PriceChart` (que vive DENTRO do
+  viewport): MEDIDO em 1440x900, price-chart 1034px de conteudo contra 568px
+  de viewport - e o canvas so comecava ~324px abaixo do topo, ficando abaixo
+  da dobra e recortado em 1024, 1366, 1440 e 1920.
+
+  Agora o viewport e um bloco normal (sem altura fixa nem overflow hidden) e
+  quem tem altura DEFINIDA e o proprio canvas: `--grafico-altura`
+  (design_system_10_10.css), com clamp responsivo. O `ResizeObserver` do
+  PriceChart mede um container de altura ja resolvida - nao ha mais loop - e
+  o freio `MAX_ALTURA_GRAFICO` continua como segunda barreira.
+*/
 .grafico-viewport {
-  display: flex;
-  flex-direction: column;
+  display: block;
+  min-width: 0;
 }
 .grafico-viewport .market-chart-wrap {
-  height: 100%;
-  min-height: 340px;
+  min-width: 0;
+  /* Altura definida pelo canvas (px via PriceChart). `height: 100%` aqui
+     fechava um ciclo com o ResizeObserver e fazia o canvas crescer sem
+     limite no WebView (app morto por memoria em 22/12/2026). */
+  height: auto;
+  min-height: 0;
+}
+.grafico-viewport .market-chart-canvas {
+  height: var(--grafico-altura, clamp(320px, 48vh, 620px));
+  min-height: 240px;
+}
+/* O card do grafico nunca esconde o proprio conteudo (ferramentas, OHLC ou
+   canvas): `.compact-card` trazia `overflow: hidden`. */
+.price-chart.compact-card {
+  overflow: visible;
+  min-width: 0;
+}
+.price-chart > .section-head {
+  /* Sem display:flex os seis blocos do cabecalho empilhavam em coluna
+     (medido: 235px antes do canvas em 1440x900). Em linha eles quebram em
+     2-3 fileiras curtas e o grafico sobe para a area visivel. */
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.price-chart > .section-head > div:first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.price-chart > .section-head .btn-row {
+  margin-top: 0;
+  flex-wrap: wrap;
+}
+.price-chart-ohlc {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /*

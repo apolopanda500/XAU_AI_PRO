@@ -1231,7 +1231,7 @@ describe('IA sempre viva (13/10/2026)', () => {
     expect(
       estado.chamadas.map((c) => String(c.url)),
       'quais URLs sairam?',
-    ).toContain('http://127.0.0.1:9001/api/auto/sugerir-limites');
+    ).toContain('http://127.0.0.1:9027/api/auto/sugerir-limites');
   });
 
   it('PROVA NEGATIVA: o que o operador digitou nao e sobrescrito', async () => {
@@ -1245,7 +1245,7 @@ describe('IA sempre viva (13/10/2026)', () => {
     expect(
       estado.chamadas.map((c) => String(c.url)),
       'quais URLs sairam no teste 2?',
-    ).toContain('http://127.0.0.1:9001/api/auto/sugerir-limites');
+    ).toContain('http://127.0.0.1:9027/api/auto/sugerir-limites');
     const chamadasAposAuto = estado.chamadas.length;
     const campo = container.querySelector('[aria-label="Confiança mínima (%)"]') as HTMLInputElement;
     fireEvent.change(campo, { target: { value: '99' } });
