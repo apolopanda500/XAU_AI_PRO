@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiBase, isMobileRuntime } from '../lib/api';
+import { DEVELOPER_PROFILE } from '../config/developerProfile';
 import { APP_VERSION } from '../version';
 import '../theme/confianca.css';
 
@@ -141,12 +142,12 @@ export default function DeclaracoesConfianca({ statusGateway }: Props) {
         </div>
         <div className="selo-desenvolvedor">
           <span className="selo-rotulo">Desenvolvido por</span>
-          <strong className="selo-nome-dev">Henrique de Carvalho</strong>
-          <a className="selo-contato" href="mailto:rickjax1234@gmail.com">
-            rickjax1234@gmail.com
+          <strong className="selo-nome-dev">{DEVELOPER_PROFILE.fullName}</strong>
+          <a className="selo-contato" href={`mailto:${DEVELOPER_PROFILE.email}`}>
+            {DEVELOPER_PROFILE.email}
           </a>
-          <a className="selo-contato" href="tel:+5521983158911">
-            +55 (21) 9-8315-8911
+          <a className="selo-contato" href={`tel:+55${DEVELOPER_PROFILE.phoneRaw}`}>
+            {DEVELOPER_PROFILE.phoneFormatted}
           </a>
         </div>
       </header>

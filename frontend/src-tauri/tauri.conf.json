@@ -6,7 +6,11 @@
     "devUrl": "http://localhost:3000"
   },
   "bundle": {
+    "publisher": "Henrique de Carvalho",
+    "copyright": "Copyright (c) 2026 Henrique de Carvalho (@apolopanda500) - XAU AI PRO",
     "active": true,
+    "publisher": "Henrique de Carvalho",
+    "copyright": "© 2026 Henrique de Carvalho (@apolopanda500) · XAU AI PRO",
     "targets": [
       "msi",
       "nsis"
@@ -34,7 +38,7 @@
   "plugins": {},
   "app": {
     "security": {
-        "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:9001 http://localhost:9001 ws://127.0.0.1:9002 ws://localhost:9002 http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* http://10.0.2.2:9001 ws://10.0.2.2:9002 https: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+        "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:9027 http://localhost:9027 ws://127.0.0.1:9002 ws://localhost:9002 http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:* http://10.0.2.2:9027 ws://10.0.2.2:9002 https: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
     },
     "windows": [
       {

@@ -15,6 +15,7 @@
 // 3. Sem permissao concedida, o app SEGUE: todas as permissoes sao
 //    opcionais e degradam em silencio (a Central mobile ja trata isso).
 import React, { useState } from 'react';
+import { DEVELOPER_PROFILE } from '../config/developerProfile';
 import {
   garantirPermissaoNotificacao,
   solicitarExcecaoBateria,
@@ -213,7 +214,9 @@ export default function FirstRunWizard({
               • Nenhuma tela aqui autoriza saques ou movimentações externas.<br />
               • Toda operação exige token de sessão válido (Fail-Closed).<br />
               • Teste sempre em conta Demo antes de capital real.<br />
-              • Seu ponto de contato é o portal oficial: github.com/apolopanda500/XAU_AI_PRO
+              • Seu ponto de contato é o portal oficial: {DEVELOPER_PROFILE.channels.find((c) => c.id === 'repo_app')?.value}
+              <br />
+              • Suporte: {DEVELOPER_PROFILE.email} · {DEVELOPER_PROFILE.phoneFormatted}
             </div>
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, fontSize: 12, marginBottom: 18, cursor: 'pointer' }}>
               <input type="checkbox" checked={aceite} onChange={(e) => setAceite(e.target.checked)} />
