@@ -159,13 +159,29 @@ def treinar_simbolo_mt5(symbol: str, timeframes: list[str], bars: int = 3000) ->
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Treinador Universal Real (Zero Hardcode)")
-    parser.add_argument("--symbols", nargs="+", required=True, help="Lista de simbolos (passados via CLI)")
+    parser.add_argument("--symbols", nargs="+", default=[], help="Lista de simbolos (passados via CLI)")
     parser.add_argument("--timeframes", nargs="+", default=["M5", "M15", "H1"])
     parser.add_argument("--bars", type=int, default=3000)
+    parser.add_argument("--auto-market-watch", action="store_true", help="Descobre simbolos visiveis no Market Watch do MT5")
     args = parser.parse_args()
 
+    symbols = [s.strip().upper() for s in args.symbols if s.strip()]
+    if args.auto_market_watch:
+        import MetaTrader5 as mt5
+        if not mt5.initialize():
+            raise RuntimeError(f"Falha ao conectar no MT5: {mt5.last_error()}")
+        vistos = mt5.symbols_get(visible=True) or []
+        mt5.shutdown()
+        for s in vistos:
+            nome = str(getattr(s, "name", "")).strip().upper()
+            if nome and nome not in symbols:
+                symbols.append(nome)
+
+    if not symbols:
+        raise SystemExit("Informe --symbols ou use --auto-market-watch (nenhum ativo presumido).")
+
     resumo_geral = {}
-    for sym in args.symbols:
+    for sym in symbols:
         try:
             resumo_geral[sym.upper()] = treinar_simbolo_mt5(sym, args.timeframes, args.bars)
         except Exception as e:
