@@ -20,7 +20,7 @@ def test_import_core_app() -> None:
     from app.core import XAUAProApp
     from app.components.sidebar import Sidebar
     from app.components.animated_bg import AnimatedBackground
-    from app.theme.mexc import Theme
+    from app.theme.xau_dark import Theme
     assert XAUAProApp
     assert Sidebar
     assert AnimatedBackground

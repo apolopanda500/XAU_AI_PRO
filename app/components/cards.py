@@ -8,7 +8,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class Card(tk.Frame):

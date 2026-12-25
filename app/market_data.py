@@ -5,7 +5,7 @@ Proveedores de datos de mercado para el app XAU_AI_PRO.
 Cadena de resiliencia por simbolo (provider='auto'), evaluada en lazy (se
 detiene en el primer exito, sin gastar HTTP cuando MT5 responde):
   1) MT5 local (terminal conectado, simbolo publicado);
-  2) Exchange publico de cripto (binance/mexc) cuando aplica;
+  2) Exchange publico de cripto (binance/mexc) SOMENTE quando o provider e explicitamente binance/mexc;
   3) Yahoo Finance chart (fallback HTTP);
   4) Stooq CSV (ultimo recurso, sin API key, determinista).
 
@@ -305,11 +305,12 @@ class MarketData:
         if prov in ('auto', 'mt5'):
             plan.append(("mt5", None))
         if symbol.upper() in CRYPTO_EXCHANGE_MAP:
-            if prov in ('auto', 'binance', 'mexc'):
+            # Exchange so entra quando o provider e explicitamente binance/mexc
+            # (binance/mexc fora da cadeia automatica: provedores nao ativos
+            # nao devem ser tentados em provider='auto').
+            if prov in ('binance', 'mexc'):
                 exchange = str(get_config().get('market', 'crypto_provider', default='binance')).lower()
                 plan.append(("exchange", exchange))
-                if prov == 'auto' and exchange != 'mexc':
-                    plan.append(("exchange", 'mexc'))
         if prov in ('auto', 'http'):
             plan.append(("http", None))
             if prov == 'auto':

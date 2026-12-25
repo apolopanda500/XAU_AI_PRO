@@ -223,6 +223,12 @@ class MT5Robot:
         if sl <= 0 and not bool(get_config().get("trading", "allow_zero_sl", default=False)):
             return {"ok": False, "error": "SL obrigatorio: informe sl > 0"}
         try:
+            max_lot = float(get_config().get("trading", "max_lot", default=0.5) or 0.5)
+        except (TypeError, ValueError):
+            max_lot = 0.5
+        if not (0 < float(volume) <= max_lot):
+            return {"ok": False, "error": f"Volume fora do limite (0 < volume <= {max_lot})"}
+        try:
             magic = get_config().get("mt5", "magic_number", default=2026001)
             with mt5_lock:
                 tick = self.mt5.symbol_info_tick(symbol)

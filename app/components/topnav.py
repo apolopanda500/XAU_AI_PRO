@@ -18,7 +18,7 @@ import tkinter as tk
 from typing import Callable
 
 from app.components.button import ProButton
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 # (chave, rotulo) — espelha as fabricas do core (sem duplicar CombinedTab).
@@ -45,7 +45,7 @@ class TopNav(tk.Frame):
         self._buttons: dict[str, ProButton] = {}
         self._active = ""
         self._busy = False
-        from app.theme.mexc import on_theme_change
+        from app.theme.xau_dark import on_theme_change
         on_theme_change(self._refresh_theme)
         self._build()
 

@@ -11,7 +11,7 @@ import random
 import tkinter as tk
 from typing import Any
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class AnimatedBackground(tk.Canvas):

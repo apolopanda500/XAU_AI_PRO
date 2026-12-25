@@ -17,7 +17,7 @@ import tkinter as tk
 from pathlib import Path
 from typing import Callable
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 def _versao_do_projeto() -> str:

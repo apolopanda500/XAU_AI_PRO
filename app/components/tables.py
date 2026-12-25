@@ -9,7 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class XauTreeview(ttk.Treeview):

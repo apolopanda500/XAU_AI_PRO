@@ -12,7 +12,7 @@ import { baseGatewayLocal, ehGatewayLocal, portaGateway, portaWsMercado } from '
 // `(import.meta as ViteEnv).env?.VITE_*` NAO e substituida pelo Vite em build —
 // ele so injeta referencias LITERAIS `import.meta.env.VITE_*`. Resultado: no
 // APK as variaveis do .env.production chegavam vazias e o app caira no
-// loopback 127.0.0.1:9001 (que no Android nao e o PC).
+// loopback 127.0.0.1:9027 (que no Android nao e o PC).
 //
 // Declaracao literal para o TypeScript (sem `any`): o Vite substitui cada
 // `import.meta.env.VITE_*` abaixo pelo valor do .env.production no build.
@@ -45,7 +45,7 @@ export function isMobileRuntime(): boolean {
 //            gateway local empacotado com o app. Sem o Tauri, 127.0.0.1:9027.
 //   Android: VITE_API_BASE (servidor remoto) — fallback para o gateway padrão.
 //
-// MEDIDO em 09/10/2026: aqui estava `'http://127.0.0.1:9001'` escrito à mão,
+// MEDIDO em 09/10/2026: aqui estava `'http://127.0.0.1:9027'` escrito à mão,
 // e o gateway subindo em 9011. A tela inteira ficava sem back-end — e o
 // operador via "Falha ao inicializar o ambiente local seguro", sem nenhuma
 // pista de que a porta era o motivo. A porta é uma MEDIDA, e quem mede é o
@@ -271,7 +271,7 @@ export function isGatewayRequest(input: unknown): boolean {
   try {
     const url = new URL(raw);
     /*
-      Era `url.port === '9001' && loopback`. Com o gateway em 9011 isso dava
+      Era `url.port === '9027' && loopback`. Com o gateway em 9011 isso dava
       `false` para a própria requisição do app, e o token de sessão deixava de
       ser injetado — o gateway responderia 401 em tudo e o sintoma seria "o app
       perdeu a sessão". `ehGatewayLocal` compara com a base RESOLVIDA.

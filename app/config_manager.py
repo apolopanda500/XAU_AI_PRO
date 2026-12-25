@@ -17,7 +17,7 @@ from backend.planos.caminhos import get_config_path
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "app_version": "1.2.4",
-    "theme": "mexc_dark",
+    "theme": "xau_dark",
     "language": "pt_BR",
     "session": None,
     "remember_me": False,
@@ -80,7 +80,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         }
     },
     "api": {
-        "backend_port": 8000,
+        "backend_port": 9027,
         "dashboard_port": 8501,
         "litellm_port": 4000,
         "backend_url": "http://127.0.0.1:9027",

@@ -1,5 +1,5 @@
 //==================================================
-// XAU_AI_PRO v1.2.197
+// XAU_AI_PRO v1.2.198
 //==================================================
 
 #property strict
@@ -19,7 +19,7 @@
 // A versao legivel ("1.2.27") vai na descricao do projeto (XAU_AI_PRO.mqproj),
 // tambem exibida na aba de propriedades. O build do projeto ja injeta essa
 // propriedade; repetir com `#property description` gera `warning 90`.
-#property version   "1.397"
+#property version   "1.398"
 
 #include <Trade/Trade.mqh>
 

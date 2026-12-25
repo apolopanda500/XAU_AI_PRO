@@ -16,6 +16,27 @@ import os
 import time
 from ctypes import wintypes
 
+
+def _powershell_stdout(command: str, timeout: float = 6) -> str:
+    """Roda `powershell -NoProfile -Command` e retorna stdout (str vazia em falha).
+
+    Substitui o wmic (removido nas builds recentes do Windows 11) por
+    consultas CIM (Get-CimInstance) via powershell.
+    """
+    import subprocess  # noqa: PLC0415
+
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, timeout=timeout,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if out.returncode != 0:
+            return ""
+        return out.stdout or ""
+    except Exception:
+        return ""
+
 # --- Constantes Win32 -----------------------------------------------------
 PROCESS_QUERY_INFORMATION = 0x0400
 PROCESS_SET_INFORMATION = 0x0200
@@ -284,20 +305,18 @@ def temperature_c() -> float:
 
     Retorna -1.0 quando indisponivel (desktop sem sensor exposto/permissoes).
     """
-    import subprocess  # noqa: PLC0415
-
     try:
-        out = subprocess.run(
-            ["wmic", "/namespace:\\\\root\\wmi", "PATH", "MSAcpi_ThermalZoneTemperature",
-             "get", "CurrentTemperature", "/value"],
-            capture_output=True, text=True, timeout=5,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        out = _powershell_stdout(
+            "Get-CimInstance -Namespace root\\wmi -ClassName MSAcpi_ThermalZoneTemperature "
+            "| Select-Object -First 1 "
+            "| ForEach-Object { 'CurrentTemperature=' + $_.CurrentTemperature }"
         )
-        for line in (out.stdout or "").splitlines():
+        for line in (out or "").splitlines():
             if "CurrentTemperature=" in line:
                 raw = line.split("=", 1)[1].strip()
-                kelvin10 = int(raw)  # decimos de Kelvin
-                return round(kelvin10 / 10.0 - 273.15, 1)
+                if raw.isdigit():
+                    kelvin10 = int(raw)  # decimos de Kelvin
+                    return round(kelvin10 / 10.0 - 273.15, 1)
         return -1.0
     except Exception:
         return -1.0
@@ -408,7 +427,6 @@ def system_specs() -> dict:
     os_version, arquitetura, gpu_name, hostname.
     """
     import platform  # noqa: PLC0415
-    import subprocess  # noqa: PLC0415
 
     specs: dict = {}
     try:
@@ -453,12 +471,11 @@ def system_specs() -> dict:
     # ---- Nucleos fisicos/logicos (WMI fallback) ----
     phys, logi = 0, 0
     try:
-        out = subprocess.run(
-            ["wmic", "cpu", "get", "NumberOfCores,NumberOfLogicalProcessors", "/value"],
-            capture_output=True, text=True, timeout=6,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        out = _powershell_stdout(
+            "Get-CimInstance Win32_Processor | ForEach-Object { "
+            "'NumberOfCores=' + $_.NumberOfCores; 'NumberOfLogicalProcessors=' + $_.NumberOfLogicalProcessors }"
         )
-        for line in (out.stdout or "").splitlines():
+        for line in (out or "").splitlines():
             if "=" in line:
                 k, _, v = line.partition("=")
                 k = k.strip()
@@ -495,12 +512,11 @@ def system_specs() -> dict:
     # ---- GPU (via WMI) ----
     gpu = ""
     try:
-        out = subprocess.run(
-            ["wmic", "path", "win32_VideoController", "get", "Name", "/value"],
-            capture_output=True, text=True, timeout=6,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        out = _powershell_stdout(
+            "Get-CimInstance -ClassName Win32_VideoController "
+            "| ForEach-Object { 'Name=' + $_.Name }"
         )
-        for line in (out.stdout or "").splitlines():
+        for line in (out or "").splitlines():
             if "=" in line and "Name=" in line:
                 gpu = line.partition("=")[2].strip()
                 if gpu:
@@ -517,16 +533,14 @@ def system_specs() -> dict:
 def core_frequencies_mhz() -> float:
     """Frequencia (MHz) da CPU informada pelo Windows (CurrentClockSpeed).
 
-    Sem dependências externas: lê via WMI e retorna 0.0 se indisponível.
+    Sem dependências externas: lê via WMI/CIM e retorna 0.0 se indisponível.
     """
-    import subprocess  # noqa: PLC0415
     try:
-        out = subprocess.run(
-            ["wmic", "cpu", "get", "CurrentClockSpeed", "/value"],
-            capture_output=True, text=True, timeout=6,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        out = _powershell_stdout(
+            "Get-CimInstance Win32_Processor "
+            "| ForEach-Object { 'CurrentClockSpeed=' + $_.CurrentClockSpeed }"
         )
-        for line in (out.stdout or "").splitlines():
+        for line in (out or "").splitlines():
             if "=" in line and line.strip().startswith("CurrentClockSpeed="):
                 val = line.partition("=")[2].strip()
                 if val.isdigit():

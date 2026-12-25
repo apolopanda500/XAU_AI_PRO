@@ -58,17 +58,22 @@ def _ensure_tables() -> None:
 
 
 def _http_get(path: str) -> dict[str, Any] | None:
-    """Consulta o MT5 Gateway local (porta de XAU_GATEWAY_PORT, padrao 9027)."""
+    """Consulta o MT5 Gateway local (porta do gateway, default 9027).
+
+    Usa `backend.trading_mcp.gateway_padrao` (mesma regra, mesma fonte do
+    conector MCP) e envia o token Bearer do gateway quando configurado.
+    """
     import urllib.request
     import urllib.error
     try:
-        from backend.trading_mcp import gateway_padrao
-        base = gateway_padrao(os.environ)
-    except Exception:
-        base = f"http://127.0.0.1:{os.environ.get('XAU_GATEWAY_PORT', '9027')}"
-    try:
-        req = urllib.request.Request(f"{base.rstrip('/')}{path}",
-                                     headers={"User-Agent": "XAU_AI_PRO/1.3.2"})
+        from backend.trading_mcp import gateway_padrao, token_gateway
+        base = gateway_padrao(dict(os.environ))
+        url = base.rstrip("/") + path
+        headers = {"User-Agent": "XAU_AI_PRO/1.3.2"}
+        token = token_gateway(dict(os.environ))
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=5) as r:
             return json.loads(r.read().decode("utf-8", "replace"))
     except Exception:

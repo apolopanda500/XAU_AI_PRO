@@ -5,7 +5,7 @@ import tkinter as tk
 from collections.abc import Callable
 from typing import Any
 
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 from app.components.button import ProButton
 
 

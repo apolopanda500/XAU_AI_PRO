@@ -18,7 +18,7 @@ from app.mt5_robot import MT5Robot
 from app.system_status_reader import read_system_status, summarize
 from app.event_reader import event_status_lines
 from app.backend_client import fetch_all, status_lines  # ETAPA 16.5  # ETAPA 15.6
-from app.theme.mexc import Theme
+from app.theme.xau_dark import Theme
 
 
 class DashboardTab:
@@ -149,7 +149,10 @@ class DashboardTab:
                         pass
                     time.sleep(interval)
                     if self._auto_running:
-                        self.frame.after(0, self.refresh)
+                        try:
+                            self.frame.after(0, self.refresh)
+                        except Exception:
+                            pass
                 except Exception:
                     time.sleep(10)
 

@@ -1,6 +1,25 @@
 
 # Changelog
 
+## [1.2.198] - 23/12/2026 - app: conta unica no seletor, grafico sem recorte e leitura em todas as resolucoes
+
+### Corrigido
+- `frontend/src/components/ConnectionSettings.tsx`: a MESMA conta MT5
+  aparecia nove vezes (uma por mercado) com nove botoes "Usar esta conta" -
+  lido como contas fantasmas. Agora e UMA linha por conta, com os mercados em
+  chips tocaveis (trocam o mercado ativo) e as acoes valendo para o mercado
+  escolhido.
+- `frontend/src/theme/mobile-readability.css`: removido o teto de 420px que
+  RECORTAVA o canvas do grafico (o JS podia criar 502px); a descricao dos
+  indicadores quebra em linhas em vez de sumir no corte; em 701-900px a
+  tabela encolhe para o cartao em vez de vazar.
+- `backend/ai_inference.py`: o MULTI da classe entra como ultimo candidato de
+  simbolo - `GOLD` (ouro da XM) alcanca o `MULTI_METALS`. Sem isso a IA
+  respondia "modelo nao publicado ou ausente" para os ativos negociados.
+- AUDITORIA multi-resolucao (320x568, 360x640, 411x914, 412x915, 393x852,
+  760x360 deitado): overflow 0, nenhum texto cortado, nenhuma fonte < 10px e
+  grafico entre 280 e 640px.
+
 ## [1.2.197] - 22/12/2026 - celular: leitura limpa (letras, espacos, modos vertical e horizontal)
 
 ### Corrigido

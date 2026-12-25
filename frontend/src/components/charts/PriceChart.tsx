@@ -816,6 +816,10 @@ export default function PriceChart({
   */
   const wrapRef = useRef<HTMLDivElement>(null);
   const [telaCheia, setTelaCheia] = useState(false);
+  const [indicadoresAbertos, setIndicadoresAbertos] = useState(false);
+  useEffect(() => {
+    if (telaCheia) setIndicadoresAbertos(false);
+  }, [telaCheia]);
   /*
     ALTURA DEFINIDA PARA `height="100%"` (22/12/2026, app morto por memoria).
     ----------------------------------------------------------------
@@ -2642,7 +2646,7 @@ useEffect(() => {
           consumidor real (EMA/RSI/MACD pelas props, SMA/Bollinger/VWAP pelos
           `extras`), e o Estocastico continua como roteiro, sem botao.
         */}
-        <details className="painel-indicadores-wrap">
+        <details className="painel-indicadores-wrap" open={indicadoresAbertos} onToggle={(e) => setIndicadoresAbertos((e.currentTarget as HTMLDetailsElement).open)}>
           <summary>Indicadores (7)</summary>
         <PainelIndicadores
           ativos={{

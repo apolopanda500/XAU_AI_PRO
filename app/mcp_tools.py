@@ -68,20 +68,8 @@ def _act_tradingview(action: str, **params: Any) -> dict[str, Any]:
                 items.append(quote["result"])
         return _result(bool(items), {"items": items}, "TradingView: nenhum ativo retornou dados" if not items else "")
 
+    # Sem prefixos de corretoras externos (OANDA:, FOREXCOM:, FX:) no codigo.
     candidates = [symbol]
-    try:
-        from app.market_symbols import base_symbol
-        from app.data.assets import COMMODITIES_ASSETS
-        _metals = {a.symbol.upper() for a in COMMODITIES_ASSETS}
-        _aliases = {"GOLD", "SILVER"}
-        if base_symbol(symbol) in _metals or symbol in _aliases:
-            candidates += [f"FOREXCOM:{symbol}", f"OANDA:{symbol}", "TVC:GOLD"]
-        elif len(symbol) == 6 and symbol.isalpha():
-            candidates += [f"FX:{symbol}", f"FOREXCOM:{symbol}", f"OANDA:{symbol}"]
-        else:
-            candidates += [f"FOREXCOM:{symbol}", f"OANDA:{symbol}"]
-    except Exception:
-        candidates += [f"FOREXCOM:{symbol}", f"OANDA:{symbol}"]
     headers = {"Origin": "https://www.tradingview.com", "Referer": "https://www.tradingview.com/"}
     last_error = ""
     for ticker in candidates:

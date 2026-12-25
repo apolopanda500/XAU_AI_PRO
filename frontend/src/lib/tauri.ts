@@ -13,7 +13,7 @@ type FetchInit = Parameters<typeof fetch>[1];
   O GATEWAY LOCAL, EM QUALQUER PORTA (09/10/2026)
   ================================================
   MEDIDO: com `XAU_GATEWAY_PORT=9011`, este era
-  `url.port === '9001' && loopback`. A requisicao do proprio app deixava de ser
+  `url.port === '9027' && loopback`. A requisicao do proprio app deixava de ser
   reconhecida como local, o `Authorization: Bearer` nao era injetado, e o
   gateway respondia 401 em TUDO. O sintoma seria "o app perdeu a sessao" — e
   o servidor estaria certo: e o cliente que checava a porta errada (AGENTS.md
@@ -56,7 +56,7 @@ export function installGatewayAuth(token: string): void {
 
 // Injeta o token de sessão em chamadas ao gateway.
 //
-// installGatewayAuth acima só cobre 127.0.0.1:9001, porque o desktop só fala
+// installGatewayAuth acima só cobre 127.0.0.1:9027, porque o desktop só fala
 // com o gateway local empacotado. No Android o gateway fica no PC/VPS do
 // trader, então a URL é remota e aquele interceptor não se aplica — sem isto o
 // app Android recebe 401 em toda requisição.

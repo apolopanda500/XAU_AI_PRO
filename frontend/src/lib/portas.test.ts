@@ -18,14 +18,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
   =======
   A sessao de 09/10 converteu a porta em variavel em Python (`_porta_gateway`),
   no Core (`porta_de`), no Tauri (`porta_gateway()`) e na CSP. O **frontend
-  ficou de fora**, com `9001` escrito a mao em quatro lugares:
+  ficou de fora**, com `9027` escrito a mao em quatro lugares:
 
-      main.tsx:66           fetch('http://127.0.0.1:9001/api/health')
-      lib/api.ts:36         return 'http://127.0.0.1:9001'
-      lib/tauri.ts:19       url.port === '9001'
-      lib/api.ts:142        url.port === '9001'
+      main.tsx:66           fetch('http://127.0.0.1:9027/api/health')
+      lib/api.ts:36         return 'http://127.0.0.1:9027'
+      lib/tauri.ts:19       url.port === '9027'
+      lib/api.ts:142        url.port === '9027'
 
-  Entao: o gateway subia em 9011, o `fetch` batia na 9001 — que e onde o
+  Entao: o gateway subia em 9011, o `fetch` batia na 9027 — que e onde o
   `terminal64` escuta por causa do `[MCP.MetaTrader]` — e nunca recebia a
   identidade do gateway. 60 tentativas, depois o `throw`, e o `catch` pintava a
   tela preta SEM registrar o erro.
@@ -36,10 +36,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
   O QUE ESTES TESTES TRAVAM
   =========================
-  1. A base segue a PORTA que o Tauri mandou — em 9001 e em 9011.
+  1. A base segue a PORTA que o Tauri mandou — em 9027 e em 9011.
   2. O TOKEN DE SESSAO e injetado na porta nova. Sem isso o gateway responde 401
      em tudo, e o sintoma seria "o app perdeu a sessao".
-  3. O texto com `9001` escrito a mao nao volta no codigo. Um teste que mede o
+  3. O texto com `9027` escrito a mao nao volta no codigo. Um teste que mede o
      comportamento passa com o numero escrito duas vezes; este mede o numero.
   4. PROVA NEGATIVA: com a porta em 9011, a regra antiga reprova.
 */
@@ -55,7 +55,7 @@ import { isLocalGatewayRequest } from './tauri';
 /*
   O QUE ESTE ARQUIVO FAZ COM O CODIGO
   ====================================
-  Le as folhas e mede o numero — `9001` escrito a mao. Antes de medir, tira os
+  Le as folhas e mede o numero — `9027` escrito a mao. Antes de medir, tira os
   COMENTARIOS. E tira de verdade, com estado de string e de comentario:
 
       barra-barra, ate o fim da linha
@@ -63,7 +63,7 @@ import { isLocalGatewayRequest } from './tauri';
       e, dentro de aspas simples, duplas ou de crase, nada e comentario
 
   Um filtro por linha (`linha.startsWith('//')`) NAO serve, e MEDIDO aqui: a
-  linha `Era url.port === '9001' && loopback` esta no MEIO de um bloco de
+  linha `Era url.port === '9027' && loopback` esta no MEIO de um bloco de
   comentario e nao comeca com marcador nenhuma — o filtro a deixava passar, e o
   teste reprovava por causa do TEXTO QUE DOCUMENTA A MEDICAO.
 
@@ -159,9 +159,9 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
     expect(apiBase()).toBe('http://127.0.0.1:9011');
   });
 
-  it('PROVA: com o Tauri em 9001, a base continua a 9001 — o padrao nao mudou', () => {
-    definir('http://127.0.0.1:9001');
-    expect(apiBase()).toBe('http://127.0.0.1:9001');
+  it('PROVA: com o Tauri em 9027, a base continua a 9027 — o padrao nao mudou', () => {
+    definir('http://127.0.0.1:9027');
+    expect(apiBase()).toBe('http://127.0.0.1:9027');
   });
 
   it('PROVA: sem o Tauri, cai no padrao — o comportamento antigo', () => {
@@ -178,7 +178,7 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
     definir('http://127.0.0.1:9011');
     /*
       Esta e a assercao que impede o pior desfecho. `isLocalGatewayRequest`
-      decidia por `url.port === '9001'`; com o gateway em 9011, a propria
+      decidia por `url.port === '9027'`; com o gateway em 9011, a propria
       requisicao do app deixava de ser "local", o `Authorization: Bearer` nao
       era injetado, e o gateway recusava tudo. O token equivale a acesso ao
       terminal (AGENTS.md §12) — e o sintoma seria "a conta perdeu a sessao".
@@ -192,9 +192,9 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
 
     /*
       A MESMA comparacao, com a regra COMO ESTAVA:
-      `url.port === '9001' && loopback`.
+      `url.port === '9027' && loopback`.
     */
-    const regraAntiga = (url: URL) => url.port === '9001' && url.hostname === '127.0.0.1';
+    const regraAntiga = (url: URL) => url.port === '9027' && url.hostname === '127.0.0.1';
     const naPortaNova = new URL('http://127.0.0.1:9011/api/account');
 
     // A regra antiga NAO reconhece a porta nova — e por isso o token sumia.
@@ -205,18 +205,18 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
     expect(gatewayLocal(naPortaNova)).toBe(true);
     // E segue reconhecendo a porta padrao quando e a que o Tauri mandou.
     limpar();
-    definir('http://127.0.0.1:9001');
-    expect(gatewayLocal(new URL('http://127.0.0.1:9001/api/account'))).toBe(true);
+    definir('http://127.0.0.1:9027');
+    expect(gatewayLocal(new URL('http://127.0.0.1:9027/api/account'))).toBe(true);
   });
 
   it('o token NAO vai para a porta que nao e a do gateway — e nao um detalhe', () => {
     /*
-      MEDIDO: com o Tauri em 9011, a 9001 esta o `terminal64`, por causa do
+      MEDIDO: com o Tauri em 9011, a 9027 esta o `terminal64`, por causa do
       `[MCP.MetaTrader]` do MT5 (`assistant.ini`). Uma requisicao para la NAO e
       do gateway.
 
       E por isso que `ehGatewayLocal` compara com a base RESOLVIDA e nao com
-      `url.port === '9001' || url.hostname === '127.0.0.1'`: a versao frouxa
+      `url.port === '9027' || url.hostname === '127.0.0.1'`: a versao frouxa
       injetaria o `Authorization: Bearer` do token de sessao em um processo que
       nao e o gateway. O token equivale a acesso ao terminal — e o AGENTS.md §12
       proibe registra-lo, quanto mais injeta-lo em host desconhecido.
@@ -230,16 +230,16 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
     // A porta do gateway: recebe o token.
     expect(isLocalGatewayRequest('http://127.0.0.1:9011/api/account')).toBe(true);
     // A porta do terminal64: NAO recebe.
-    expect(isLocalGatewayRequest('http://127.0.0.1:9001/api/account')).toBe(false);
+    expect(isLocalGatewayRequest('http://127.0.0.1:9027/api/account')).toBe(false);
     // E host de fora continua de fora, com qualquer porta.
     expect(isLocalGatewayRequest('http://exemplo.invalido:9011/api/account')).toBe(false);
   });
 
   it('PROVA NEGATIVA: a URL antiga some do codigo — o numero nao volta escrito a mao', () => {
     /*
-      Um teste de comportamento passa com `9001` escrito duas vezes. Este mede o
+      Um teste de comportamento passa com `9027` escrito duas vezes. Este mede o
       NUMERO: le `main.tsx`, `api.ts` e `tauri.ts`, tira comentarios e linhas em
-      branco, e reprova se sobrar `127.0.0.1:9001` ou `=== '9001'` em codigo.
+      branco, e reprova se sobrar `127.0.0.1:9027` ou `=== '9027'` em codigo.
 
       E o AGENTS.md §6.4: casa a REGRA, nao a palavra. Por isso os COMENTARIOS
       sao removidos antes — sem isso, um comentario que DOCUMENTA a medicao
@@ -253,8 +253,8 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
         const codigo = semComentarios(String(readFileSync(new URL(arquivo, import.meta.url), 'utf-8')));
 
         // A porta literal que produzia a tela preta.
-        expect(codigo, `${arquivo} com 9001 escrito a mao`).not.toMatch(
-          /127\.0\.0\.1:9001|localhost:9001/,
+        expect(codigo, `${arquivo} com 9027 escrito a mao`).not.toMatch(
+          /127\.0\.0\.1:9027|localhost:9027/,
         );
         // E a do WebSocket, que `cargo check` acusou como controle morto
         // (`porta_ws is never used`): mesma classe de defeito, mesma regra.
@@ -269,7 +269,7 @@ describe('a porta do gateway e MEDIDA, nao escrita', () => {
     /*
       Sem isto, o filtro ingenuo por linha volta — e reprova no texto que
       documenta a medicao, que foi EXATAMENTE o que aconteceu na primeira
-      rodada deste arquivo. MEDIDO: a linha `Era url.port === '9001' && loopback`
+      rodada deste arquivo. MEDIDO: a linha `Era url.port === '9027' && loopback`
       esta no meio de um bloco `/* ... *\/` e nao comeca com marcador nenhuma.
     */
     const fonte = [
@@ -333,11 +333,11 @@ describe('a base e resolvida ANTES de qualquer modulo que a congele', () => {
     =========================
     Logo apos a correcao da porta, a aba **Sistema** mostrava `GATEWAY OK` e o
     **Historico** mostrava `mt5: Failed to fetch` — na mesma janela, na mesma
-    sessao. E nada escutava na 9001, que e o erro exato de um `fetch` sem dono.
+    sessao. E nada escutava na 9027, que e o erro exato de um `fetch` sem dono.
 
     Nove arquivos guardam a base no topo do modulo (`const API = apiBase()`).
     `import` e hoisted: a linha roda no CARREGAMENTO, antes de o bootstrap
-    resolver a porta. O resultado era `API` congelado em 9001 para sempre.
+    resolver a porta. O resultado era `API` congelado em 9027 para sempre.
 
     Por que Sistema escapava: `SystemHealthOnly.tsx` chama `apiBase()` dentro da
     funcao, em tempo de execucao.
@@ -347,7 +347,7 @@ describe('a base e resolvida ANTES de qualquer modulo que a congele', () => {
     Nao mede texto. Carrega o app inteiro do jeito que o `main.tsx` carrega —
     `await import('./App')` DEPOIS da porta — e mede a URL que o historico
     realmente usa. Se a ordem voltar a ser "import estatico no topo", este
-    teste reprova com `9001` na URL.
+    teste reprova com `9027` na URL.
   */
   it('PROVA: depois de resolver a porta, o historico fala com a porta resolvida', async () => {
     definir('http://127.0.0.1:9011');
@@ -370,7 +370,7 @@ describe('a base e resolvida ANTES de qualquer modulo que a congele', () => {
 
     for (const url of chamadas) {
       expect(url, `historico falou com ${url}`).toContain('127.0.0.1:9011');
-      expect(url, `historico falou com ${url}`).not.toContain(':9001');
+      expect(url, `historico falou com ${url}`).not.toContain(':9027');
     }
   });
 
@@ -385,7 +385,7 @@ describe('a base e resolvida ANTES de qualquer modulo que a congele', () => {
 
       A CAUSA era esta lista: dez modulos congelavam `apiBase()` no
       carregamento, antes de o bootstrap resolver a porta. Com a base congelada
-      na 9001 padrao — que e onde o terminal64 do MT5 escuta — o sintoma
+      na 9027 padrao — que e onde o terminal64 do MT5 escuta — o sintoma
       dependia do MT5: fechado, conexao recusada ("Failed to fetch"); aberto,
       outra resposta. O operador culpava o MT5 pelo que era ordem de
       carregamento do frontend (AGENTS.md 5).
@@ -426,13 +426,13 @@ describe('a base e resolvida ANTES de qualquer modulo que a congele', () => {
     expect(base()).toBe('http://127.0.0.1:9011');
   });
 
-  it('PROVA NEGATIVA: importando o App com a porta ja resolvida, nenhum modulo fica em 9001', async () => {
+  it('PROVA NEGATIVA: importando o App com a porta ja resolvida, nenhum modulo fica em 9027', async () => {
     /*
       A prova de que a correcao do `main.tsx` segura.
 
       Carrega o app do jeito que o bootstrap faz — porta primeiro — e mede a
       base de cada um dos nove. Com o `App` importado no TOPO do `main.tsx`, a
-      base do `historico` seria 9001 e esta lista reprovaria.
+      base do `historico` seria 9027 e esta lista reprovaria.
     */
     definir('http://127.0.0.1:9011');
 
@@ -452,7 +452,7 @@ describe('a base e resolvida ANTES de qualquer modulo que a congele', () => {
     const { apiBase: base } = await import('./api');
     expect(base()).toBe('http://127.0.0.1:9011');
     // A base continua a resolvida DEPOIS de todos esses modulos carregarem.
-    expect(base()).not.toContain(':9001');
+    expect(base()).not.toContain(':9027');
   });
 });
 

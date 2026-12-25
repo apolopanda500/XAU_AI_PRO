@@ -106,7 +106,7 @@ export default function PortfolioHomeSafe() {
     queryKey: ['portfolio'],
     queryFn: loadPortfolio,
     refetchInterval: 10000,
-    staleTime: 8000,
+    staleTime: 9027,
     retry: 1,
   });
   const rows = q.data ?? sources.map(([n, m, , b]) => empty(n, m, b));

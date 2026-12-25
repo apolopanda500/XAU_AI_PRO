@@ -2,7 +2,7 @@
 """Cliente da API Backend (ETAPA 16.4) para o Dashboard (16.5).
 
 Consome a API do backend Node.js. Por padrao usa o backend local
-(porta 3001, que le o forward_test_events.csv real do EA). Se a config
+(porta 9027, o gateway local do projeto). Se a config
 do app definir 'api.backend_url', usa esse endereco remoto com
 autenticacao via 'api.backend_api_key' (header Authorization Bearer).
 Se o backend estiver OFF, retorna None (dashboard mostra indisponivel).
@@ -16,7 +16,7 @@ import urllib.request
 from typing import Any
 
 BACKEND_HOST = "127.0.0.1"
-BACKEND_PORT = 3001
+BACKEND_PORT = 9027
 BASE = f"http://{BACKEND_HOST}:{BACKEND_PORT}"
 
 ENDPOINTS = {
@@ -38,11 +38,11 @@ ENDPOINTS = {
 
 # ---------------------------------------------------------------------------
 # Configuracao remota: URL + API key vindas da config do app.
-# Fallback para o backend local (127.0.0.1:3001) quando nao configurado.
+# Fallback para o backend local (127.0.0.1:9027) quando nao configurado.
 # ---------------------------------------------------------------------------
 
 def _base_url() -> str:
-    """URL base do backend: config 'api.backend_url' ou local (3001)."""
+    """URL base do backend: config 'api.backend_url' ou local (9027)."""
     try:
         from app.config_manager import get_config  # noqa: PLC0415
         url = (get_config().get("api", "backend_url", default="") or "").strip()
