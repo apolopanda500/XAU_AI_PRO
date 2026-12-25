@@ -5114,7 +5114,7 @@ dependencies = [
 
 [[package]]
 name = "xau-ai-pro-desktop"
-version = "1.2.197"
+version = "1.2.198"
 dependencies = [
  "dirs",
  "getrandom 0.4.3",
