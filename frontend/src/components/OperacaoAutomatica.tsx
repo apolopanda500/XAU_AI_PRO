@@ -39,6 +39,7 @@ import { valorDoNivel, nivelParaValor, contratoUtilizavel, SEM_CONTRATO } from '
 import { useCatalogoAtivos } from '../hooks/useCatalogoAtivos';
 import SeletorModelo from './SeletorModelo';
 import { useInferenciaIA } from '../hooks/useAICommunication';
+import { AutoActivationDiagnostic } from './AutoActivationDiagnostic';
 
 /**
  * OS LIMITES QUE O MOTOR JA ACEITA E QUE NAO TINHAM BOTÃO.
@@ -1172,6 +1173,16 @@ export default function OperacaoAutomatica({
         </div>
         )}
       </div>
+
+      <AutoActivationDiagnostic
+        symbol={simbolo}
+        timeframe={timeframe}
+        broker={broker}
+        market={market}
+        lotOrRiskSet={Boolean(String(lote || '').trim() || String(limites.risco_por_trade_pct || '').trim())}
+        modelReady={Boolean((auto as Record<string, unknown> | undefined)?.model_ready ?? (auto as Record<string, unknown> | undefined)?.modelo_disponivel ?? false)}
+        lastGatewayError={/erro|falh|indispon|recusad|http\s*[45]/i.test(status) ? status : ''}
+      />
 
       {/*
         O MODELO, DENTRO DA OPERAÇÃO AUTOMÁTICA (05/10/2026).
