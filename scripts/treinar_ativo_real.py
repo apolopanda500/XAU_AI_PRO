@@ -50,12 +50,15 @@ def treinar_simbolo_mt5(symbol: str, timeframes: list[str], bars: int = 3000) ->
     if not mt5.initialize():
         raise RuntimeError(f"Falha ao conectar no MT5: {mt5.last_error()}")
 
+    import time
+
     broker_sym = para_corretora("mt5", sym_clean)
     # tenta resolver no market watch (inclui sufixos/invertidos)
     resolved = resolver_simbolo_mt5(mt5, broker_sym)
     if resolved:
         broker_sym = resolved
     mt5.symbol_select(broker_sym, True)
+    time.sleep(0.5)
 
     tf_map = {
         "M1": mt5.TIMEFRAME_M1,
@@ -76,7 +79,11 @@ def treinar_simbolo_mt5(symbol: str, timeframes: list[str], bars: int = 3000) ->
             relatorio[tf] = {"ok": False, "error": f"Timeframe {tf} nao suportado"}
             continue
 
-        rates = mt5.copy_rates_from_pos(broker_sym, mt5_tf, 0, bars)
+        rates = None
+        for tentativa_bars in [bars, 1000, 600]:
+            rates = mt5.copy_rates_from_pos(broker_sym, mt5_tf, 0, tentativa_bars)
+            if rates is not None and len(rates) >= 500:
+                break
         if rates is None or len(rates) < 500:
             relatorio[tf] = {"ok": False, "error": f"Candles insuficientes para {broker_sym} {tf}", "broker_symbol": broker_sym}
             continue
