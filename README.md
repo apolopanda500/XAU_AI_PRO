@@ -137,7 +137,28 @@ página, em GitHub Pages.
 | [`AGENTS.md`](AGENTS.md) | regras de trabalho para agentes e contribuidores |
 | [`CHANGELOG.md`](CHANGELOG.md) | histórico de versões |
 
+## Desenvolvedor
+
+**Henrique de Carvalho (@apolopanda500)** — Desenvolvedor Principal · Engenharia
+Quantitativa & Sistemas · Rio de Janeiro, RJ — Brasil
+
+| Canal | Contato |
+|---|---|
+| GitHub Oficial | <https://github.com/apolopanda500> |
+| Repositório Principal | <https://github.com/apolopanda500/XAU_AI_PRO> |
+| Downloads & Releases | <https://github.com/apolopanda500/XAU_AI_PRO/releases> |
+| Portal Web Oficial | <https://apolopanda500.github.io/XAU_AI_PRO/> |
+| E-mail Técnico | <rickjax1234@gmail.com> |
+| Contato Direto | (21) 98315-8911 · <tel:+5521983158911> |
+
+Os mesmos dados vivem em `frontend/src/config/developerProfile.ts` e alimentam o
+cartão institucional da aba Sistema, o instalador e a documentação pública.
+
 ## Licença
 
-Copyright 2026, APOLOPANDA500. Todos os direitos reservados. O uso é regido por
+Copyright 2026, Henrique de Carvalho (@apolopanda500). Todos os direitos reservados. O uso é regido por
 [`EULA.txt`](EULA.txt); este repositório não é software de código aberto.
+
+
+---
+**Desenvolvedor:** Henrique de Carvalho (@apolopanda500) · rickjax1234@gmail.com · (21) 98315-8911 · https://github.com/apolopanda500/XAU_AI_PRO

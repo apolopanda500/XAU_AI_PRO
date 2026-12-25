@@ -215,3 +215,216 @@
     text-align: right;
   }
 }
+
+/* ==========================================================================
+   CARTAO INSTITUCIONAL DE AUTORIA (aba Sistema)
+   ========================================================================== */
+.dev-brand-card {
+  border: 1px solid color-mix(in srgb, #f59e0b 35%, transparent);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 0 0 12px;
+  background: linear-gradient(145deg, var(--surface, #0b1120) 0%, var(--bg, #050810) 100%);
+  color: var(--text, #f8fafc);
+}
+
+.dev-brand-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dev-brand-emblem {
+  flex: 0 0 auto;
+}
+
+.dev-brand-ident {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dev-brand-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dev-brand-title-row h2 {
+  margin: 0;
+  font-size: 14px !important;
+  color: var(--text, #f8fafc);
+}
+
+.dev-brand-versao {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #f59e0b 40%, transparent);
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #f59e0b;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dev-brand-role {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted, #94a3b8);
+}
+
+.dev-brand-author {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+}
+
+.dev-brand-author strong {
+  color: #f59e0b;
+}
+
+.dev-brand-author span {
+  color: var(--muted, #94a3b8);
+}
+
+.dev-brand-meta {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted, #94a3b8);
+  overflow-wrap: anywhere;
+}
+
+.dev-brand-seals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dev-brand-seal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, #1e293b);
+  border-radius: 8px;
+  background: var(--bg, #070b14);
+  min-width: 0;
+}
+
+.dev-brand-seal-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.dev-brand-seal-desc {
+  font-size: 11px;
+  color: var(--muted, #94a3b8);
+  overflow-wrap: anywhere;
+}
+
+.dev-brand-channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.dev-brand-channel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border, #1e293b);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface, #0f172a) 75%, transparent);
+  color: var(--text, #f8fafc);
+  text-decoration: none;
+}
+
+.dev-brand-channel:hover,
+.dev-brand-channel:focus-visible {
+  border-color: color-mix(in srgb, #f59e0b 50%, transparent);
+}
+
+.dev-brand-channel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: #38bdf8;
+}
+
+.dev-brand-channel-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dev-brand-channel-label {
+  font-size: 10px;
+  color: var(--muted, #94a3b8);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dev-brand-channel-value {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.dev-brand-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--muted, #94a3b8) 18%, transparent);
+  font-size: 11px;
+  color: var(--muted, #94a3b8);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .dev-brand-card {
+    padding: 10px;
+    margin-bottom: 10px;
+  }
+
+  .dev-brand-head {
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .dev-brand-emblem {
+    width: 36px;
+    height: 36px;
+  }
+
+  .dev-brand-seals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .dev-brand-seal {
+    padding: 6px 8px;
+  }
+
+  .dev-brand-channels {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .dev-brand-channel {
+    padding: 6px;
+  }
+
+  .dev-brand-footer {
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+}

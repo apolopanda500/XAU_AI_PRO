@@ -16,6 +16,7 @@ import PortfolioHome from './components/tabs/PortfolioHomeSafe';
 import RobotTabs from './components/RobotTabs';
 import HistoryTab from './components/tabs/HistoryTab';
 import SystemHealth from './components/SystemHealthOnly';
+import { DeveloperAndBrandCard } from './components/DeveloperAndBrandCard';
 import MobileBottomNav from './components/MobileBottomNav';
 import SettingsCore from './components/SettingsCore';
 import ExitAppButton from './components/ExitAppButton';
@@ -39,7 +40,12 @@ function renderActiveTab(tab: TabType): ReactNode {
       return <HistoryTab />;
     case 'system':
       // A Central de Comandos vive SOMENTE na sub-aba Risco do Robô.
-      return <SystemHealth />;
+      return (
+        <>
+          <DeveloperAndBrandCard />
+          <SystemHealth />
+        </>
+      );
     case 'settings':
       return (
         <>
