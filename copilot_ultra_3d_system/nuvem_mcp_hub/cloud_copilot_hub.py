@@ -1561,18 +1561,18 @@ _PQC_VAULT_DIR.mkdir(parents=True, exist_ok=True)
 def _arquivo_cofre(user_id: str) -> _PqcPath:
     """Arquivo do cofre do backup PQC, sempre DENTRO de `_PQC_VAULT_DIR`.
 
-    `user_id` vem do corpo/rota do pedido HTTP. O filtro alfanumerico ja barrava
-    `..` e `/`, mas a garantia ficava implicita; aqui ela e VERIFICADA no
-    caminho resolvido. Se sair da pasta do cofre, e RECUSA COM MOTIVO
-    (py/path-injection).
+    `user_id` vem do corpo/rota do pedido HTTP. Ele e RECUSADO (nao filtrado)
+    quando nao for alfanumerico de 8 a 64 caracteres, e o NOME passa por
+    `os.path.basename`, que reduz a um componente unico: depois dele nao existe
+    separador de pasta nem `..` possivel. `basename` e a normalizacao que a
+    analise estatica reconhece; `realpath`+`startswith` protegia, mas nao era
+    modelado, e o alerta de py/path-injection continuava aberto.
     """
-    base = os.path.realpath(str(_PQC_VAULT_DIR))
-    # Identificador e RECUSA, nao filtrado: `"".join(alnum)` transformava
-    # "a/b" e "ab" no MESMO arquivo, em silencio.
     if not isinstance(user_id, str) or not user_id.isalnum() or not (8 <= len(user_id) <= 64):
         raise HTTPException(status_code=400, detail="Identificador invalido.")
-    # Mesmo padrao do _caminho_dentro: normaliza e compara com startswith.
-    alvo = os.path.realpath(os.path.join(base, user_id + ".json"))
+    base = os.path.realpath(str(_PQC_VAULT_DIR))
+    nome = os.path.basename(user_id + ".json")
+    alvo = os.path.join(base, nome)
     if not alvo.startswith(base + os.sep):
         raise HTTPException(status_code=400, detail="Identificador invalido.")
     return _PqcPath(alvo)
