@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAppStore, type TabType } from './hooks/useAppStore';
 import { useTheme } from './hooks/useTheme';
@@ -19,11 +19,38 @@ import SystemHealth from './components/SystemHealthOnly';
 import { DeveloperAndBrandCard } from './components/DeveloperAndBrandCard';
 import { CommandTerminalTab } from './components/CommandTerminalTab';
 import { SecurityVaultPanel } from './components/SecurityVaultPanel';
+import { MobileSubNavPills, type SubPageOption } from './components/MobileSubNavPills';
 import MobileBottomNav from './components/MobileBottomNav';
 import SettingsCore from './components/SettingsCore';
 import ExitAppButton from './components/ExitAppButton';
 import EconomicCalendarTab from './components/tabs/EconomicCalendarTab';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+
+const SYSTEM_SUBPAGES: SubPageOption[] = [
+  { id: 'terminal', label: 'Terminal & Bots' },
+  { id: 'telemetria', label: 'Telemetria Real' },
+  { id: 'cofre', label: 'Conexões, Cofre & Autor' },
+];
+
+function SystemWorkspace() {
+  const [sub, setSub] = useState('terminal');
+  const selectedSymbol = useAppStore((s) => s.selectedSymbol || '');
+  return (
+    <>
+      <MobileSubNavPills options={SYSTEM_SUBPAGES} activeId={sub} onSelect={setSub} />
+      {sub === 'terminal' && (
+        <CommandTerminalTab activeSymbol={selectedSymbol} activeTimeframe={''} />
+      )}
+      {sub === 'telemetria' && <SystemHealth />}
+      {sub === 'cofre' && (
+        <>
+          <SecurityVaultPanel />
+          <DeveloperAndBrandCard />
+        </>
+      )}
+    </>
+  );
+}
 
 function renderActiveTab(tab: TabType): ReactNode {
   switch (tab) {
@@ -41,15 +68,7 @@ function renderActiveTab(tab: TabType): ReactNode {
     case 'history':
       return <HistoryTab />;
     case 'system':
-      // A Central de Comandos vive SOMENTE na sub-aba Risco do Robô.
-      return (
-        <>
-          <DeveloperAndBrandCard />
-          <SystemHealth />
-          <SecurityVaultPanel />
-          <CommandTerminalTab activeSymbol={useAppStore.getState().selectedSymbol || ''} activeTimeframe={''} />
-        </>
-      );
+      return <SystemWorkspace />;
     case 'settings':
       return (
         <>

@@ -66,7 +66,7 @@ export default function CopilotCommandBar() {
           aria-label="Comando do copiloto"
         />
         <button type="button" className="btn" onClick={() => void enviar(false)} disabled={busy || !comando.trim()}>
-          {busy ? 'Enviando...' : 'Enviar'}
+          {busy ? 'Enviando…' : 'Enviar'}
         </button>
         {confirmar && (
           <button type="button" className="btn danger" onClick={() => void enviar(true)} disabled={busy}>

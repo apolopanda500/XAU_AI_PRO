@@ -19,6 +19,8 @@ const TODOS_DESLIGADOS = {
   sma: false,
   bollinger: false,
   vwap: false,
+  vwapBands: false,
+  liquidityRadar: false,
   rsi: false,
   macd: false,
   stoch: false,
