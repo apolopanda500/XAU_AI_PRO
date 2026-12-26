@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Permite tráfego HTTP apenas para localhost (127.0.0.1 / localhost).
+  Qualquer outro host continua exigindo HTTPS (comportamento padrão seguro).
+  Usado para o teste local E2E do AlwaysOnlineLiveEngine + Hub FastAPI.
+-->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

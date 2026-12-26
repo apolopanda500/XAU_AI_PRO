@@ -44,6 +44,7 @@ import {
 } from '../../lib/historicoGrafico';
 import type { LinhaOrdem } from '../../lib/ordemGrafico';
 import { mercadoCanonico } from '../../lib/mercadoCanonico';
+import { EaChartHud, type EaLiveHudState } from './EaChartHud';
 
 /*
   A JANELA DE TEMPOS, E ELA QUE O MT5 ACEITA (09/10/2026)
@@ -86,6 +87,12 @@ type PriceChartProps = {
   loading?: boolean;
   error?: string;
   sourceLabel?: string;
+  /**
+   * Estado ao vivo para o HUD estilo MT5 (cantinho superior esquerdo do
+   * grafico). So leitura: o HUD mostra o que a corretora/gateway esta
+   * dizendo agora.
+   */
+  hud?: EaLiveHudState | null;
   // Marcadores de sinal do modelo (BUY abaixo da barra, SELL acima).
   // Tempo em segundos (mesma base dos candles) e texto curto com a
   // confianca — o operador ve ONDE o modelo decidiu, nao so o numero.
@@ -598,6 +605,7 @@ export default function PriceChart({
   loading = false,
   error = '',
   sourceLabel,
+  hud = null,
   markers = [],
   lines = [],
   precoAoVivo = null,
@@ -2450,7 +2458,13 @@ useEffect(() => {
   }, [chartReady, ordem, modoOrdem, onMoverLinhaOrdem, onRemoverLinha, tipoGrafico, seriesAtivo]);
 
   return (
-    <div className="card compact-card price-chart" ref={wrapRef} aria-busy={loading}>
+    <div
+      className="card compact-card price-chart"
+      ref={wrapRef}
+      aria-busy={loading}
+      style={{ position: 'relative' }}
+    >
+      {hud ? <EaChartHud state={hud} /> : null}
       <div className="section-head">
         <div>
           <h2>{symbol || 'Selecione um ativo'}</h2>

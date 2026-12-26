@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.seuprojeto.copilot">
+
+    <!-- Permissoes de Sobreposicao, Rede, Voz, Bateria 24/7 e Vibracao -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Localizacao precisa e aproximada -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Camera / lanterna -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Armazenamento completo e midia (Android 10 a 15+) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Fecha apps de verdade (processo morto), não só por cima -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <!-- Necessario para detectar/abrir apps de videos-recompensas instalados (Android 11+) -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
+    <!-- Visibilidade de pacotes (fallback caso QUERY_ALL_PACKAGES seja filtrado) -->
+    <queries>
+        <package android:name="com.kwai.video" />
+        <package android:name="com.kwai.video.lite" />
+        <package android:name="com.kwai" />
+        <package android:name="com.bucks.drama.earn" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.smile.gifmaker" />
+        <package android:name="com.likee.video" />
+        <package android:name="com.snackvideo" />
+        <package android:name="com.yotadata" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".CopilotApplication"
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher_custom"
+        android:roundIcon="@drawable/ic_launcher_custom"
+        android:label="Copilot Ultra 3D • HC"
+        android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
+
+        <!-- Tela de Primeiro Acesso (Wizard de Permissoes) -->
+        <activity
+            android:name=".OnboardingWizardActivity"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
+        <!-- Dashboard de métricas -->
+        <!-- Tela Inicial de Segurança (Login / Criar Conta) - mantida, mas não é mais launcher -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- Dashboard de métricas -->
+        <activity android:name=".DashboardActivity" android:exported="false" />
+        <!-- Histórico de ações -->
+        <activity android:name=".HistoryActivity" android:exported="false" />
+        <!-- Tela Principal (entrada direta) -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Servico Flutuante 3D Imortal (24/7) -->
+        <service
+            android:name=".MascotOverlayService"
+            android:foregroundServiceType="specialUse|microphone"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Flutuante 3D assistente pessoal e automacao de interface" />
+        </service>
+
+        <!-- Servico de Olhos, Maos (Anti-Anuncio) e Kill-Switch de Volume -->
+        <service
+            android:name=".CopilotAccessibilityService"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <!-- Ressurreicao Automatica ao Ligar/Reiniciar o Celular
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.RECEIVE_BOOT_COMPLETED">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+        -->
+
+        <!-- Alarme periodico: revive o mascote e vira o dia 00:00 (Sao Paulo) -->
+        <receiver
+            android:name=".ReviveReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <receiver
+            android:name=".automation.engine.NotificationCommandReceiver"
+            android:exported="false" />
+
+    </application>
+</manifest>

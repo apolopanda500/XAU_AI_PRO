@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+
+    <path android:fillColor="#101B2E" android:pathData="M32,32m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+    <path android:strokeColor="#38BDF8" android:strokeWidth="2" android:fillColor="#00000000" android:pathData="M32,32m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0" />
+    <path android:strokeColor="#38BDF8" android:strokeWidth="2.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M32,10 L32,16" />
+    <path android:fillColor="#FBBF24" android:pathData="M32,8.5m-2.3,0a2.3,2.3 0,1 1,4.6 0a2.3,2.3 0,1 1,-4.6 0" />
+    <path android:fillColor="#18273D" android:strokeColor="#38BDF8" android:strokeWidth="1.8" android:pathData="M20,17 L44,17 Q48,17 48,21 L48,40 Q48,44 44,44 L20,44 Q16,44 16,40 L16,21 Q16,17 20,17 Z" />
+    <path android:fillColor="#0B1220" android:pathData="M20,23 L44,23 Q46,23 46,25 L46,35 Q46,37 44,37 L20,37 Q18,37 18,35 L18,25 Q18,23 20,23 Z" />
+    <path android:fillColor="#38BDF8" android:pathData="M25.5,30m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#38BDF8" android:pathData="M38.5,30m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M24.5,29m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M37.5,29m-1,0a1,1 0,1 1,2 0a1,1 0,1 1,-2 0" />
+    <path android:strokeColor="#94A3B8" android:strokeWidth="1.6" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M26,41 L38,41" />
+    <path android:fillColor="#16263B" android:strokeColor="#38BDF8" android:strokeWidth="1.6" android:pathData="M23,46 L41,46 Q45,46 45,49 L45,53 Q45,56 42,56 L22,56 Q19,56 19,53 L19,49 Q19,46 23,46 Z" />
+    <path android:fillColor="#FBBF24" android:pathData="M32,51m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
+
+</vector>

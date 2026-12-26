@@ -1,0 +1,369 @@
+/* Copilot 3D - painel dentro da aba de Inteligencia Artificial.
+   Escopo estrito em .c3d-* para nao vazar estilo no resto do app. */
+
+.c3d-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.06), rgba(16, 185, 129, 0.03));
+}
+
+.c3d-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.c3d-identidade {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.c3d-identidade h4 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.c3d-sub {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--muted, #9aa4b2);
+}
+
+/* Avatar 3D em CSS puro: esferas e aneis girando. E enfeite (aria-hidden). */
+.c3d-avatar {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  perspective: 220px;
+}
+
+.c3d-nucleo {
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #bae6fd 0%, #38bdf8 42%, #0369a1 100%);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.65), inset -3px -4px 8px rgba(0, 0, 0, 0.35);
+}
+
+.c3d-anel {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(56, 189, 248, 0.65);
+  transform-style: preserve-3d;
+  animation: c3d-girar 6s linear infinite;
+}
+
+.c3d-anel-a {
+  border-color: rgba(56, 189, 248, 0.7);
+  transform: rotateX(66deg);
+}
+
+.c3d-anel-b {
+  inset: 7px;
+  border-color: rgba(16, 185, 129, 0.7);
+  animation-duration: 4.5s;
+  animation-direction: reverse;
+  transform: rotateY(66deg);
+}
+
+@keyframes c3d-girar {
+  from {
+    transform: rotateX(66deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(66deg) rotateZ(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c3d-anel {
+    animation: none;
+  }
+}
+
+.c3d-selos {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.c3d-selo {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.c3d-selo.c3d-ok {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.c3d-selo.c3d-erro {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.c3d-selo.c3d-neutro {
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.4);
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.c3d-aviso {
+  padding: 8px 10px;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.08);
+  color: #fcd34d;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.c3d-dica {
+  margin-top: 4px;
+  color: #fde68a;
+  font-size: 11.5px;
+}
+
+.c3d-dica code {
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.c3d-resumo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.c3d-metrica {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.c3d-metrica span {
+  font-size: 11px;
+  color: var(--muted, #9aa4b2);
+}
+
+.c3d-metrica strong {
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.c3d-metrica small {
+  font-size: 10.5px;
+  color: var(--muted, #9aa4b2);
+}
+
+.c3d-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.c3d-bloco {
+  padding: 10px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.14);
+  min-width: 0;
+}
+
+.c3d-bloco h5,
+.c3d-form h5 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted, #9aa4b2);
+}
+
+.c3d-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.c3d-item {
+  padding: 7px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.05);
+  font-size: 11.5px;
+}
+
+.c3d-item-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.c3d-linha {
+  margin: 1px 0;
+  color: var(--muted, #9aa4b2);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.c3d-vazio {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted, #9aa4b2);
+}
+
+.c3d-historico .c3d-item-linha {
+  display: grid;
+  grid-template-columns: 118px 96px 1fr;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.c3d-hora,
+.c3d-hora + .c3d-tipo {
+  font-size: 10.5px;
+  color: var(--muted, #9aa4b2);
+  white-space: nowrap;
+}
+
+.c3d-tipo {
+  font-weight: 700;
+  color: #7dd3fc;
+  font-size: 10.5px;
+}
+
+.c3d-detalhe {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+@media (max-width: 640px) {
+  .c3d-historico .c3d-item-linha {
+    grid-template-columns: 1fr;
+    gap: 1px;
+  }
+}
+
+.c3d-form {
+  padding: 10px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.c3d-campos {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(180px, 2fr);
+  gap: 8px;
+}
+
+.c3d-campos label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted, #9aa4b2);
+}
+
+.c3d-campos input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--line, #2a2f3a);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-size: 12px;
+}
+
+.c3d-campos input:focus {
+  outline: none;
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+.c3d-campos input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.c3d-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.c3d-botao {
+  padding: 5px 12px;
+  border: 1px solid #38bdf8;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.16);
+  color: #e0f2fe;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.c3d-botao:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.28);
+}
+
+.c3d-botao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.c3d-botao-sec {
+  border-color: rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.1);
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.c3d-retorno {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: #7dd3fc;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .c3d-campos {
+    grid-template-columns: 1fr;
+  }
+}

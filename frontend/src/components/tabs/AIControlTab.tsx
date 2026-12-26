@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { HelpTooltip } from '../../components/HelpTooltip';
 import CopilotPanel from '../../components/CopilotPanel';
+import Copilot3DPanel from '../../components/Copilot3DPanel';
 import '../copilot.css';
 import { useAppStore } from '../../hooks/useAppStore';
 import {
@@ -59,7 +60,7 @@ export default function AIPanel() {
   // modelo treinado); 'copiloto' e a conversa sobre o codigo do EA. Os dois
   // coexistem em vez de se substituirem — um responde "o que o modelo diz
   // agora", o outro responde "por que o codigo esta assim".
-  const [aba, setAba] = useState<'modelo' | 'copiloto'>('modelo');
+  const [aba, setAba] = useState<'modelo' | 'copiloto' | 'copilot3d'>('modelo');
 
   const [modelos, setModelos] = useState<ModeloTreinado[]>([]);
   const [cpuThreads, setCpuThreads] = useState(0);
@@ -140,6 +141,7 @@ export default function AIPanel() {
             comportamento correto — desligar a inferencia nao deve apagar a
             ferramenta de diagnostico do codigo. */}
         <CopilotPanel />
+        <Copilot3DPanel />
       </div>
     );
   }
@@ -175,10 +177,21 @@ export default function AIPanel() {
         >
           Copiloto
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={aba === 'copilot3d'}
+          className={`copilot-tab ${aba === 'copilot3d' ? 'on' : ''}`}
+          onClick={() => setAba('copilot3d')}
+        >
+          Copilot 3D
+        </button>
       </div>
 
       {aba === 'copiloto' ? (
         <CopilotPanel />
+      ) : aba === 'copilot3d' ? (
+        <Copilot3DPanel />
       ) : (
         <>
           {/* Seleção de modelo: o operador escolhe o artefato e vê as métricas reais. */}

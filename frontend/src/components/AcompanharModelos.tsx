@@ -16,6 +16,7 @@ import { useCatalogoAtivos } from '../hooks/useCatalogoAtivos';
 import { useUniversalAccount } from '../hooks/queries';
 import { escopoAtivo as contaAtiva } from '../lib/escopoAtivo';
 import { TIMEFRAMES } from './charts/PriceChart';
+import type { EaLiveHudState } from './charts/EaChartHud';
 
 // Acompanhar os modelos operando, ao vivo e com seguranca.
 //
@@ -808,14 +809,71 @@ const [periodoDoGrafico, setPeriodoDoGrafico] = useState<string>('');
       const sl = Number(p.sl);
       const tp = Number(p.tp);
       const ticket = (p.ticket ?? '') as number | string;
-      if (Number.isFinite(abertura)) lista.push({ price: abertura, color: '#4f7cff', title: 'entrada' });
+      if (Number.isFinite(abertura)) lista.push({ price: abertura, color: '#38bdf8', title: 'IN' });
       if (Number.isFinite(sl) && sl > 0)
-        lista.push({ price: sl, color: '#ef4444', title: `SL ${ticket}`, ticket, kind: 'sl' });
+        lista.push({ price: sl, color: '#ef4444', title: 'SL', ticket, kind: 'sl' });
       if (Number.isFinite(tp) && tp > 0)
-        lista.push({ price: tp, color: '#22c55e', title: `TP ${ticket}`, ticket, kind: 'tp' });
+        lista.push({ price: tp, color: '#10b981', title: 'TP', ticket, kind: 'tp' });
     }
     return lista;
   }, [posicoes, simbolo]);
+
+  /*
+    HUD AO VIVO ESTILO MT5 (EaChartHud)
+    ====================================
+    Todo valor vem do estado real: cotacao (digits/spread), motor (auto.ativo),
+    sinal do modelo (useSinaisModelo), posicao aberta no par (posicoes) e
+    moeda da conta. Sem cotacao/posicao/sinal, o campo fica vazio em vez de
+    inventar numero.
+  */
+  const hud = useMemo((): EaLiveHudState | null => {
+    if (!simbolo) return null;
+    const quote = cotacaoViva;
+    const pos =
+      (posicoes as Array<Record<string, unknown>>).find(
+        (p) => String(p.symbol ?? '').toUpperCase() === simbolo,
+      ) ?? null;
+    const sideRaw = pos ? String(pos.side ?? '').toUpperCase() : '';
+    const positionSide: 'BUY' | 'SELL' | 'NONE' =
+      sideRaw === 'SELL' ? 'SELL' : sideRaw === 'BUY' ? 'BUY' : 'NONE';
+    const numero = (v: unknown): number | null => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const sinalAtual = sinais.length > 0 ? sinais[0] : null;
+    const digits = quote
+      ? Number(quote.digits ?? 0)
+      : ficha?.digits != null
+        ? Number(ficha.digits)
+        : 0;
+    const conta = contaQ.data?.account as Record<string, unknown> | undefined;
+    return {
+      symbol: simbolo,
+      timeframe: tempoEscolhido,
+      digits: Number.isFinite(digits) ? digits : 0,
+      eaActive: Boolean(auto?.ativo),
+      signal: sinalAtual ? sinalAtual.signal : 'NEUTRAL',
+      confidencePct:
+        sinalAtual && sinalAtual.confidence !== null ? sinalAtual.confidence : null,
+      spreadPoints: quote ? numero(quote.spread) : null,
+      positionSide,
+      positionVolume: pos ? numero(pos.volume) : null,
+      floatingPnl: pos ? numero(pos.profit) : null,
+      currency: String(conta?.currency ?? ''),
+      entryPrice: pos ? numero(pos.open_price ?? pos.price_open) : null,
+      stopLoss: pos ? numero(pos.sl) : null,
+      takeProfit: pos ? numero(pos.tp) : null,
+    };
+  }, [
+    simbolo,
+    tempoEscolhido,
+    cotacaoViva,
+    posicoes,
+    sinais,
+    auto?.ativo,
+    ficha,
+    contaQ.data?.account,
+  ]);
 
   // Soltou a linha: aplica na hora (MT5 nao pergunta). Erro volta sozinho
   // no proximo refresh das posicoes — a linha mentirosa nao fica.
@@ -952,6 +1010,7 @@ const [periodoDoGrafico, setPeriodoDoGrafico] = useState<string>('');
           broker={broker as never}
         market={market as never}
         timeframe={tempoEscolhido as never}
+        hud={hud}
         onTimeframeChange={(periodo) => setPeriodoDoGrafico(String(periodo).toUpperCase())}
         candles={candles}
         markers={markers}

@@ -32,6 +32,7 @@ from backend import chart_attach
 from backend import ea_deploy
 from backend.mt5_gateway import _porta_gateway
 from backend import copilot
+from backend import copilot3d
 from backend import intent_log
 from backend import persistent_queue
 from backend import watchdog
@@ -1020,6 +1021,46 @@ async def copilot_perguntar(request: Request) -> JSONResponse:
     if len(pergunta) > 2000:
         return _send({"ok": False, "error": "pergunta longa demais (max 2000)"}, 400)
     return _send(copilot.perguntar(pergunta))
+
+
+# ---------------------------------------------------------------------------
+# Copilot 3D (bridge para o hub externo; mesma autenticacao do gateway)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/copilot3d/status")
+async def copilot3d_status() -> dict:
+    """Estado do hub Copilot 3D: configurado, token presente e /health."""
+    return await _read_call(copilot3d.status)
+
+
+@app.get("/api/copilot3d/snapshot")
+async def copilot3d_snapshot() -> JSONResponse:
+    """Leitura ao vivo do hub (dispositivos, fila, historico).
+
+    Sem hub/token configurado ou com o hub fora do ar devolve 503 com o
+    motivo no corpo JSON — a UI mostra a recusa em vez de inventar dados.
+    """
+    resultado = await _read_call(copilot3d.snapshot)
+    return _send(resultado, 200 if resultado.get("ok") else 503)
+
+
+@app.post("/api/copilot3d/comando")
+async def copilot3d_comando(request: Request) -> JSONResponse:
+    """Enfileira um comando para o mascote 3D no hub (nao e ordem de mercado)."""
+    try:
+        corpo = await request.json()
+    except Exception:
+        return _send({"ok": False, "invalid": True, "error": "corpo JSON invalido"}, 400)
+    if not isinstance(corpo, dict):
+        return _send({"ok": False, "invalid": True, "error": "corpo JSON invalido"}, 400)
+    comando = corpo.get("comando", "")
+    payload = corpo.get("payload", "")
+    resultado = await _read_call(copilot3d.enviar_comando, comando, payload)
+    if resultado.get("ok"):
+        return _send(resultado, 200)
+    if resultado.get("invalid"):
+        return _send(resultado, 400)
+    return _send(resultado, 503)
 
 
 @app.get("/api/ea/achados")

@@ -106,6 +106,13 @@ button:disabled {
   }
 }
 
+/* ==========================================================================
+   ESCALA UNICA E PADRONIZADA — TODAS AS PAGINAS, TEXTOS, NUMEROS E DESENHOS
+   ========================================================================== */
+:root {
+  --grafico-altura: clamp(320px, 48vh, 620px);
+}
+
 /* 7. ESCALA UNICA E PADRONIZADA (remocao de modos de leitura) */
 html, body, #root {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif !important;

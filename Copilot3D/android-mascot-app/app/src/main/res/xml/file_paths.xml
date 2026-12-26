@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="workspace_interno" path="." />
+    <cache-path name="cache_interno" path="." />
+    <external-files-path name="arquivos_externos_app" path="." />
+    <external-path name="armazenamento_publico" path="." />
+</paths>

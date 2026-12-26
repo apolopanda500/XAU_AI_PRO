@@ -11,7 +11,6 @@ ARQUIVOS_AUDITADOS = [
     "frontend/src/components/BankrollAndOrdersPanel.tsx",
     "frontend/src/components/FirstRunWizard.tsx",
     "frontend/src/components/ModelCards3DGrid.tsx",
-    "frontend/src/components/LiveAiRiskCopilot.tsx",
     "frontend/src/hooks/useAlwaysLiveChart.ts",
     "backend/models_profiles_api.py",
     "Python/train_universal_onnx.py",

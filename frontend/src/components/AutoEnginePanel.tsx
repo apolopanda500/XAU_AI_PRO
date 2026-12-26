@@ -22,6 +22,7 @@
 // ficaria com o motor "ligado" que nunca opera.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiBase } from '../lib/api';
+import { AutoActivationDiagnostic } from './AutoActivationDiagnostic';
 import { notify } from '../lib/notify';
 import { useAutoState } from '../hooks/queries';
 import { corDaOperacao } from '../lib/historicoMt5';
@@ -139,6 +140,7 @@ const ZERO: Limites = {
 };
 const [limites, setLimites] = useState<Limites>({ ...ZERO });
   const [status, setStatus] = useState('');
+  const [erroMotor, setErroMotor] = useState('');
   const [ocupado, setOcupado] = useState(false);
   // 'auto' = o motor decide; 'manual' = o operador decide. Uma mao por vez.
   // O modo nasce do motor ligado: se ele ja estava operando, o operador esta
@@ -286,7 +288,10 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
   // Sem poll proprio: `useAutoState` ja refetcha a cada 5s, junto com o Mini
   // Terminal. Aqui so traduzimos a falha em texto para o operador.
   useEffect(() => {
-    if (autoQ.isError && !estado) setStatus('Gateway indisponivel');
+    if (autoQ.isError && !estado) {
+      setStatus('Gateway indisponivel');
+      setErroMotor('Gateway indisponivel');
+    }
   }, [autoQ.isError, estado]);
 
   const enviar = async (caminho: string, corpo?: Record<string, unknown>) => {
@@ -306,6 +311,7 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
         motivo?: string;
       };
       if (r.ok && d.ok !== false) {
+        setErroMotor('');
         // Três rotinas, três frases: aplicar config nao liga o motor, ligar
         // nao configura, desligar nao mexe nos limites.
         if (caminho === '/api/auto/config') {
@@ -321,12 +327,15 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
       } else {
         const motivo = d.error || d.motivo || `HTTP ${r.status}`;
         setStatus(motivo);
+        setErroMotor(motivo);
         void notify('Recusado', motivo);
       }
       await autoQ.refetch();
       return true;
     } catch (e) {
-      setStatus(`Gateway indisponivel: ${e instanceof Error ? e.message : 'erro'}`);
+      const motivo = `Gateway indisponivel: ${e instanceof Error ? e.message : 'erro'}`;
+      setStatus(motivo);
+      setErroMotor(motivo);
       return false;
     } finally {
       setOcupado(false);
@@ -357,6 +366,7 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
       if (!cfg.ok || dCfg.ok === false) {
         const motivo = dCfg.error || dCfg.motivo || `HTTP ${cfg.status}`;
         setStatus(motivo);
+        setErroMotor(motivo);
         void notify('Configuracao recusada', `${motivo} — o motor nao foi ligado.`);
         return;
       }
@@ -381,16 +391,20 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
         motivo?: string;
       };
       if (ini.ok && dIni.ok !== false) {
+        setErroMotor('');
         setStatus('Motor ligado.');
         void notify('Operacao automatica ligada', `Motor operando ${simbolo} ${timeframe}.`);
       } else {
         const motivo = dIni.error || dIni.motivo || `HTTP ${ini.status}`;
         setStatus(`Configurado, mas nao ligou: ${motivo}`);
+        setErroMotor(motivo);
         void notify('Nao ligou', motivo);
       }
       await autoQ.refetch();
     } catch (e) {
-      setStatus(`Gateway indisponivel: ${e instanceof Error ? e.message : 'erro'}`);
+      const motivo = `Gateway indisponivel: ${e instanceof Error ? e.message : 'erro'}`;
+      setStatus(motivo);
+      setErroMotor(motivo);
     } finally {
       setOcupado(false);
     }
@@ -401,6 +415,13 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
   // clique: um botao que so falha depois obriga o operador a descobrir a
   // regra no texto de erro.
   const faltaCorretora = !broker || !market;
+
+  // Diagnostico de ativacao (AutoActivationDiagnostic): tudo sai do estado
+  // real da tela e do catalogo de modelos, sem valor presumido.
+  const modelReady = modelos.some(
+    (m) => String(m.symbol).toUpperCase() === simbolo && String(m.timeframe).toUpperCase() === timeframe,
+  );
+  const lotOuRiscoSet = CAMPOS.some((c) => (limites[c.chave] ?? 0) > 0);
 
   // Par escolhido na tela ainda nao aplicado ao motor.
   const parDiferente =
@@ -582,6 +603,17 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
           ))}
         </div>
       </fieldset>
+
+      {/* Diagnostico vivo do que falta para ligar o motor (AutoActivationDiagnostic) */}
+      <AutoActivationDiagnostic
+        symbol={simbolo}
+        timeframe={timeframe}
+        broker={broker}
+        market={market}
+        lotOrRiskSet={lotOuRiscoSet}
+        modelReady={modelReady}
+        lastGatewayError={erroMotor || undefined}
+      />
 
       {/* COMO ESTES BOTOES FORAM REESCRITOS (2026-09-30)
           ====================================================

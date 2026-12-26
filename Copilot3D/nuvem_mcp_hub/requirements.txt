@@ -1,0 +1,8 @@
+# Dependencias minimas para CI validar o Hub (import + health endpoint).
+# Pacotes pesados estao em requirements-heavy.txt (usados no Docker/deploy).
+fastapi
+uvicorn
+google-genai
+groq
+requests
+pydantic

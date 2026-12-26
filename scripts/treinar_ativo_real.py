@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -76,7 +77,20 @@ def treinar_simbolo_mt5(symbol: str, timeframes: list[str], bars: int = 3000) ->
             relatorio[tf] = {"ok": False, "error": f"Timeframe {tf} nao suportado"}
             continue
 
-        rates = mt5.copy_rates_from_pos(broker_sym, mt5_tf, 0, bars)
+        # O simbolo pode nao estar selecionado no Market Watch depois de
+        # reiniciar o terminal, e a leitura de candles falha ou volta curta.
+        # Espera curta apos selecionar e tenta barras menores antes de desistir.
+        mt5.symbol_select(broker_sym, True)
+        time.sleep(0.5)
+        rates = None
+        tentativas_barras: list[int] = []
+        for n in (int(bars), 1000, 600):
+            if n > 0 and n not in tentativas_barras:
+                tentativas_barras.append(n)
+        for tentativa in tentativas_barras:
+            rates = mt5.copy_rates_from_pos(broker_sym, mt5_tf, 0, tentativa)
+            if rates is not None and len(rates) >= 500:
+                break
         if rates is None or len(rates) < 500:
             relatorio[tf] = {"ok": False, "error": f"Candles insuficientes para {broker_sym} {tf}", "broker_symbol": broker_sym}
             continue

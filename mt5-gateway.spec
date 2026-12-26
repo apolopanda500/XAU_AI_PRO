@@ -189,6 +189,7 @@ a = Analysis(
         'backend.trading_mcp',
         'backend.mt5_bridge',
         'backend.copilot',
+        'backend.copilot3d',
         'backend.copilot_data',
         'backend.backtest',
         'backend.broker_registry',
