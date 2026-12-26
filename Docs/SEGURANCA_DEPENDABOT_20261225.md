@@ -101,6 +101,26 @@ prova negativa nos dois sentidos: reconhece as tres formas de importar e ignora
 comentario/docstring que cite o nome). Se um dia for necessario usar `ImageMath`,
 a trava obriga a registrar a decisao aqui antes.
 
+### Re-medicao de 26/12/2026 20:30 UTC (tres fontes)
+
+| Fonte | O que devolveu |
+|---|---|
+| `https://pypi.org/pypi/pillow/json` | `info.version == 13.0.0` — a ultima publicada, igual ao pin |
+| OSV (`api.osv.dev/v1/query`, `GHSA-rr9w-vmjp-9cg9`) | `introduced: 0`, `last_affected: 13.0.0`, **`fixed: []`** |
+| GitHub Advisory (`gh api advisories/GHSA-rr9w-vmjp-9cg9`) | `vulnerable_version_range: <= 13.0.0`, **`patched_versions: []`** |
+
+As tres concordam: **nao existe versao corrigida**, e o aviso alcanca todas as
+versoes (`introduced: 0`). Por isso "fazer downgrade" tambem nao resolve — nao
+ha versao segura para onde descer. Sobram duas saidas honestas: manter os
+alertas abertos como risco aceito (estado atual) ou **dispensar** os alertas
+#248 e #252 no GitHub com este motivo escrito, o que apaga o sinal do painel e
+por isso exige decisao do dono (secao 6).
+
+Nao e possivel remover o pacote: `PIL` e usado de verdade em tres arquivos —
+`app/components/banner.py` (`Image`, `ImageTk`), `app/tabs/dashboard.py`
+(`Image`, `ImageTk`, `Image.LANCZOS`) e `app/tabs/charts.py` (`ImageGrab`).
+Nenhum deles toca `ImageMath`.
+
 ## 6. O que exige decisao do dono
 
 1. Algum modelo treinado de LightGBM sera usado em producao? Hoje nada no
@@ -110,3 +130,9 @@ a trava obriga a registrar a decisao aqui antes.
    algum ambiente tiver `orjson` instalado por dependencia transitiva, o pacote
    continua na maquina — a remocao do pin impede instalacao nova, nao desinstala
    o que ja esta la. Confirmar com `pip show orjson` no ambiente de build.
+3. Os alertas **#248 e #252 (pillow)** devem ser **dispensados** no GitHub
+   (motivo `tolerable_risk`, com a re-medicao da secao 5 colada na
+   justificativa) ou continuar **abertos**? Dispensar limpa o painel e para de
+   notificar, mas esconde o aviso de quem olhar depois; manter aberto custa
+   ruido permanente. Enquanto o dono nao decidir, ficam abertos — e nenhuma
+   automacao deste repositorio os fecha.
