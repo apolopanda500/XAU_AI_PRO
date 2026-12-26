@@ -842,24 +842,37 @@ export default function PriceChart({
   const alturaResolvida = height === '100%'
     ? Math.max(280, Math.min(640, Math.round(alturaViewport * 0.55)))
     : height;
-  const suportaTelaCheia =
-    typeof document !== 'undefined' && Boolean(document.documentElement.requestFullscreen);
+  const suportaTelaCheia = typeof document !== 'undefined';
   const alternarTelaCheia = useCallback(() => {
     const el = wrapRef.current;
-    if (!el || !suportaTelaCheia) return;
-    if (document.fullscreenElement) {
+    if (!el) return;
+    const entrando = !telaCheia;
+    setTelaCheia(entrando);
+    document.body.classList.toggle('xau-chart-fullscreen-active', entrando);
+    if (entrando) {
+      void el.requestFullscreen?.().catch(() => undefined);
+    } else if (document.fullscreenElement) {
       void document.exitFullscreen?.().catch(() => undefined);
-      return;
     }
-    void el.requestFullscreen?.().catch(() => undefined);
-  }, [suportaTelaCheia]);
+    window.setTimeout(() => {
+      const c = containerRef.current;
+      const chart = chartRef.current;
+      if (c && chart) {
+        const { width, height } = c.getBoundingClientRect();
+        if (width > 0 && height > 0) chart.resize(width, height);
+      }
+      window.dispatchEvent(new Event('resize'));
+    }, 80);
+  }, [telaCheia]);
 
   useEffect(() => {
     const aoMudar = () => {
-      setTelaCheia(document.fullscreenElement === wrapRef.current);
-      // O canvas do lightweight-charts nao escuta o container: sem este
-      // `resize`, sair da tela cheia devolveria um grafico com a largura da
-      // tela inteira dentro de uma coluna estreita.
+      const ativoNativo = document.fullscreenElement === wrapRef.current;
+      // Se saiu do fullscreen nativo mas nosso estado CSS continua, mantém CSS (fallback webview).
+      if (!ativoNativo && document.fullscreenElement) return;
+      if (!document.fullscreenElement && !telaCheia) {
+        document.body.classList.remove('xau-chart-fullscreen-active');
+      }
       const el = containerRef.current;
       const chart = chartRef.current;
       if (el && chart) {
@@ -867,9 +880,21 @@ export default function PriceChart({
         if (width > 0 && height > 0) chart.resize(width, height);
       }
     };
+    const aoEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && telaCheia) {
+        setTelaCheia(false);
+        document.body.classList.remove('xau-chart-fullscreen-active');
+        if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+      }
+    };
     document.addEventListener('fullscreenchange', aoMudar);
-    return () => document.removeEventListener('fullscreenchange', aoMudar);
-  }, []);
+    window.addEventListener('keydown', aoEsc);
+    return () => {
+      document.removeEventListener('fullscreenchange', aoMudar);
+      window.removeEventListener('keydown', aoEsc);
+      document.body.classList.remove('xau-chart-fullscreen-active');
+    };
+  }, [telaCheia]);
   const [loadedCandles, setLoadedCandles] = useState<MarketCandle[]>([]);
   const [loadedError, setLoadedError] = useState('');
   /*
@@ -2404,7 +2429,7 @@ useEffect(() => {
   }, [chartReady, ordem, modoOrdem, onMoverLinhaOrdem, onRemoverLinha, tipoGrafico, seriesAtivo]);
 
   return (
-    <div className="card compact-card price-chart" ref={wrapRef} aria-busy={loading}>
+    <div className={telaCheia ? "card compact-card price-chart xau-chart-fullscreen-box" : "card compact-card price-chart"} ref={wrapRef} aria-busy={loading}>
       <div className="section-head">
         <div>
           <h2>{symbol || 'Selecione um ativo'}</h2>
@@ -2654,16 +2679,9 @@ useEffect(() => {
             className={`btn sm ${telaCheia ? 'primary' : 'ghost'}`}
             aria-pressed={telaCheia}
             onClick={alternarTelaCheia}
-            disabled={!suportaTelaCheia}
-            title={
-              suportaTelaCheia
-                ? telaCheia
-                  ? 'Sair da tela cheia (Esc)'
-                  : 'Grafico em tela cheia (F)'
-                : 'Este ambiente nao permite tela cheia'
-            }
+            title={telaCheia ? 'Sair da tela cheia (Esc)' : 'Gráfico em tela cheia (F)'}
           >
-            {telaCheia ? 'Sair da tela' : 'Tela cheia'}
+            {telaCheia ? '✕ Sair da tela cheia' : '⛶ Tela cheia'}
           </button>
         </div>
         <div className="btn-row" role="group" aria-label="Timeframe do gráfico">
