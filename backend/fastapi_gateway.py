@@ -1024,6 +1024,46 @@ async def copilot_perguntar(request: Request) -> JSONResponse:
 
 
 # ---------------------------------------------------------------------------
+@app.post("/api/copilot/executar")
+async def copilot_executar(request: Request) -> JSONResponse:
+    """Executa um comando do copiloto (EA + IA). Rota que TRES telas chamavam.
+
+    MEDIDO em 26/12/2026: `backend/copilot_executor.py` existia com o roteador
+    completo (status, analise, limites, ligar/pausar/emergencia), e
+    `CommandTerminalTab`, `Copilot3DStudio` e `CopilotCommandBar` chamavam
+    `/api/copilot/executar` — rota que NENHUM dos dois gateways declarava. O
+    sintoma era 404 de ROTA AUSENTE, que a tela mostra como "copiloto
+    quebrado". Os dois lados do mesmo dado discordavam do nome (AGENTS.md 5).
+
+    Fail-closed: comando vazio e recusa com motivo; toda mutacao
+    (ligar/desligar/emergencia) exige `confirm=true` e a primeira chamada
+    devolve `requires_confirmation` SEM agir. Nenhuma ordem de mercado sai
+    daqui: o executor so le estado e liga/desliga o motor, que continua
+    passando por risk_gate, intent_log e audit_log.
+    """
+    try:
+        corpo = await request.json()
+    except Exception:
+        return _send({"ok": False, "error": "corpo JSON invalido"}, 400)
+    if not isinstance(corpo, dict):
+        return _send({"ok": False, "error": "corpo JSON invalido"}, 400)
+    comando = str(corpo.get("comando", "")).strip()
+    if not comando:
+        return _send({"ok": False, "error": "comando vazio"}, 400)
+    if len(comando) > 500:
+        return _send({"ok": False, "error": "comando longo demais (max 500)"}, 400)
+    from backend import copilot_executor
+
+    resultado = copilot_executor.interpretar_e_executar(
+        comando,
+        symbol=str(corpo.get("symbol") or ""),
+        timeframe=str(corpo.get("timeframe") or ""),
+        confirm=bool(corpo.get("confirm")),
+        gw_module=gw,
+    )
+    return _send(resultado if isinstance(resultado, dict) else {"ok": True})
+
+
 # Copilot 3D (bridge para o hub externo; mesma autenticacao do gateway)
 # ---------------------------------------------------------------------------
 
