@@ -67,6 +67,7 @@ import AcompanharModelos from './AcompanharModelos';
 import OperacaoAutomatica from './OperacaoAutomatica';
 import UniversalLiveTerminal from './UniversalLiveTerminal';
 import ListaModelos from './ListaModelos';
+import CopilotCommandBar from './CopilotCommandBar';
 import '../theme/robo.css';
 
 function Secao({ nome, children }: { nome: string; children: React.ReactNode }) {
@@ -105,6 +106,7 @@ export default function RobotTabs() {
       {subAba === 'operacao' && (
         <Secao nome="Operação automática">
           <OperacaoAutomatica />
+          <CopilotCommandBar />
         </Secao>
       )}
 

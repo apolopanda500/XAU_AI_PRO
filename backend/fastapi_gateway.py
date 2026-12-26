@@ -31,6 +31,7 @@ from backend import chart_attach
 from backend import ea_deploy
 from backend.mt5_gateway import _porta_gateway
 from backend import copilot
+from backend import copilot_executor
 from backend import intent_log
 from backend import persistent_queue
 from backend import watchdog
@@ -1004,6 +1005,35 @@ async def copilot_perguntar(request: Request) -> JSONResponse:
     if len(pergunta) > 2000:
         return _send({"ok": False, "error": "pergunta longa demais (max 2000)"}, 400)
     return _send(copilot.perguntar(pergunta))
+
+
+@app.post("/api/copilot/executar")
+async def copilot_executar(request: Request) -> JSONResponse:
+    """Executa comandos do copiloto (leitura livre; mutacoes exigem confirm=True)."""
+    try:
+        corpo = await request.json()
+    except Exception:
+        return _send({"ok": False, "error": "corpo JSON invalido"}, 400)
+    if not isinstance(corpo, dict):
+        return _send({"ok": False, "error": "corpo JSON invalido"}, 400)
+    comando = str(corpo.get("comando", "")).strip()
+    if not comando:
+        return _send({"ok": False, "error": "comando vazio"}, 400)
+    if len(comando) > 2000:
+        return _send({"ok": False, "error": "comando longo demais (max 2000)"}, 400)
+    symbol = str(corpo.get("symbol", "")).strip().upper()
+    timeframe = str(corpo.get("timeframe", "")).strip().upper()
+    confirm = bool(corpo.get("confirm") is True)
+    gw_module = sys.modules.get(__name__)
+    resultado = copilot_executor.interpretar_e_executar(
+        comando=comando,
+        symbol=symbol,
+        timeframe=timeframe,
+        confirm=confirm,
+        gw_module=gw_module,
+    )
+    status = 200 if resultado.get("ok") else (409 if resultado.get("requires_confirmation") else 400)
+    return _send(resultado, status)
 
 
 @app.get("/api/ea/achados")
