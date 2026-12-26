@@ -212,13 +212,42 @@ ENUM_ASSET_CLASS AssetClassOf(string symbol="")
 // Fronteiras (UTC, aproximadas - sao janelas de liquidez, nao de relogio):
 //   00-07 Asia | 07-12 Londres | 12-21 Nova Iorque | 21-24 pos-NY
 //==================================================
-ENUM_SESSION_BUCKET SessionBucketNow()
+bool SessionIsWeekend()
 {
    MqlDateTime tm;
 
    TimeToStruct(TimeGMT(), tm);
 
-   if(tm.day_of_week == 0 || tm.day_of_week == 6)
+   return(tm.day_of_week == 0 || tm.day_of_week == 6);
+}
+
+//==================================================
+// P1.3672 (06/12/2026) - DELTA: CRIPTO NAO FECHA AO FIM DE SEMANA.
+//
+// MEDIDO a 06/12/2026 (domingo) no journal, grafico BTCUSD:
+//   [GLOBAL] BTCUSD | classe=CRIPTO | sessao=FECHADO GMT=20:21 | lote x0.50
+// A sessao era dada como FECHADA porque a unica coisa que a funcao olhava era
+// day_of_week 0/6. A cripto negocia 24/7 - o mesmo build tem
+// EnableCryptoNoDailyBrake a desligar os FREIOS diarios desta classe - e ao
+// mesmo tempo o lote era cortado a metade por um calendario de bolsa. Duas
+// regras do mesmo produto a contradizerem-se no mesmo ciclo.
+//
+// CORRECAO: para ASSET_CRYPTO o dia da semana deixa de fechar a sessao e a
+// janela passa a ser decidida apenas pela HORA GMT (a mesma TimeGMT() que o
+// resto do ficheiro ja usa em GmtHourNow). Para as outras classes nada muda:
+// fim de semana continua SESSION_CLOSED.
+//
+// O lote de cripto ao fim de semana fica limitado a SessionLotLate em
+// SessionLotFactor, porque a profundidade de um domingo e menor do que a de
+// uma quinta-feira a mesma hora, mesmo com o mercado aberto.
+//==================================================
+ENUM_SESSION_BUCKET SessionBucketNow(const string symbol="")
+{
+   MqlDateTime tm;
+
+   TimeToStruct(TimeGMT(), tm);
+
+   if(SessionIsWeekend() && AssetClassOf(symbol) != ASSET_CRYPTO)
       return(SESSION_CLOSED);
 
    if(tm.hour < 7)
@@ -249,7 +278,9 @@ double SessionLotFactor(string symbol="")
    if(symbol == "")
       symbol = _Symbol;
 
-   ENUM_SESSION_BUCKET b = SessionBucketNow();
+   // P1.3672: a sessao e julgada para o SIMBOLO pedido, nao para o simbolo do
+   // grafico (a varredura avalia simbolos que nao sao o _Symbol).
+   ENUM_SESSION_BUCKET b = SessionBucketNow(symbol);
    ENUM_ASSET_CLASS    c = AssetClassOf(symbol);
 
    double f = 1.0;
@@ -272,6 +303,13 @@ double SessionLotFactor(string symbol="")
    {
       f *= SessionLotExoticOffHours;
    }
+
+   // P1.3672: a cripto nao fecha ao fim de semana, por isso a sessao passou a
+   // ser decidida pela hora GMT. O lote de sabado/domingo fica limitado a
+   // SessionLotLate: mercado aberto nao significa a mesma profundidade de um
+   // dia util a mesma hora.
+   if(c == ASSET_CRYPTO && SessionIsWeekend() && f > SessionLotLate)
+      f = SessionLotLate;
 
    if(f <= 0.0)
       f = SessionLotFloor;
@@ -492,6 +530,50 @@ bool CurrencyExposureGuard(string symbol, int signal, string &reason)
    double cap  = (MaxCorrelatedRiskPercent > 0.0)
                  ? balance * MaxCorrelatedRiskPercent / 100.0
                  : 0.0;
+   // v1.2.217 (D-221): PISO DE UM RISCO POR TRADE.
+   // Medido em 23/11/2026 na conta 391773676: balance 4,13 USD com
+   // MaxCorrelatedRiskPercent=3,0 produz teto de 0,12 USD, enquanto UMA
+   // entrada carrega RiskPerTradeUsd=0,30. Como 0,12 < 0,30, a guarda vetava
+   // TODA a entrada em qualquer simbolo com perna USD (15 dos 16 graficos):
+   // o EA ficava vivo, com a IA a ler, e nunca operava.
+   // O piso e o risco de UMA entrada. Enquanto a banca estiver na faixa
+   // pequena (balance < GrowthSmallLimitUsd) o teto nunca desce abaixo disso,
+   // portanto continua a caber no maximo UMA exposicao correlacionada por
+   // sentido: o contagio continua limitado, so deixa de ser menor do que
+   // aquilo que uma unica ordem ja arrisca. A partir de GrowthSmallLimitUsd o
+   // percentual volta a mandar sozinho.
+   if(MaxCorrelatedRiskPercent > 0.0 && cap > 0.0)
+     {
+      double riscoUnitario = RiskPerTradeUsd;
+
+      if(riscoUnitario <= 0.0 && RiskPerTradePercent > 0.0)
+         riscoUnitario = balance * RiskPerTradePercent / 100.0;
+
+      if(EnableGrowthPolicy && GrowthSmallLimitUsd > 0.0 &&
+         balance < GrowthSmallLimitUsd && riscoUnitario > cap)
+        {
+         static datetime ultimoAvisoPiso = 0;
+
+         if((TimeCurrent() - ultimoAvisoPiso) > 3600)
+           {
+            ultimoAvisoPiso = TimeCurrent();
+
+            PrintFormat("[CORRELACAO] piso de 1 risco por trade ativo | saldo=%.2f < %.2f | teto %.2f%% = %.2f -> %.2f USD | risco por trade=%.2f",
+                        balance, GrowthSmallLimitUsd,
+                        MaxCorrelatedRiskPercent,
+                        balance * MaxCorrelatedRiskPercent / 100.0,
+                        riscoUnitario, riscoUnitario);
+           }
+
+         cap = riscoUnitario;
+        }
+     }
+
+   // Tolerancia de 1% (minimo 0,01 USD): o risco nominal e recalculado a
+   // partir de preco, tick value e lote, por isso 0,30 pode sair 0,3000001.
+   // Sem folga, o piso vetaria a primeira entrada por arredondamento.
+   double folga = (cap > 0.0) ? MathMax(0.01, cap * 0.01) : 0.0;
+
    double novo = GlobalNominalRiskUsd();
    int    dir  = (signal == 1) ? 1 : -1;
 
@@ -514,7 +596,7 @@ bool CurrencyExposureGuard(string symbol, int signal, string &reason)
          return(false);
       }
 
-      if(cap > 0.0 && (atual + novo) > cap)
+      if(cap > 0.0 && (atual + novo) > (cap + folga))
       {
          reason = "CORRELACAO | " + ccy + (lado > 0 ? " LONGA" : " CURTA") +
                   " risco " + DoubleToString(atual, 2) +
@@ -589,7 +671,7 @@ void GlobalScenarioLog(string symbol, string contexto="")
 
    Print("[GLOBAL] ", symbol,
          " | classe=", AssetClassToString(AssetClassOf(symbol)),
-         " | sessao=", SessionBucketToString(SessionBucketNow()),
+         " | sessao=", SessionBucketToString(SessionBucketNow(symbol)),
          " GMT=", TimeToString(TimeGMT(), TIME_MINUTES),
          " | lote x", DoubleToString(SessionLotFactor(symbol), 2),
          " | exp ", base, "=", DoubleToString(rBase, 2),
@@ -744,6 +826,14 @@ bool IsAvoidedHourGlobal(string symbol="")
 {
    if(symbol == "")
       symbol = _Symbol;
+
+   // 24/11/2026 - DECISAO DO DONO: trava de horario DESLIGADA.
+   // O interruptor mestre e um input NOVO (nao existe nos .chr dos graficos),
+   // portanto o reload aplica-lhe o default `false` e as listas guardadas nos
+   // graficos (EnableAvoidHoursGMT=true, AvoidHoursGMT=9,11,14,18,20,22)
+   // deixam de conseguir vetar entrada. MEDIDO 24/11: 13 sinais, 13 bloqueios.
+   if(!EnableAvoidHoursGate)
+      return(false);
 
    if(!EnableAvoidHoursGMT)
    {

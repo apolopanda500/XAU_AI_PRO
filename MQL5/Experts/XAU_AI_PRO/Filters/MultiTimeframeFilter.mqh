@@ -21,6 +21,28 @@ input bool MTFUseClosedCandle = true;
 
 
 //==================================================
+// CACHE DE HANDLES M15  (v1.2.245 | P1.3676)
+// Antes, GetMTFValues criava dois iMA M15 e devolvia-os ao terminal na MESMA
+// chamada, e o CopyBuffer imediatamente a seguir a criacao devolvia 0 barras:
+// ConfirmBuyMTF e ConfirmSellMTF respondiam false sempre e o portao
+// EnableMTFConfirmation recusava 100% dos sinais (0 LONG em 14 trades).
+// Agora os handles vivem num cache por simbolo, criados uma vez, registados
+// no HandleRegistry (para nenhum XAI_HandleReleaseIfUnowned de outro modulo os
+// devolver ao terminal) e libertados so em ReleaseMTF/OnDeinit.
+//==================================================
+
+#define MTF_CACHE_MAX   64
+#define MTF_READY_TRIES 40
+#define MTF_READY_SLEEP 5
+
+string g_mtfSymbol[MTF_CACHE_MAX];
+int    g_mtfFast[MTF_CACHE_MAX];
+int    g_mtfSlow[MTF_CACHE_MAX];
+int    g_mtfCount  = 0;
+int    g_mtfAvisos = 0;
+
+
+//==================================================
 // INIT
 // Mantido por compatibilidade com o EA atual
 // Os handles agora são criados por símbolo sob demanda
@@ -32,19 +54,41 @@ bool InitMTF()
    if(LogInicioDetalhe()) Print("[MTF] INIT | TF=", EnumToString(ConfirmTF1),
          " | FAST=", MTF_FastEMA, " | SLOW=", MTF_SlowEMA);
 
+   g_mtfCount=0;
+   g_mtfAvisos=0;
+
+   for(int i=0;i<MTF_CACHE_MAX;i++)
+   {
+      g_mtfFast[i]=INVALID_HANDLE;
+      g_mtfSlow[i]=INVALID_HANDLE;
+      g_mtfSymbol[i]="";
+   }
+
    return true;
 }
 
 
 //==================================================
 // RELEASE
-// Mantido por compatibilidade
+// v1.2.245 - P1.3676: so aqui os dois iMA voltam ao terminal
 //==================================================
 
 void ReleaseMTF()
 {
-   // Handles são criados e liberados
-   // por símbolo durante a consulta.
+   for(int i=0;i<g_mtfCount;i++)
+   {
+      if(g_mtfFast[i]!=INVALID_HANDLE)
+         XAI_HandleRelease(g_mtfFast[i]);
+
+      if(g_mtfSlow[i]!=INVALID_HANDLE)
+         XAI_HandleRelease(g_mtfSlow[i]);
+
+      g_mtfFast[i]=INVALID_HANDLE;
+      g_mtfSlow[i]=INVALID_HANDLE;
+      g_mtfSymbol[i]="";
+   }
+
+   g_mtfCount=0;
 }
 
 
@@ -106,7 +150,7 @@ bool CreateMTFHandles(
 
       if(fastHandle!=INVALID_HANDLE)
       {
-         IndicatorRelease(
+         XAI_HandleReleaseIfUnowned(
             fastHandle
          );
 
@@ -115,7 +159,7 @@ bool CreateMTFHandles(
 
       if(slowHandle!=INVALID_HANDLE)
       {
-         IndicatorRelease(
+         XAI_HandleReleaseIfUnowned(
             slowHandle
          );
 
@@ -130,7 +174,165 @@ bool CreateMTFHandles(
 
 
 //==================================================
+// CACHE: LOCALIZAR ENTRADA
+//==================================================
+
+int MTFCacheSlot(
+   const string symbol
+)
+{
+   for(int i=0;i<g_mtfCount;i++)
+   {
+      if(g_mtfSymbol[i]==symbol)
+         return i;
+   }
+
+   return -1;
+}
+
+
+//==================================================
+// CACHE: ESQUECER ENTRADA
+// Devolve os dois numeros ao terminal e deixa o lugar vazio
+//==================================================
+
+void MTFCacheForget(
+   const int slot
+)
+{
+   if(slot<0 || slot>=g_mtfCount)
+      return;
+
+   if(g_mtfFast[slot]!=INVALID_HANDLE)
+      XAI_HandleRelease(g_mtfFast[slot]);
+
+   if(g_mtfSlow[slot]!=INVALID_HANDLE)
+      XAI_HandleRelease(g_mtfSlow[slot]);
+
+   g_mtfFast[slot]=INVALID_HANDLE;
+   g_mtfSlow[slot]=INVALID_HANDLE;
+   g_mtfSymbol[slot]="";
+}
+
+
+//==================================================
+// CACHE: CRIAR E GUARDAR
+//==================================================
+
+bool MTFCacheBuild(
+   const string symbol,
+   int &fastHandle,
+   int &slowHandle
+)
+{
+   fastHandle=INVALID_HANDLE;
+   slowHandle=INVALID_HANDLE;
+
+   if(!CreateMTFHandles(symbol,fastHandle,slowHandle))
+      return false;
+
+   // O numero fica registado no nome deste modulo para que nenhum
+   // XAI_HandleReleaseIfUnowned de outro modulo o devolva ao terminal.
+   XAI_HandleRegister(
+      fastHandle,
+      XAI_HandleKey("EMA",symbol,ConfirmTF1,MTF_FastEMA)
+   );
+
+   XAI_HandleRegister(
+      slowHandle,
+      XAI_HandleKey("EMA",symbol,ConfirmTF1,MTF_SlowEMA)
+   );
+
+   int slot=MTFCacheSlot(symbol);
+
+   if(slot<0)
+   {
+      for(int i=0;i<g_mtfCount;i++)
+      {
+         if(g_mtfSymbol[i]=="")
+         {
+            slot=i;
+            break;
+         }
+      }
+   }
+
+   if(slot<0)
+   {
+      if(g_mtfCount<MTF_CACHE_MAX)
+      {
+         slot=g_mtfCount;
+         g_mtfCount++;
+      }
+      else
+      {
+         // Cache cheio: recicla o lugar mais antigo em vez de crescer sem tecto.
+         MTFCacheForget(0);
+         slot=0;
+      }
+   }
+
+   g_mtfSymbol[slot]=symbol;
+   g_mtfFast[slot]=fastHandle;
+   g_mtfSlow[slot]=slowHandle;
+
+   if(g_mtfAvisos<40)
+   {
+      g_mtfAvisos++;
+      Print("[MTF] HANDLES | ",symbol," | TF=",EnumToString(ConfirmTF1),
+            " | FAST=",MTF_FastEMA," | SLOW=",MTF_SlowEMA,
+            " | fast=",fastHandle," | slow=",slowHandle);
+   }
+
+   return true;
+}
+
+
+//==================================================
+// CACHE: OBTER (E RECONSTRUIR SE O NUMERO MORREU)
+//==================================================
+
+bool MTFHandlesCached(
+   const string symbol,
+   int &fastHandle,
+   int &slowHandle
+)
+{
+   fastHandle=INVALID_HANDLE;
+   slowHandle=INVALID_HANDLE;
+
+   if(symbol=="")
+      return false;
+
+   int slot=MTFCacheSlot(symbol);
+
+   if(slot>=0)
+   {
+      fastHandle=g_mtfFast[slot];
+      slowHandle=g_mtfSlow[slot];
+
+      // BarsCalculated < 0 = handle morto (simbolo removido, historico limpo).
+      // Zero e apenas serie a aquecer: nao justifica recriar.
+      bool morto=(
+         fastHandle==INVALID_HANDLE ||
+         slowHandle==INVALID_HANDLE ||
+         BarsCalculated(fastHandle)<0 ||
+         BarsCalculated(slowHandle)<0
+      );
+
+      if(!morto)
+         return true;
+
+      MTFCacheForget(slot);
+   }
+
+   return MTFCacheBuild(symbol,fastHandle,slowHandle);
+}
+
+
+//==================================================
 // GET MTF EMA VALUES
+// v1.2.245 - P1.3676: espera a serie aquecer em vez de ler 0 barras
 //==================================================
 
 bool GetMTFValues(
@@ -148,88 +350,60 @@ bool GetMTFValues(
    int fastHandle=INVALID_HANDLE;
    int slowHandle=INVALID_HANDLE;
 
-   if(
-      !CreateMTFHandles(
-         symbol,
-         fastHandle,
-         slowHandle
-      )
-   )
-   {
+   if(!MTFHandlesCached(symbol,fastHandle,slowHandle))
       return false;
-   }
-
-   double fastBuffer[];
-   double slowBuffer[];
-
-   ArrayResize(
-      fastBuffer,
-      2
-   );
-
-   ArrayResize(
-      slowBuffer,
-      2
-   );
-
-   ArraySetAsSeries(
-      fastBuffer,
-      true
-   );
-
-   ArraySetAsSeries(
-      slowBuffer,
-      true
-   );
 
    int shift=0;
 
    if(MTFUseClosedCandle)
       shift=1;
 
-   bool success=false;
+   double fastBuffer[];
+   double slowBuffer[];
 
-   int fastCopied=
-      CopyBuffer(
-         fastHandle,
-         0,
-         shift,
-         1,
-         fastBuffer
-      );
+   ArrayResize(fastBuffer,2);
+   ArrayResize(slowBuffer,2);
 
-   int slowCopied=
-      CopyBuffer(
-         slowHandle,
-         0,
-         shift,
-         1,
-         slowBuffer
-      );
+   ArraySetAsSeries(fastBuffer,true);
+   ArraySetAsSeries(slowBuffer,true);
 
-   if(
-      fastCopied>0 &&
-      slowCopied>0
-   )
+   for(int tentativa=0;tentativa<MTF_READY_TRIES;tentativa++)
    {
-      fastValue=
-         fastBuffer[0];
+      int fastCopied=CopyBuffer(fastHandle,0,shift,1,fastBuffer);
+      int slowCopied=CopyBuffer(slowHandle,0,shift,1,slowBuffer);
 
-      slowValue=
-         slowBuffer[0];
+      if(fastCopied>0 && slowCopied>0)
+      {
+         fastValue=fastBuffer[0];
+         slowValue=slowBuffer[0];
 
-      success=true;
+         return true;
+      }
+
+      // Handle morto durante a leitura: reconstroi uma vez e volta a tentar.
+      if(BarsCalculated(fastHandle)<0 || BarsCalculated(slowHandle)<0)
+      {
+         MTFCacheForget(MTFCacheSlot(symbol));
+
+         if(!MTFHandlesCached(symbol,fastHandle,slowHandle))
+            return false;
+      }
+
+      Sleep(MTF_READY_SLEEP);
    }
 
-   IndicatorRelease(
-      fastHandle
-   );
+   if(g_mtfAvisos<40)
+   {
+      g_mtfAvisos++;
 
-   IndicatorRelease(
-      slowHandle
-   );
+      Print("[MTF] SEM LEITURA | ",symbol," | TF=",EnumToString(ConfirmTF1),
+            " | shift=",shift,
+            " | barsFast=",BarsCalculated(fastHandle),
+            " | barsSlow=",BarsCalculated(slowHandle),
+            " | tentativas=",MTF_READY_TRIES);
+   }
 
-   return success;
+   return false;
 }
 
 

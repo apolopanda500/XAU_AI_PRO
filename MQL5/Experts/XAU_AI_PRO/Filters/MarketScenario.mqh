@@ -165,8 +165,106 @@ double ScenarioTargetFactor(string symbol="")
 //
 // `reason` sempre sai preenchida: o journal passa a explicar a decisao.
 //==================================================
+// P1.3805 (09/12/2026) - ORDEM DO DONO NESTA SESSAO:
+// "quero operando mais, pode afrouxar um pouco".
+//
+// MEDIDO antes de tocar em nada (build v1.2.311, conta demo 1302510369,
+// BTCUSD e ETHUSD M15):
+//   22:30:00.997 [FUNIL] bloqueios_AllowTrade=889 | VAL_TREND=889
+//   22:36:21.230 [FUNIL] bloqueios_AllowTrade=166 | VAL_TREND=166
+//   [VALIDATION] BLOCK | TREND BUY | BTCUSD | contramao vetada |
+//   tendencia formada | ADX=35.2 >= 28.0   (ETHUSD: ADX=37.3 >= 28.0)
+// Ou seja: 100% dos bloqueios de entrada vinham deste portao, e as charts
+// corriam com ScenarioCounterTrendMaxADX=28.0 e ScenarioTrendAtrSlack=1.0,
+// ANTES do afrouxamento que o dono autorizou em 25/11 (Core/Config.mqh:
+// 22.0 -> 28.0 -> 32.0 e 1.0 -> 1.5). O default compilado nunca chegou as
+// charts.
+//
+// Mudar input de chart custa reanexar o EA, e cada ajuste seguinte custa
+// outra recompilacao. Nasce por isso o mesmo mecanismo que o [AI] PISO ja
+// usa: <Files>\XAU_AI_PRO\filtros.txt, relido a cada 5 s, com as chaves
+//    ScenarioCounterTrendMaxADX=38.0
+//    ScenarioTrendAtrSlack=1.5
+// Ficheiro ausente, chave ausente ou valor fora da banda -> vale o input da
+// chart, exactamente como antes. O portao NAO e desligado: continua a vetar
+// contramao, com o piso que o dono escolher no ficheiro.
+void LeituraFiltrosOverride(double &adxMaxContra, double &folgaAtr)
+{
+   static datetime s_proxLeitura = 0;
+   static double   s_adx   = -1.0;   // -1 = sem override no ficheiro
+   static double   s_folga = -1.0;
+   static string   s_log   = "";
+
+   datetime agora = TimeLocal();
+
+   if(agora >= s_proxLeitura)
+     {
+      s_proxLeitura = agora + 5;
+
+      double adx   = -1.0;
+      double folga = -1.0;
+
+      int h = FileOpen("XAU_AI_PRO\\filtros.txt",
+                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
+
+      if(h != INVALID_HANDLE)
+        {
+         while(!FileIsEnding(h))
+           {
+            string l = FileReadString(h);
+            StringTrimLeft(l);
+            StringTrimRight(l);
+
+            int posIgual = StringFind(l, "=");
+
+            if(posIgual <= 0)
+               continue;
+
+            string chave = StringSubstr(l, 0, posIgual);
+            string valor = StringSubstr(l, posIgual + 1);
+            StringReplace(valor, ",", ".");
+
+            double v = StringToDouble(valor);
+
+            if(StringFind(chave, "CounterTrendMaxADX") >= 0 && v > 0.0 && v <= 100.0)
+               adx = v;
+            else if(StringFind(chave, "TrendAtrSlack") >= 0 && v >= 0.0 && v <= 10.0)
+               folga = v;
+           }
+
+         FileClose(h);
+        }
+
+      s_adx   = adx;
+      s_folga = folga;
+     }
+
+   if(s_adx > 0.0)
+      adxMaxContra = s_adx;
+
+   if(s_folga >= 0.0)
+      folgaAtr = s_folga;
+
+   string fonte = ((s_adx > 0.0 || s_folga >= 0.0) ? "XAU_AI_PRO\\filtros.txt" : "inputs da chart");
+   string atual = fonte + "|" + DoubleToString(adxMaxContra, 2) + "|" + DoubleToString(folgaAtr, 2);
+
+   if(s_log != atual)
+     {
+      s_log = atual;
+
+      Print("[TREND GATE] piso_contra_tendencia=", DoubleToString(adxMaxContra, 2),
+            " | folga=", DoubleToString(folgaAtr, 2), " ATR | fonte=", fonte);
+     }
+}
+
 bool ScenarioTrendGate(string symbol, int signal, string &reason)
 {
+   // P1.3805: pisos efectivos (input da chart, sobreposto pelo filtros.txt).
+   double adxMaxContra = ScenarioCounterTrendMaxADX;
+   double folgaAtr     = ScenarioTrendAtrSlack;
+
+   LeituraFiltrosOverride(adxMaxContra, folgaAtr);
+
    reason = "";
 
    if(signal == 0)
@@ -221,30 +319,44 @@ bool ScenarioTrendGate(string symbol, int signal, string &reason)
       return(false);
    }
 
-   // v1.2.186 - P1.2338: a folga so vale quando o ATR lido e do MESMO timeframe
-   // da EMA de referencia (`TrendTF`, H1). `GetATR(symbol)` usa
-   // `(ENUM_TIMEFRAMES)Period()`, ou seja o periodo do GRAFICO: num grafico M5
-   // a folga compararia 1 ATR de M5 com uma distancia medida em H1 e valeria
-   // uma fraccao do que o parametro diz. Sem coincidencia de timeframe nao se
-   // aplica folga - fica o rigor antigo.
-   if(ScenarioTrendAtrSlack > 0.0 && Period() == TrendTF)
+   // v1.2.246 (25/11/2026) - P1.3678: A FOLGA ESTAVA PRESA AO TIMEFRAME DO
+   // GRAFICO E POR ISSO NUNCA CORRIA. MEDIDO no journal desta conta real
+   // (25/11/2026 14:02): "TREND BUY | BTCUSD | contramao vetada | tendencia
+   // formada | ADX=23.2 >= 22.0" e "TREND BUY | ETHUSD | ... ADX=22.0 >= 22.0".
+   // A condicao `Period() == TrendTF` so deixava a folga Q-079/B correr num
+   // grafico do MESMO timeframe da EMA200 (H1); os graficos do dono sao M5,
+   // logo a folga NUNCA correu. O ATR passa a ser lido do timeframe de
+   // REFERENCIA (TrendTF), que e o que a folga sempre quis comparar com a
+   // distancia a EMA200. A folga continua a ser ISENCAO SO ao teste da EMA200
+   // (D-086): o veto de tendencia formada (ADX >= ScenarioCounterTrendMaxADX)
+   // continua a valer DENTRO da banda, e o veto de cenario VOLATILE tambem.
+   if(folgaAtr > 0.0)
    {
       double emaRef = 0.0;
       double bidRef = SymbolInfoDouble(symbol, SYMBOL_BID);
-      double atrRef = GetATR(symbol);
+      double atrRef = 0.0;
+
+      // ATR do timeframe da EMA de referencia: no grafico do proprio TrendTF
+      // usa-se o handle em cache (GetATR); nos restantes le-se a serie do
+      // TrendTF (ATRFromRates), para a folga comparar ATR de H1 com uma
+      // distancia medida em H1. Sem leitura -> folga nao se aplica (rigor antigo).
+      if(Period() == TrendTF)
+         atrRef = GetATR(symbol);
+      else
+         atrRef = ATRFromRates(symbol, TrendTF, VOLATILITY_ATR_PERIOD);
 
       if(GetTrendEMA(emaRef, symbol) && bidRef > 0.0 && atrRef > 0.0)
       {
-         double folga = ScenarioTrendAtrSlack * atrRef;
+         double folga = folgaAtr * atrRef;
 
          if(MathAbs(bidRef - emaRef) <= folga)
          {
             // v1.2.187 - D-086: a folga isenta so o teste da EMA200; o veto
             // de tendencia formada continua valendo DENTRO da banda.
-            if(adx < ScenarioCounterTrendMaxADX)
+            if(adx < adxMaxContra)
             {
                reason = "contramao dentro da folga de " +
-                        DoubleToString(ScenarioTrendAtrSlack, 2) +
+                        DoubleToString(folgaAtr, 2) +
                         " ATR | dist=" + DoubleToString(bidRef - emaRef, 5) +
                         " | ATR=" + DoubleToString(atrRef, 5) +
                         " | Q-079/B | ADX=" + DoubleToString(adx, 1);
@@ -258,10 +370,10 @@ bool ScenarioTrendGate(string symbol, int signal, string &reason)
 
    ENUM_MARKET_SCENARIO s = MarketScenarioDetect(symbol);
 
-   if(adx >= ScenarioCounterTrendMaxADX)
+   if(adx >= adxMaxContra)
    {
       reason = "contramao vetada | tendencia formada | ADX=" + DoubleToString(adx, 1) +
-               " >= " + DoubleToString(ScenarioCounterTrendMaxADX, 1);
+               " >= " + DoubleToString(adxMaxContra, 1);
       return(false);
    }
 

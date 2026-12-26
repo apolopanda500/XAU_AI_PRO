@@ -260,8 +260,8 @@ int GetSignalV2(string symbol)
 
       if(hFast == INVALID_HANDLE || hSlow == INVALID_HANDLE)
       {
-         if(hFast != INVALID_HANDLE) IndicatorRelease(hFast);
-         if(hSlow != INVALID_HANDLE) IndicatorRelease(hSlow);
+         if(hFast != INVALID_HANDLE) XAI_HandleReleaseIfUnowned(hFast);
+         if(hSlow != INVALID_HANDLE) XAI_HandleReleaseIfUnowned(hSlow);
          if(logOnce)
             Print("[V2] EMA trend invalido | ", symbol);
          return 0;
@@ -277,8 +277,8 @@ int GetSignalV2(string symbol)
       bool okF = (CopyBuffer(hFast, 0, 1, 1, fb) == 1);
       bool okS = (CopyBuffer(hSlow, 0, 1, 1, sb) == 1);
 
-      IndicatorRelease(hFast);
-      IndicatorRelease(hSlow);
+      XAI_HandleReleaseIfUnowned(hFast);
+      XAI_HandleReleaseIfUnowned(hSlow);
 
       if(!okF || !okS)
       {
@@ -312,7 +312,7 @@ int GetSignalV2(string symbol)
 
       bool okR = (CopyBuffer(hRSI, 0, 1, 1, rb) == 1);
 
-      IndicatorRelease(hRSI);
+      XAI_HandleReleaseIfUnowned(hRSI);
 
       if(!okR)
       {

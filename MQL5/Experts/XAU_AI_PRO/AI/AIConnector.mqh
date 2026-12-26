@@ -48,6 +48,20 @@ string AI_TrainDate="";
 string AI_DatasetVersion="";
 string AI_Metrics="";
 
+// R19 (20/12/2026): QUAL MODELO RESPONDEU. O gateway publica "model" e
+// "class_model" e, quando o modelo do PROPRIO ativo foi reprovado na validacao
+// walk-forward, responde com o modelo da CLASSE e diz isso em "reason". Esses
+// dois campos nao eram lidos: o journal mostrava "[AI] PYTHON | BTCUSD | SELL |
+// SCORE=39.30" sem forma de o operador saber que aquele numero vem de um modelo
+// de classe e nao do ativo. MEDIDO em 20/12/2026 nos ficheiros
+// MQL5\Files\Data\prediction_BTCUSD.json e prediction_ETHUSD.json:
+//   "reason":"inferencia real do modelo de classe publicado (modelo do ativo
+//   reprovado: ... 1/5 folds com expectancy > +0.0000 e >= 300 sinais)",
+//   "class_model":"MULTI_CRYPTO", "model":"MULTI_CRYPTO . BTCUSD 5M".
+string AI_ModelName="";
+string AI_ModelClass="";
+string AI_ModelReason="";
+
 // Staleness (ETAPA 15.3): idade da previsao em segundos.
 // AI_IsStale=true quando a previsao excedeu MaxPredictionAgeSec
 // e foi descartada (fail-safe -> fallback local / veto).
@@ -80,6 +94,9 @@ void ResetAIState()
    AI_TrainDate="";
    AI_DatasetVersion="";
    AI_Metrics="";
+   AI_ModelName="";
+   AI_ModelClass="";
+   AI_ModelReason="";
 
    AI_IsStale=false;
    AI_AgeSeconds=-1.0;
@@ -114,7 +131,7 @@ datetime g_aiStateWhen[AI_STATE_CACHE_MAX];
 // (avanca com o broker em baixo) e TimeCurrent no tester (tempo modelado).
 datetime AIClockRelogio();
 
-void AIRecordState(string symbol, string signal, double conf)
+void AIRecordState(string symbol, string signal, double conf, datetime quando=0)
 {
    if(symbol=="" || signal=="")
       return;
@@ -142,7 +159,10 @@ void AIRecordState(string symbol, string signal, double conf)
    g_aiStateSymbol[slot]=symbol;
    g_aiStateSignal[slot]=signal;
    g_aiStateConf[slot]=conf;
-   g_aiStateWhen[slot]=AIClockRelogio();   // v1.2.167 P1.131: relogio unico
+   // v1.2.336 (13/12/2026) P1.3853: quando a FONTE informa a idade do dado,
+   // ela manda; `quando=0` (gateway vivo, resposta recebida agora) mantem o
+   // relogio da leitura, que nesse caso E' a idade do dado.
+   g_aiStateWhen[slot]=(quando>0 ? quando : AIClockRelogio());   // P1.131 + P1.3853
 }
 
 bool AIStateForSymbol(string symbol, string &signal, double &conf, datetime &when)
@@ -225,15 +245,28 @@ string NormalizeAISymbol(string symbol)
       deBolsa = (SymbolInfoInteger(symbol, SYMBOL_TRADE_EXEMODE) == SYMBOL_TRADE_EXECUTION_EXCHANGE);
 
    if((up=="GOLD" || up=="XAU") && !deBolsa)
-      return "XAUUSD";
+   {
+      // v1.2.168 (23/11/2026) - D-218: o alias GOLD->XAUUSD so vale se
+      // XAUUSD existir NESTE terminal. MEDIDO nesta corretora: o metal
+      // chama-se GOLD e o simbolo XAUUSD nao existe (Market Watch vazio).
+      // O gateway respondia "MT5 nao devolveu candles para XAUUSD H1" e o
+      // grafico do metal ficava sem IA com o modelo MULTI_METALS/GOLD vivo.
+      if(SymbolInfoInteger("XAUUSD", SYMBOL_DIGITS) > 0)
+         return AIGatewayAliasResolve("XAUUSD");
+
+      return AIGatewayAliasResolve(up);
+   }
 
    if(up=="BTC")
-      return "BTCUSD";
+      return AIGatewayAliasResolve("BTCUSD");
 
    if(up=="ETH")
-      return "ETHUSD";
+      return AIGatewayAliasResolve("ETHUSD");
 
-   return up;
+   // v1.2.217 (23/11/2026) - mapeio explicito pedido pelo dono: o valor final
+   // passa pela tabela AIGatewaySymbolAlias (Config.mqh). Vazia por omissao,
+   // logo sem configuracao esta linha nao muda nada face ao D-218.
+   return AIGatewayAliasResolve(up);
 }
 
 
@@ -246,7 +279,7 @@ string NormalizeAISymbol(string symbol)
 //
 // `json` e o corpo ja lido; `esperado` e o simbolo normalizado, para recusar
 // previsao de outro ativo.
-bool ParsePredictionJSON(string json, string esperado, bool logOnce)
+bool ParsePredictionJSON(string json, string esperado, bool logOnce, datetime quandoFonte=0)
 {
    //================================================
    // EXTRACT VALUES
@@ -370,6 +403,22 @@ bool ParsePredictionJSON(string json, string esperado, bool logOnce)
          "feature_hash"
       );
 
+   // R19 (20/12/2026): o gateway publica "model" e "class_model". Quando o
+   // modelo do PROPRIO ativo foi reprovado na validacao walk-forward, a
+   // resposta e do modelo da CLASSE e o motivo vem em "reason". Sem estes dois
+   // campos o journal mostrava um SCORE sem dizer de que modelo veio.
+   string jsonModelName=
+      ExtractJSON(
+         json,
+         "model"
+      );
+
+   string jsonModelClass=
+      ExtractJSON(
+         json,
+         "class_model"
+      );
+
    string jsonInferenceMs=
       ExtractJSON(
          json,
@@ -428,7 +477,27 @@ bool ParsePredictionJSON(string json, string esperado, bool logOnce)
    // VALIDATE SIGNAL
    //================================================
 
-   if(jsonSignal=="")
+   // v1.2.239 (24/11/2026) - P1.3670: A RECUSA DO GATEWAY NAO E JSON INVALIDO.
+   // MEDIDO em 24/11/2026 23:12:55.629 (Nvidia): o ficheiro era
+   // {"ok":false,"available":false,"reason":"MT5 nao devolveu candles ..."} e o
+   // journal escreveu "[AI] JSON INVALIDO | SIGNAL=NVIDIA". O bloco de
+   // DISPONIBILIDADE (mais abaixo) corre DEPOIS deste teste, portanto a recusa
+   // explicita morria aqui: nao saia [AI] INDISPONIVEL com o motivo do gateway
+   // e nao se chegava a AIRecordState(..., "UNAVAILABLE", ...), deixando o
+   // [RESUMO] sem distinguir "o meu par nao tem modelo" de "JSON corrompido".
+   // Com available=false o sinal vazio e o esperado e quem trata do assunto e
+   // o bloco de disponibilidade.
+   bool recusaExplicita = false;
+
+   if(jsonAvailable != "")
+   {
+      string avRecusa = jsonAvailable;
+      StringToLower(avRecusa);
+
+      recusaExplicita = (avRecusa == "false" || avRecusa == "0");
+   }
+
+   if(jsonSignal=="" && !recusaExplicita)
    {
       if(logOnce)
          Print(
@@ -622,6 +691,9 @@ bool ParsePredictionJSON(string json, string esperado, bool logOnce)
    AI_TrainDate      = jsonTrainDate;
    AI_DatasetVersion = jsonDatasetVersion;
    AI_Metrics        = jsonMetrics;
+   AI_ModelName      = jsonModelName;
+   AI_ModelClass     = jsonModelClass;
+   AI_ModelReason    = jsonReason;
 
 
    //================================================
@@ -710,6 +782,52 @@ bool ParsePredictionJSON(string json, string esperado, bool logOnce)
 
 
    //================================================
+   // FONTE LOCAL SEM TIMESTAMP PROPRIO (P1.3853)
+   //
+   // O caminho do gateway ja media a idade por "timestamp_utc". O ficheiro
+   // local nao tem esse campo, portanto AI_AgeSeconds ficava em -1 e o dado
+   // congelado passava como fresco: o [STATUS++] dizia "idade=-1s | SEM_DADO"
+   // enquanto o [RESUMO] dizia "(ha 18s)" para o MESMO dado, de 3h20.
+   // Com a idade vinda do mtime, a verja de frescura vale tambem para o
+   // ficheiro e as duas linhas passam a contar a mesma historia.
+   //================================================
+
+   if(jsonTimestampUTC=="" && quandoFonte>0)
+     {
+      long idadeFonte=(long)AIClockRelogio()-(long)quandoFonte;
+
+      if(idadeFonte<0)
+         idadeFonte=0;
+
+      AI_AgeSeconds=(double)idadeFonte;
+
+      if(MaxPredictionAgeSec>0 && idadeFonte>(long)MaxPredictionAgeSec)
+        {
+         AI_IsStale=true;
+
+         bool estadoEhDoSimboloFonte=(AI_Symbol=="" || AI_Symbol==esperado);
+
+         if(estadoEhDoSimboloFonte)
+           {
+            if(AccountLogGatePodeImprimir("ai_stale_fonte", 3600))
+               Print("[AI] PREDICAO VENCIDA (ficheiro local) | ", esperado,
+                     " | AGE=", (string)idadeFonte, "s > LIMIT=",
+                     IntegerToString(MaxPredictionAgeSec), "s | mtime=",
+                     TimeToString(quandoFonte, TIME_DATE|TIME_MINUTES|TIME_SECONDS));
+
+            // P1.3853: nao esconder o facto. O estado fica na cache do
+            // [RESUMO] com a idade VERDADEIRA do dado e a decisao fica
+            // fail-closed, como no caminho de timestamp do gateway.
+            AIRecordState(esperado, AI_Signal, AI_Confidence, quandoFonte);
+            ResetAIState();
+           }
+
+         return false;
+        }
+     }
+
+
+   //================================================
    // LOG
    //================================================
 
@@ -750,8 +868,23 @@ bool ParsePredictionJSON(string json, string esperado, bool logOnce)
       );
 
 
+   // R19 (20/12/2026): QUAL MODELO RESPONDEU. O "[AI] PYTHON ... SCORE=" nao
+   // dizia se o numero vinha do modelo do ativo ou do modelo de classe que o
+   // substitui quando o do ativo e reprovado. Passa a dizer, 4x/dia por conta:
+   // o nome do modelo, a classe e, quando ha classe, o motivo publicado.
+   if(AI_ModelName!="" || AI_ModelClass!="" || AI_ModelReason!="")
+     {
+      if(AccountLogGatePodeImprimir("ai_modelo_nome", 21600))
+         Print("[AI] MODELO | ", AI_Symbol,
+               " | modelo=", (AI_ModelName=="" ? "nao declarado" : AI_ModelName),
+               " | classe=", (AI_ModelClass=="" ? "propria do ativo" : AI_ModelClass),
+               " | fhash=", (AI_FeatureHash=="" ? "sem fhash" : AI_FeatureHash));
+
+      if(AI_ModelClass!="" && AI_ModelReason!="" && AccountLogGatePodeImprimir("ai_modelo_classe", 21600))
+         Print("[AI] MODELO DE CLASSE | ", AI_Symbol, " | motivo=", AI_ModelReason);
+     }
    // P1.102: guarda o estado por simbolo para o [RESUMO] da instancia.
-   AIRecordState(esperado, AI_Signal, AI_Confidence);
+   AIRecordState(esperado, AI_Signal, AI_Confidence, quandoFonte);
 
    return true;
 }
@@ -890,12 +1023,18 @@ string AIGatewayTokenEfetivo()
 // nada muda.
 string AIGatewayPortaEnv()
 {
-   static bool   lido  = false;
+   // v1.2.165 (11/11/2026) - P-01e: a porta e RELIDA do .env a cada 60 s.
+   // MEDIDO: a flag `lido` congelava a porta no primeiro OnTick, portanto
+   // mudar XAU_GATEWAY_PORT no .env nao chegava ao EA em execucao - ao
+   // contrario do que o comentario do token prometia ("o dono corrige o
+   // .env e o EA apanha-o em 15 min"). Um FileOpen por minuto e barato;
+   // um EA cego ao .env custa o dia inteiro.
+   static datetime lidoEm = 0;
    static string porta = "";
 
-   if(!lido)
+   if(lidoEm == 0 || (AIClockRelogio() - lidoEm) > 60)
      {
-      lido = true;
+      lidoEm = AIClockRelogio();
 
       int h = FileOpen("XAU_AI_PRO\\.env",
                        FILE_READ | FILE_TXT | FILE_ANSI | FILE_SHARE_READ | FILE_SHARE_WRITE);
@@ -988,6 +1127,38 @@ datetime AIClockRelogio()
 }
 
 
+//==================================================
+// v1.2.261 (02/12/2026) - P1.3692: O QUE E O 1003, EM PORTUGUES
+//
+// MEDIDO no journal do expert de 02/12/2026, build v1.2.260, conta
+// MetaQuotes-Demo, gateway em 127.0.0.1:9027: 11 linhas
+//   [AI] GATEWAY | HTTP 1003 | .../api/ai/predict?symbol=XAUUSD... |
+//        resposta NAO-HTTP (...termina em 599) | WebRequest=LIGADO | corpo=0B
+// entre as 13:10 e as 14:45, cada uma seguida 0 a 5 s depois de um 200 com
+// 1300-1700 bytes do MESMO gateway (ex.: 13:15:09.178 -> 13:15:12.539,
+// 13:32:35.803 -> 13:32:40.412, 14:11:38.449 -> 14:11:38.545). 1003 nao e
+// um codigo HTTP: e o codigo de TRANSPORTE que o WebRequest devolve quando
+// nao chega a haver resposta - zero bytes e zero cabecalhos. O texto anterior
+// dizia a verdade e nao ajudava: mandava o operador procurar um servidor que
+// respondeu tres segundos depois, e o 200_nesta_sessao e o tempo desde o
+// ultimo 200 sao o que separa "nunca respondeu" de "respondeu e engasgou".
+// Esta funcao so nomeia o codigo e a evidencia: nao afirma a causa.
+// Nenhuma regra de trading muda - muda o texto de uma linha de diagnostico.
+//==================================================
+string AIGatewayTransportReason(int status)
+  {
+   if(status == 1001)
+      return "ligacao fechada sem resposta (o servidor encerrou o socket antes do primeiro byte)";
+   if(status == 1002)
+      return "ligacao nao estabelecida (resolucao ou handshake ate o endereco do gateway falhou)";
+   if(status == 1003)
+      return "resposta nao iniciada: zero bytes e zero cabecalhos (socket recusado, encerrado pelo servidor, ou reutilizado depois de ter sido encerrado)";
+   if(status == 1004)
+      return "tempo esgotado no transporte antes do primeiro byte";
+
+   return "codigo de transporte desconhecido (nao e HTTP)";
+  }
+
 bool FetchPredictionFromGateway(
    string symbol,
    string timeframe,
@@ -1056,6 +1227,8 @@ bool FetchPredictionFromGateway(
    static int      s_gwTransFails     = 0;   // timeouts seguidos (5202)
    static datetime s_gwBlindSince     = 0;   // inicio da cegueira actual
    static int      s_gwBlindFails     = 0;   // falhas desde o ultimo 200
+   static int      s_gwOkCalls        = 0;   // v1.2.261 - 200 com corpo util
+   static datetime s_gwLastOk         = 0;   // v1.2.261 - instante do ultimo 200
 
    int escadaGw[5] = {60, 120, 300, 600, 900};   // espera em segundos
 
@@ -1086,7 +1259,10 @@ bool FetchPredictionFromGateway(
    // Enviar `X-Gateway-Token` — como eu fiz na primeira versao — produz
    // "token invalido" com HTTP 401 mesmo com o token CORRETO no input. E a
    // quarta vez que os dois lados falam cabecalhos diferentes pelo mesmo nome.
-   string headers = "Content-Type: application/json\r\n";
+   // v1.2.261 (02/12/2026) - P1.3692: "Connection: close" impede o transporte
+   // de reutilizar um socket que o servidor ja encerrou - a assinatura medida
+   // do 1003 instantaneo (0,1 s, corpo=0B), que a chamada seguinte nao repete.
+   string headers = "Content-Type: application/json\r\n" + "Connection: close\r\n";
    string tokenGW = AIGatewayTokenEfetivo();
    if(StringLen(tokenGW) > 0)
       headers = headers + "Authorization: Bearer " + tokenGW + "\r\n";
@@ -1100,6 +1276,10 @@ bool FetchPredictionFromGateway(
    // parametros continuam na query string (?symbol=&timeframe=), que e onde o
    // servidor os le.
    ResetLastError();
+   // v1.2.261 - P1.3692: o tempo da chamada passa a existir, porque 0,1 s e
+   // 5 s dizem coisas diferentes sobre o MESMO codigo 1003.
+   ulong gwT0 = GetTickCount();
+
    int status = WebRequest(
       "GET",
       url,
@@ -1290,10 +1470,21 @@ bool FetchPredictionFromGateway(
          else if(status == 422)
             motivo = "requisicao recusada pelo servidor (parametros de symbol/timeframe)";
          else if(status > 599)
-            motivo = "resposta NAO-HTTP (codigo devolvido pelo transporte, nao pelo servidor; um codigo HTTP valido termina em 599)";
+            motivo = AIGatewayTransportReason(status);
          else if(status >= 500)
             motivo = "backend fora do ar";
-         Print("[AI] GATEWAY | HTTP ", status, " | ", url, " | ", motivo,
+         // v1.2.261 - P1.3692: a linha diz se e HTTP ou TRANSPORTE e publica a
+         // evidencia que separa "nunca respondeu" de "respondeu e engasgou":
+         // duracao da chamada, quantos 200 esta instancia ja teve e ha quanto
+         // tempo foi o ultimo. Contadores por INSTANCIA, nao por conta.
+         Print("[AI] GATEWAY | ", (status > 599 ? "TRANSPORTE " : "HTTP "), status,
+               " | ", url, " | ", motivo,
+               " | ms=", (int)(GetTickCount() - gwT0),
+               " | 200_da_instancia=", s_gwOkCalls,
+               " | s_desde_ultimo_200=", (s_gwLastOk > 0
+                                          ? (int)(AIClockRelogio() - s_gwLastOk)
+                                          : -1),
+               " | timeout_ms=", AIRequestTimeoutMs,
                " | WebRequest=LIGADO (a chamada SAIU) | corpo=", nCorpo, "B");
          if(nCorpo > 0)
             Print("[AI] GATEWAY | resposta: ", StringSubstr(corpoR, 0, 200));
@@ -1341,6 +1532,10 @@ bool FetchPredictionFromGateway(
    s_gwAuthCooldownUntil = 0;
    s_gwBlindSince        = 0;
    s_gwBlindFails        = 0;
+   // v1.2.261 - P1.3692: a prova de que o gateway respondeu fica contada e
+   // datada NESTA instancia; e o outro lado do codigo 1003 no journal.
+   s_gwOkCalls++;
+   s_gwLastOk = AIClockRelogio();
 
    json = corpo;
    return true;
@@ -1626,7 +1821,29 @@ bool LoadAIPrediction(string symbol="")
    // PARSE (mesmo caminho do gateway)
    //================================================
 
-   return ParsePredictionJSON(json, normalized, logOnce);
+   // P1.3853 (v1.2.336, 13/12/2026): o ficheiro local nao traz timestamp
+   // proprio. A idade do DADO passa a vir da data de modificacao: o servico
+   // XAI_RefreshPredictions so reescreve o ficheiro quando o corpo muda
+   // ("ciclo | escritos=N iguais=M"), portanto mtime = ultima mudanca REAL do
+   // dado, nao a hora da leitura. MEDIDO 13/12/2026 19:12 no BTCUSD: ficheiro
+   // parado desde 15:51 e [RESUMO] a publicar "(ha 18s)" a cada ciclo.
+   datetime quandoFonte=0;
+   long mtimeFonte=(long)FileGetInteger(fileName, FILE_MODIFY_DATE,
+                                        (fileRoot==FILE_COMMON));
+
+   if(mtimeFonte>0)
+     {
+      long idadeLeitura=(long)TimeLocal()-mtimeFonte;
+
+      if(idadeLeitura<0)
+         idadeLeitura=0;
+
+      // Transferencia de relogio: o estado de IA e lido com AIClockRelogio()
+      // (TimeLocal em producao, TimeCurrent no tester). A idade e medida no
+      // relogio da MAQUINA, que e o dos ficheiros, e depois transportada.
+      quandoFonte=(datetime)((long)AIClockRelogio()-idadeLeitura);
+     }
+   return ParsePredictionJSON(json, normalized, logOnce, quandoFonte);
 }
 
 
@@ -1810,6 +2027,27 @@ string ExtractJSON(
 // BUY SIGNAL CHECK
 //==================================================
 
+// v1.2.202 - P1.3601: a etiqueta AI_BLOCK era um literal fixo para tres causas.
+string AIBlockCausa(string symbol="")
+{
+   if(symbol=="")
+      symbol=_Symbol;
+   string estado=(AI_Signal=="" ? "SEM_LEITURA" : AI_Signal);
+   if(estado=="UNAVAILABLE")
+     {
+      if(AI_Symbol!=symbol)
+         return("sem leitura desta instancia");
+      if(AI_ModelVersion=="")
+         return("gateway sem modelo publicado");
+      return("previsao recusada ou vencida");
+     }
+   if(estado=="ERROR")
+      return("erro de transporte ou de resposta do gateway");
+   if(estado=="HOLD")
+      return("modelo publicado em HOLD");
+   return("estado nao executa vel");
+}
+
 bool AIBuyAllowed(
    string symbol=""
 )
@@ -1845,7 +2083,7 @@ bool AIBuyAllowed(
          " | ",
          symbol
       );
-      EventAIBlock(symbol, "AI_" + AI_Signal);  // ETAPA 15.6
+      EventAIBlock(symbol, "AI_" + AI_Signal, AIBlockCausa(symbol));  // ETAPA 15.6 + P1.3601
       return false;
    }
 
@@ -1895,7 +2133,7 @@ bool AISellAllowed(
          " | ",
          symbol
       );
-      EventAIBlock(symbol, "AI_" + AI_Signal);  // ETAPA 15.6
+      EventAIBlock(symbol, "AI_" + AI_Signal, AIBlockCausa(symbol));  // ETAPA 15.6 + P1.3601
       return false;
    }
 

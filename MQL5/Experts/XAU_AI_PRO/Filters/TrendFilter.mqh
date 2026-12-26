@@ -3,7 +3,13 @@
 #define TRENDFILTER_MQH
 
 #include "../Core/Config.mqh"
-#include "../Indicators/SymbolDataReady.mqh"   // v1.2.152 - P1.113
+#include "../Indicators/SymbolDataReady.mqh"
+#include "../Indicators/SeriesIdentity.mqh"   // v1.2.198 - P1.3597
+// v1.2.207 - P1.3602: numero do handle -> dono. A cache TREND guardava so o
+// numero e, depois de uma reciclagem por IndicatorRelease, pedia CopyBuffer a
+// um indicador que ja nao era a EMA (medido: [TREND] EMA=22.07831 as 15:43:16
+// e EMA=12808.55205 em AAPL as 15:46:36 de 11/11/2026).
+#include "../Indicators/HandleRegistry.mqh"
 
 #define TREND_EMA_PERIOD 200
 
@@ -50,11 +56,54 @@ string g_trendCacheSymbol[TREND_SYMBOL_CACHE];
 int    g_trendCacheHandle[TREND_SYMBOL_CACHE];
 int    g_trendCacheCount = 0;
 
+//==================================================
+// v1.2.207 (11/11/2026) - P1.3602: A CACHE DEIXA DE CONFIAR NO NUMERO
+//
+// A chave identifica o indicador (tipo|simbolo|periodo|parametro). Se o numero
+// gravado na cache ja nao corresponder a essa chave, o numero foi reciclado por
+// outro modulo e a entrada e descartada SEM IndicatorRelease - devolve-lo ao
+// terminal apagaria o handle de outro indicador. A leitura seguinte cria um
+// handle novo. Nenhum limite, lote, alvo, stop, spread, preco, RR ou regra de
+// entrada/saida e tocado: muda apenas QUANDO a cache aceita o numero.
+//==================================================
+string TrendEMAKey(string symbol)
+{
+   return XAI_HandleKey("EMA", symbol, TrendTF, TREND_EMA_PERIOD);
+}
+
 int TrendSymbolHandle(string symbol)
 {
+   string chave = TrendEMAKey(symbol);
+
    for(int i = 0; i < g_trendCacheCount; i++)
-      if(g_trendCacheSymbol[i] == symbol)
+     {
+      if(g_trendCacheSymbol[i] != symbol)
+         continue;
+
+      if(XAI_HandleIsOurs(g_trendCacheHandle[i], chave))
          return g_trendCacheHandle[i];
+
+      if(AccountLogGatePodeImprimir(
+            "trend_handle_reciclado_" + symbol + "_" +
+            IntegerToString((long)__DATETIME__), 300))
+         Print("[TREND] HANDLE RECICLADO | ", symbol,
+               " | numero=", IntegerToString(g_trendCacheHandle[i]), " | dono=", XAI_HandleOwnerKey(g_trendCacheHandle[i]),
+               " | esperado=", chave,
+               " | acao=entrada descartada sem IndicatorRelease",
+               " | grafico=", _Symbol);
+
+      for(int j = i; j < g_trendCacheCount - 1; j++)
+        {
+         g_trendCacheSymbol[j] = g_trendCacheSymbol[j + 1];
+         g_trendCacheHandle[j] = g_trendCacheHandle[j + 1];
+        }
+
+      g_trendCacheCount--;
+      g_trendCacheSymbol[g_trendCacheCount] = "";
+      g_trendCacheHandle[g_trendCacheCount] = INVALID_HANDLE;
+
+      break;
+     }
 
    if(g_trendCacheCount >= TREND_SYMBOL_CACHE)
       return INVALID_HANDLE;
@@ -66,6 +115,8 @@ int TrendSymbolHandle(string symbol)
 
    if(handle == INVALID_HANDLE)
       return INVALID_HANDLE;
+
+   XAI_HandleRegister(handle, chave);
 
    g_trendCacheSymbol[g_trendCacheCount] = symbol;
    g_trendCacheHandle[g_trendCacheCount] = handle;
@@ -81,8 +132,15 @@ void TrendCacheDrop(string symbol)
       if(g_trendCacheSymbol[i] != symbol)
          continue;
 
+      // v1.2.207 - P1.3602: so devolve ao terminal o numero que AINDA e a EMA
+      // deste simbolo. Um numero reciclado pertence a outro indicador.
       if(g_trendCacheHandle[i] != INVALID_HANDLE)
-         IndicatorRelease(g_trendCacheHandle[i]);
+        {
+         if(XAI_HandleIsOurs(g_trendCacheHandle[i], TrendEMAKey(symbol)))
+            XAI_HandleRelease(g_trendCacheHandle[i]);
+         else
+            XAI_HandleForgetKey(g_trendCacheHandle[i], TrendEMAKey(symbol));
+        }
 
       for(int j = i; j < g_trendCacheCount - 1; j++)
         {
@@ -101,8 +159,19 @@ void TrendCacheDrop(string symbol)
 void TrendReleaseSymbolHandles()
 {
    for(int i = 0; i < g_trendCacheCount; i++)
-      if(g_trendCacheHandle[i] != INVALID_HANDLE)
-         IndicatorRelease(g_trendCacheHandle[i]);
+     {
+      if(g_trendCacheHandle[i] == INVALID_HANDLE)
+         continue;
+
+      // v1.2.207 - P1.3602: idem TrendCacheDrop.
+      if(XAI_HandleIsOurs(g_trendCacheHandle[i], TrendEMAKey(g_trendCacheSymbol[i])))
+         XAI_HandleRelease(g_trendCacheHandle[i]);
+      else
+         XAI_HandleForgetKey(g_trendCacheHandle[i], TrendEMAKey(g_trendCacheSymbol[i]));
+
+      g_trendCacheSymbol[i] = "";
+      g_trendCacheHandle[i] = INVALID_HANDLE;
+     }
 
    g_trendCacheCount = 0;
 }
@@ -131,20 +200,15 @@ bool TrendEMAImplausivel(double ema, string symbol)
 // (antes de a serie do par existir). Aqui ele e recriado para sarar sozinho.
 void TrendChartHandleReset()
 {
-   if(trendEMAHandle != INVALID_HANDLE)
-   {
-      IndicatorRelease(trendEMAHandle);
-      trendEMAHandle = INVALID_HANDLE;
-   }
+   // v1.2.207 - P1.3602 / P0-e: recriar o handle do grafico deixa de ser um
+   // segundo iMA. A entrada da cache e descartada (devolvendo ao terminal so o
+   // numero que ainda seja nosso) e a cache volta a criar UM handle, com a
+   // chave registada - o mesmo dono que as leituras multi-simbolo usam. Antes,
+   // cada reset criava um numero novo para o mesmo par, ao lado do numero da
+   // cache, e nenhum dos dois sabia do outro.
+   TrendCacheDrop(_Symbol);
 
-   trendEMAHandle = iMA(
-      _Symbol,
-      TrendTF,
-      TREND_EMA_PERIOD,
-      0,
-      MODE_EMA,
-      PRICE_CLOSE
-   );
+   trendEMAHandle = TrendSymbolHandle(_Symbol);
 }
 
 //==================================================
@@ -156,17 +220,12 @@ bool InitTrendFilter()
    // v1.2.152 - P1.113: o timeframe entra no handle, a cache e limpa.
    TrendReleaseSymbolHandles();
 
-   if(trendEMAHandle != INVALID_HANDLE)
-      IndicatorRelease(trendEMAHandle);
-
-   trendEMAHandle = iMA(
-      _Symbol,
-      TrendTF,
-      TREND_EMA_PERIOD,
-      0,
-      MODE_EMA,
-      PRICE_CLOSE
-   );
+   // v1.2.207 - P1.3602 / P0-e: UM DONO UNICO PARA O SIMBOLO DO GRAFICO.
+   // O iMA criado aqui era um segundo dono do mesmo par (a cache por simbolo
+   // ja tem um para _Symbol) e, ao libertar um dos dois, o outro ficava a
+   // pedir CopyBuffer a um numero reciclado. Passa a ser o handle da cache,
+   // com chave registada.
+   trendEMAHandle = TrendSymbolHandle(_Symbol);
 
    if(trendEMAHandle == INVALID_HANDLE)
    {
@@ -200,6 +259,13 @@ bool InitTrendFilter()
 
 bool GetTrendEMA(double &value)
 {
+      // v1.2.207 - P1.3602: o numero do handle do grafico volta a ser perguntado
+   // no momento do USO. Se foi reciclado por outro modulo, a cache e quem
+   // decide e devolve um handle com a chave registada.
+   if(trendEMAHandle == INVALID_HANDLE ||
+      !XAI_HandleIsOurs(trendEMAHandle, TrendEMAKey(_Symbol)))
+      trendEMAHandle = TrendSymbolHandle(_Symbol);
+
    value = 0.0;
 
    if(trendEMAHandle == INVALID_HANDLE)
@@ -229,6 +295,26 @@ bool GetTrendEMA(double &value)
                " | handle do grafico RECRIADO (proxima leitura)");
 
       TrendChartHandleReset();
+
+      // v1.2.198 - P1.3597: recriar o handle NAO cura (o P1.132 mediu que
+      // ATRCacheDrop + IndicatorRelease + criacao devolvem o MESMO slot), e
+      // devolver 0.0 deixava a familia TREND sem leitura para sempre. A serie
+      // de fechos do PROPRIO simbolo, com a guarda de identidade da
+      // SeriesIdentity.mqh, e a terceira via.
+      double emaDaSerie = XAI_EmaDeFechos(_Symbol, TrendTF, TREND_EMA_PERIOD);
+
+      if(emaDaSerie > 0.0)
+      {
+         if(AccountLogGatePodeImprimir("trend_chart_serie", 3600))
+            Print("[TREND] EMA DA SERIE | ", _Symbol,
+                  " | handle provado errado | EMAserie=", DoubleToString(emaDaSerie, 5),
+                  " | bid=", DoubleToString(SymbolInfoDouble(_Symbol, SYMBOL_BID), 5),
+                  " | devolvido=daSerie");
+
+         value = emaDaSerie;
+         return (value > 0.0);
+      }
+
       value = 0.0;
 
       return false;
@@ -297,6 +383,24 @@ bool GetTrendEMA(
       TrendCacheDrop(symbol);
       value = 0.0;
       ok = false;
+
+      // v1.2.198 - P1.3597: mesma terceira via do simbolo do grafico. Sem
+      // isto, um par cujo handle esta preso noutra serie ficava sem EMA - e
+      // sem EMA nao ha direcao, TrendBuy/TrendSell devolvem false e o sinal
+      // morre por defeito de LEITURA, nao por regra.
+      double emaDaSerie = XAI_EmaDeFechos(symbol, TrendTF, TREND_EMA_PERIOD);
+
+      if(emaDaSerie > 0.0)
+      {
+         if(AccountLogGatePodeImprimir("trend_serie_" + symbol, 3600))
+            Print("[TREND] EMA DA SERIE | ", symbol,
+                  " | handle provado errado | EMAserie=", DoubleToString(emaDaSerie, 5),
+                  " | bid=", DoubleToString(SymbolInfoDouble(symbol, SYMBOL_BID), 5),
+                  " | devolvido=daSerie | grafico=", _Symbol);
+
+         value = emaDaSerie;
+         ok = true;
+      }
      }
 
    return ok;
@@ -406,13 +510,13 @@ double GetTrendDistance()
 
 void ReleaseTrendFilter()
 {
+   // v1.2.207 - P1.3602 / P0-e: trendEMAHandle e o numero da cache (Init e
+   // reset deixaram de criar um segundo iMA). TrendReleaseSymbolHandles ja o
+   // devolve ao terminal se ainda for nosso; libertar outra vez aqui
+   // devolveria um numero que ja nao pertence a este programa.
    TrendReleaseSymbolHandles();   // v1.2.152 - P1.113
 
-   if(trendEMAHandle != INVALID_HANDLE)
-   {
-      IndicatorRelease(trendEMAHandle);
-      trendEMAHandle = INVALID_HANDLE;
-   }
+   trendEMAHandle = INVALID_HANDLE;
 
    ArrayFree(trendEMABuffer);
 }

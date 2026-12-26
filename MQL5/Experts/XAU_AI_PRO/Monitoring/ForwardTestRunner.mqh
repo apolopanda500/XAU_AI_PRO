@@ -60,7 +60,7 @@ bool ForwardFileInit()
    ResetLastError();
    g_fwdHFile = FileOpen(
       FORWARD_FILE,
-      FILE_COMMON | FILE_WRITE | FILE_CSV | FILE_ANSI |
+      FILE_COMMON | FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI |
       FILE_SHARE_READ | FILE_SHARE_WRITE
    );
    if(g_fwdHFile == INVALID_HANDLE)
@@ -79,7 +79,7 @@ bool ForwardFileInit()
       FileFlush(g_fwdHFile);
    }
    int hTr = FileOpen(FORWARD_FILE_TRADE,
-      FILE_COMMON | FILE_WRITE | FILE_CSV | FILE_ANSI |
+      FILE_COMMON | FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI |
       FILE_SHARE_READ | FILE_SHARE_WRITE);
    if(hTr != INVALID_HANDLE)
    {
@@ -185,7 +185,7 @@ void ForwardLogTrade(const string symbol,
    if(!EnableForwardLog)
       return;
    int h = FileOpen(FORWARD_FILE_TRADE,
-      FILE_COMMON | FILE_WRITE | FILE_CSV | FILE_ANSI |
+      FILE_COMMON | FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI |
       FILE_SHARE_READ | FILE_SHARE_WRITE);
    if(h == INVALID_HANDLE)
       return;
@@ -218,7 +218,7 @@ void ForwardLogDeal(const string symbol,
    if(!EnableForwardLog)
       return;
    int h = FileOpen(FORWARD_FILE_TRADE,
-      FILE_COMMON | FILE_WRITE | FILE_CSV | FILE_ANSI |
+      FILE_COMMON | FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI |
       FILE_SHARE_READ | FILE_SHARE_WRITE);
    if(h == INVALID_HANDLE)
       return;

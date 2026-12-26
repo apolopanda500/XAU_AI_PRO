@@ -412,6 +412,29 @@ void LogTradeCSV(
    }
 
    //--------------------------------------------------
+   // v1.2.233 - P1.3664: AS TRES LEITURAS DE INDICADOR SAEM DE DENTRO DO LOCK
+   //
+   // MEDIDO no journal de 24/11/2026 21:19 (arranque dos 5 graficos): a
+   // aquisicao de SYSTEM_START falhou as 21:19:42.027 e a de
+   // FORWARD_TEST_START falhou as 21:19:43.261, exactamente 1,234 s depois,
+   // que e o tecto de paciencia de EV_LOCK_RETRIES=80 (80 x ~15,6 ms). Uma
+   // escrita de evento leva milissegundos, logo o tempo NAO era da escrita:
+   // era de QUEM DETINHA o lock. O P1.3662 ja tinha identificado esta seccao
+   // como a mais longa do sistema e nao a corrigiu.
+   //
+   // A seccao critica passa a ser apenas FileOpen + FileSeek + FileWrite +
+   // FileFlush + FileClose. GetATR/GetADX/GetRSI (CopyBuffer e CopyRates de
+   // 290 barras por simbolo estrangeiro, que no arranque podem esperar pela
+   // sincronizacao de historico) sao calculados ANTES da aquisicao.
+   // Nenhum valor, lote, alvo, stop, spread, preco, RR, regra de entrada ou
+   // de saida, ou parametro de risco e alterado: muda apenas QUANDO o lock
+   // e pedido e libertado.
+   //--------------------------------------------------
+   double atr = GetATR(tlSymbol);
+   double adx = GetADX(tlSymbol);
+   double rsi = GetRSI(tlSymbol);
+
+   //--------------------------------------------------
    // F4: 1 produtor por vez no ficheiro
    //--------------------------------------------------
 
@@ -490,9 +513,6 @@ void LogTradeCSV(
    // acontece com um deal valido) cai para o comportamento antigo.
    // P1.23: as declaracoes de tlSymbol/tlDigits subiram para o inicio da funcao,
    // para o descarte por simbolo ser decidido antes de qualquer I/O.
-   double atr = GetATR(tlSymbol);
-   double adx = GetADX(tlSymbol);
-   double rsi = GetRSI(tlSymbol);
 
    FileWrite(
       h,

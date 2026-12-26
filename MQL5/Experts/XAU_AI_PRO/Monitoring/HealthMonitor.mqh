@@ -58,6 +58,13 @@ int      g_healthConsecutiveFails = 0;   // F4/P1-1: falhas consecutivas p/ back
 #define HEALTH_BACKOFF_BASE_SEC  2      // F4/P1-1: fator base do backoff exponencial
 #define HEALTH_BACKOFF_MAX_LEVEL 5      // F4/P1-1: nivel maximo de backoff (2^5 = 32x)
 
+// 14/11/2026 - P1.3641: estado da sessao em tres valores (ver
+// HealthSymbolSessionState). Declarado aqui porque o preprocessador
+// exige o #define antes do primeiro uso.
+#define HEALTH_SESSION_UNKNOWN 0
+#define HEALTH_SESSION_OPEN    1
+#define HEALTH_SESSION_CLOSED  2
+
 string g_wdModuleNames[HEALTH_WD_MODULES] = {"ATR", "ADX", "RSI", "AI", "PYTHON", "CSV", "JSON"};
 ulong  g_wdLastTime[HEALTH_WD_MODULES];
 int    g_wdFailures[HEALTH_WD_MODULES];
@@ -68,6 +75,10 @@ bool   g_wdActive[HEALTH_WD_MODULES];
 // g_wdLastProgress registra avanzo real pos-UpdateDataset (progresso).
 ulong  g_wdLastProgress[HEALTH_WD_MODULES];
 int    g_wdProgressFails[HEALTH_WD_MODULES];
+// 14/11/2026 - P1.3641: iTime(...,0) no instante do ultimo progresso real.
+// O pipeline so avanca quando a vela muda; sem vela nova nao havia nada
+// a fazer, e isso nao e falha.
+datetime g_wdLastBarTime[HEALTH_WD_MODULES];
 
 //==================================================
 // ESTADO
@@ -75,6 +86,20 @@ int    g_wdProgressFails[HEALTH_WD_MODULES];
 
 bool g_healthInitialized = false;
 bool g_healthStatus      = true;
+
+// P1.3788: motivo MEDIDO da ultima reprovacao. A linha de resumo dizia
+// "Status: ERROR (check FALHOU)" sem nomear a causa, e os contadores
+// impressos na MESMA linha mostravam 0 falhas - a linha negava a si propria.
+string g_healthFailReason = "";
+
+// P1.3789: "Segundos sem tick" era RELIDO na hora de imprimir, varios
+// segundos depois da checagem que gerou o veredicto, e por isso a linha se
+// contradizia. MEDIDO 09/12/2026: 09:47:22 "Motivo: tick=79s>limite=15s"
+// com "Segundos sem tick: 0"; 09:43:56 "Status: HEALTHY" com 17 s; 10:35:53
+// "Status: HEALTHY" com 26 s. Passa a ficar guardado o valor que o veredicto
+// usou e o instante em que foi lido, e o resumo imprime esse valor.
+int      g_healthTickAgeAtCheck = -1;   // -1 = nenhuma checagem ainda
+datetime g_healthTickAgeCheckAt = 0;
 
 //==================================================
 // �NDICE DO M�DULO
@@ -107,7 +132,10 @@ bool HealthMonitorInit()
    g_lastTickTime      = wdNow;
    g_lastSecond        = now;
    g_lastHealthCheck   = wdNow;
-   g_healthUptimeStart = now;
+   // P1.3733 (v1.2.265+): o uptime passa a nascer no relogio que avanca
+   // sempre (HealthClockNow); em TimeCurrent() ficava parado todo o fim de
+   // semana e HealthGetUptimeSeconds() respondia um valor congelado.
+   g_healthUptimeStart = wdNow;
 
    g_ticksPerSecond  = 0;
    g_ticksThisSecond = 0;
@@ -125,6 +153,7 @@ bool HealthMonitorInit()
       g_wdActive[i]   = true;
       g_wdLastProgress[i]   = 0;
       g_wdProgressFails[i]  = 0;
+      g_wdLastBarTime[i]    = 0;
    }
 
    g_healthStatus      = true;
@@ -171,6 +200,57 @@ void HealthMonitorUpdateTicks()
 //==================================================
 // TICK TIMEOUT
 //==================================================
+
+// P1.3789: o piso de 15 s nao descrevia este feed. MEDIDO 09/12/2026 entre
+// 09:39 e 10:45 em BTCUSD e ETHUSD: NOVE blocos ERROR em 65 minutos, com
+// pausas de 16, 18, 21, 21, 24, 28, 28, 35 e 79 segundos, todos com os sete
+// heartbeats a 0 falhas e todos os contadores de erro a 0, e cada bloco a
+// custar cinco linhas de journal. Um feed cripto em rajadas nao esta morto
+// por passar 30 s sem tick. O piso passa a 120 s; a adaptacao por cadencia
+// mantem-se, portanto um feed morto continua a reprovar porque a distancia
+// cresce sem limite. P1.3791 corrigiu a DESCRICAO: HealthWatchdogInterval EM
+// VIGOR neste terminal e 120 s (medido no reload do v1.2.296, 10:56), logo
+// 120 s era 1x e nao 2x. O piso passou a ser calculado como o maior entre
+// 120 s e 2x HealthWatchdogInterval (ver HealthMonitorCheckAll).
+//
+// P1.3788: um limite fixo de 15 s declara ERROR em simbolos que recebem
+// ticks mais devagar do que isso. MEDIDO 09/12/2026 09:06 local em BTCUSD e
+// ETHUSD: "Total ticks: 5" em "Uptime (s): 106" (1 tick a cada ~21 s) com a
+// linha a dizer "Status: ERROR (check FALHOU)" e "Segundos sem tick: 0".
+// Feed LENTO nao e feed PARADO: o limite passa a ser o MAIOR entre o piso
+// recebido e 3x a cadencia media ja observada. Um feed morto continua a
+// reprovar porque a distancia sem tick cresce sem limite.
+int HealthGetTickTimeoutLimitSec(int floorSeconds)
+{
+   if(g_healthTotalTicks < 3)
+      return floorSeconds;                 // sem base medida para a cadencia
+
+   int uptime = (int)(HealthClockNow() - g_healthUptimeStart);
+   if(uptime <= 0)
+      return floorSeconds;
+
+   int avg = (int)((long)uptime / (long)g_healthTotalTicks);
+   int adaptive = avg * 3;
+
+   return (adaptive > floorSeconds ? adaptive : floorSeconds);
+}
+
+// P1.3788: nomes dos modulos de heartbeat que reprovaram, para o resumo
+// poder dizer QUAL deles falhou em vez de so "check FALHOU".
+string HealthGetHeartbeatFailureList()
+{
+   string nomes = "";
+
+   for(int i = 0; i < HEALTH_WD_MODULES; i++)
+   {
+      int falhas = (HealthIsPipeline(i) ? g_wdProgressFails[i] : g_wdFailures[i]);
+
+      if(falhas >= HEALTH_WD_MAX_FAILURES)
+         nomes += (StringLen(nomes) > 0 ? "," : "") + g_wdModuleNames[i];
+   }
+
+   return (StringLen(nomes) > 0 ? nomes : "nao_nomeado");
+}
 
 bool HealthMonitorCheckTickTimeout(int maxSeconds = 10)
 {
@@ -261,6 +341,12 @@ void HealthMonitorProgress(string module)
 
    g_wdLastProgress[idx] = GetTickCount64();
    g_wdProgressFails[idx] = 0;
+
+   // 14/11/2026 - P1.3641: guarda a vela em que o progresso aconteceu.
+   // Distingue "parou" de "nao havia vela nova" (mercado fechado).
+   datetime wdBar = iTime(_Symbol, PERIOD_CURRENT, 0);
+   if(wdBar > 0)
+      g_wdLastBarTime[idx] = wdBar;
 }
 
 //==================================================
@@ -384,7 +470,24 @@ bool HealthMonitorCheckHeartbeatModule(int idx)
       // false enquanto iTime(...,0) nao muda, logo no fecho diario o
       // progresso congela por desenho. Os modulos de liveness (ATR/ADX/RSI/
       // AI) ja tinham esta guarda desde a v1.2.80; o ramo de pipeline nao.
-      if(!HealthSymbolSessionOpen())
+      // 14/11/2026 - P1.3641: "nao havia nada a fazer" nao e "parou".
+      // MEDIDO 14/11 01:22-01:23 servidor com a sonda Scripts\XAU_SessionDump:
+      //   XAUUSD -> SAB tem metadados 00:00->00:00 (fechado, guarda disparava)
+      //   EURUSD -> SAB sem metadados e HealthSymbolSessionOpen() devolvia
+      //             TRUE por fail-open, logo a guarda P2.20 nunca disparava
+      //             111 linhas "modulo de pipeline parado" em 25 min,
+      //             todas de pares sem linha de sabado.
+      if(HealthSymbolSessionState() == HEALTH_SESSION_CLOSED)
+        {
+         g_wdProgressFails[idx] = 0;
+         return true;
+        }
+
+      // O criterio decisivo deixa de ser a tabela de sessoes do broker e
+      // passa a ser a vela: UpdateDataset() so avanca quando iTime(...,0)
+      // muda, logo vela igual a do ultimo progresso = SEM_VELA_NOVA.
+      datetime velaAtual = iTime(_Symbol, PERIOD_CURRENT, 0);
+      if(velaAtual > 0 && g_wdLastBarTime[idx] > 0 && velaAtual <= g_wdLastBarTime[idx])
         {
          g_wdProgressFails[idx] = 0;
          return true;
@@ -516,48 +619,71 @@ datetime HealthSessionNow()
    return TimeCurrent();
 }
 
-bool HealthSymbolSessionOpen()
+// 14/11/2026 - P1.3641: estado da sessao em tres valores, medido e nao suposto.
+// A versao anterior devolvia TRUE nos dois casos abaixo e so acertava por
+// casualidade no primeiro:
+//   XAUUSD SAB 00:00->00:00 (com metadados, comprimento zero) -> FECHADO
+//   EURUSD SAB sem metadados                                 -> DESCONHECIDO
+// Era o fail-open do segundo caso que anulava a guarda P2.20 exatamente nos
+// pares sem linha de sabado, que sao a maioria da frota.
+// Terceiro defeito medido no mesmo dia: nos dias uteis o EURUSD declara
+// 00:00->24:00 e o fim chega como 86400; "fim % 86400" colapsava-o em 0 e uma
+// sessao de 24h passava a parecer 00:00->00:00, ou seja FECHADA.
+int HealthSymbolSessionState(string symbol = "")
 {
-   MqlDateTime dt;
+   string sym = (StringLen(symbol) > 0 ? symbol : _Symbol);
 
-   // v1.2.49 (P1.24): TimeCurrent() e a hora do ultimo tick; ao fim de semana
-   // fica em sexta 23:59:59, o que fazia a sessao de sexta parecer ABERTA e
-   // reprovava a saude por "sem tick" precisamente nos dias sem cotacao.
-   // TimeTradeServer() e a hora do servidor estimada no cliente e avanca mesmo
-   // sem ticks. Se nao estiver disponivel (0), mantem-se o criterio antigo.
+   MqlDateTime dt;
    TimeToStruct(HealthSessionNow(), dt);
 
    long agora = (long)dt.hour * 3600 + (long)dt.min * 60 + (long)dt.sec;
+
+   bool temMetadados = false;
 
    for(int i = 0; i < 8; i++)
      {
       datetime ini = 0, fim = 0;
 
-      if(!SymbolInfoSessionQuote(_Symbol, (ENUM_DAY_OF_WEEK)dt.day_of_week, i, ini, fim))
-        {
-         // Sem metadados de sessao: nao presume folga, mantem o criterio antigo.
-         if(i == 0)
-            return true;
+      if(!SymbolInfoSessionQuote(sym, (ENUM_DAY_OF_WEEK)dt.day_of_week, i, ini, fim))
          break;
-        }
 
-      long abre  = (long)ini % 86400;
-      long fecha = (long)fim % 86400;
+      temMetadados = true;
+
+      long abre   = (long)ini % 86400;
+      long fimRaw = (long)fim;
+      long fecha  = fimRaw % 86400;
+
+      // 24:00 chega como 86400 e tem de continuar 24:00, nao virar 00:00.
+      if(fimRaw >= 86400 && fecha == 0)
+         fecha = 86400;
 
       if(fecha < abre)          // sessao que cruza a meia-noite
         {
          if(agora >= abre || agora <= fecha)
-            return true;
+            return HEALTH_SESSION_OPEN;
         }
       else
         {
          if(agora >= abre && agora <= fecha)
-            return true;
+            return HEALTH_SESSION_OPEN;
         }
      }
 
-   return false;
+   if(!temMetadados)
+      return HEALTH_SESSION_UNKNOWN;
+
+   return HEALTH_SESSION_CLOSED;
 }
+
+// Mantida por compatibilidade: TRUE = pode haver mercado (ABERTO ou
+// DESCONHECIDO). Este e o criterio antigo, fail-open, e fica reservado aos
+// modulos de liveness (ATR/ADX/RSI/AI) e ao timeout de tick, para nao
+// silenciar uma falha real de um simbolo com tabela de sessoes incompleta.
+bool HealthSymbolSessionOpen()
+{
+   return (HealthSymbolSessionState() != HEALTH_SESSION_CLOSED);
+}
+
 
 bool HealthMonitorCheck()
 {
@@ -593,13 +719,30 @@ bool HealthMonitorCheck()
    // no USDBRL/M5: "Total ticks: 0 | Segundos sem tick: 14641" com
    // "Status: HEALTHY" numa passagem e "Status: FAILURE | Backoff: nivel=11
    // intervalo_efetivo=1920s" noutra, para o mesmo dado.
-   bool tickEmFalta = !HealthMonitorCheckTickTimeout(15);
+   // P1.3791: o piso estava LITERAL em 120 s, mas o input HealthWatchdogInterval
+   // EM VIGOR neste terminal e 120 s - logo o texto "2x HealthWatchdogInterval"
+   // descrevia 1x, nao 2x. MEDIDO 09/12/2026 10:56 (journal do reload do
+   // v1.2.296): HealthWatchdogInterval=120 nos dois graficos. O piso passa a ser
+   // calculado: NUNCA abaixo de 120 s e NUNCA abaixo de 2x a cadencia configurada
+   // (feed cripto em rajadas nao esta morto; feed morto continua a reprovar
+   // porque a distancia cresce sem limite).
+   int    pisoTick    = (int)HealthWatchdogInterval * 2;
+   if(pisoTick < 120)
+      pisoTick = 120;
+   int    limiteTick  = HealthGetTickTimeoutLimitSec(pisoTick);
+   int    semTickAgora = HealthGetSecondsSinceTick();
+   g_healthTickAgeAtCheck = semTickAgora;      // P1.3789: valor do veredicto
+   g_healthTickAgeCheckAt = HealthClockNow();  // ... e o instante da leitura
+   bool   tickEmFalta = !HealthMonitorCheckTickTimeout(limiteTick);
+   string motivoFalha = "";
+
    if(tickEmFalta)
    {
       if(HealthSymbolSessionOpen())
       {
          LogWarning("HealthMonitor: tick timeout");
          healthy = false;
+         motivoFalha += StringFormat("tick=%ds>limite=%ds; ", semTickAgora, limiteTick);
       }
    }
 
@@ -618,7 +761,10 @@ bool HealthMonitorCheck()
    if(!HealthMonitorCheckHeartbeats())
    {
       if(!tickEmFalta)
+      {
          healthy = false;
+         motivoFalha += "heartbeat=" + HealthGetHeartbeatFailureList() + "; ";
+      }
    }
 
    //================================================
@@ -694,6 +840,18 @@ bool HealthMonitorCheck()
    //================================================
    // RESULTADO
    //================================================
+
+   // P1.3788: nomeia tambem as causas por contador. Antes, com todos os
+   // contadores em 0, a linha ainda dizia "check FALHOU" sem dizer por que.
+   if(g_healthBrokerErrors    > 5) motivoFalha += StringFormat("broker=%d>5; ",    g_healthBrokerErrors);
+   if(g_healthAIErrors        > 3) motivoFalha += StringFormat("ai=%d>3; ",        g_healthAIErrors);
+   if(g_healthDatasetErrors   > 2) motivoFalha += StringFormat("dataset=%d>2; ",   g_healthDatasetErrors);
+   if(g_healthFileErrors      > 2) motivoFalha += StringFormat("file=%d>2; ",      g_healthFileErrors);
+   if(g_healthJSONErrors      > 2) motivoFalha += StringFormat("json=%d>2; ",      g_healthJSONErrors);
+   if(g_healthPythonErrors    > 1) motivoFalha += StringFormat("python=%d>1; ",    g_healthPythonErrors);
+   if(g_healthIndicatorErrors > 5) motivoFalha += StringFormat("indicador=%d>5; ", g_healthIndicatorErrors);
+
+   g_healthFailReason  = (healthy ? "" : motivoFalha);
 
    g_healthStatus      = healthy;
    g_healthLastCheckOK = healthy;
@@ -792,7 +950,7 @@ int HealthGetUptimeSeconds()
    if(!g_healthInitialized)
       return 0;
 
-   return (int)(TimeCurrent() - g_healthUptimeStart);
+   return (int)(HealthClockNow() - g_healthUptimeStart);
 }
 
 ulong HealthGetCheckCount()
@@ -901,11 +1059,28 @@ string HealthMonitorSummary()
    // "[HEALTH] WARNING | ... | Status: HEALTHY". Passa a ler a mesma fonte.
    summary += "Status: " + HealthGetStateString() +
               " (check " + (g_healthStatus ? "OK" : "FALHOU") + ")\n";
+
+   // P1.3788: o veredicto passa a vir acompanhado do que o mediu.
+   summary += "Motivo: " + (g_healthStatus
+                            ? "nenhuma causa acima do limite"
+                            : (StringLen(g_healthFailReason) > 0
+                               ? g_healthFailReason
+                               : "nao registado nesta passagem")) + "\n";
    summary += "Uptime (s): " + IntegerToString(HealthGetUptimeSeconds()) + "\n";
    summary += "Ticks/seg: " + IntegerToString(g_ticksPerSecond) + "\n";
    summary += "Total ticks: " + IntegerToString((long)g_healthTotalTicks) + "\n";
    summary += "Checks: " + IntegerToString((long)g_healthCheckCount) + "\n";
-   summary += "Segundos sem tick: " + IntegerToString(HealthGetSecondsSinceTick()) + "\n";
+   // P1.3789: imprime o valor que gerou o veredicto, com a idade da medicao
+   // declarada, em vez de reler o relogio agora e contradizer o "Motivo:".
+   if(g_healthTickAgeAtCheck >= 0)
+     {
+      int idadeMedicao = (int)(HealthClockNow() - g_healthTickAgeCheckAt);
+      summary += "Segundos sem tick: " + IntegerToString(g_healthTickAgeAtCheck) +
+                 " (medido na checagem, ha " + IntegerToString(idadeMedicao) + "s)\n";
+     }
+   else
+      summary += "Segundos sem tick: " + IntegerToString(HealthGetSecondsSinceTick()) +
+                 " (ao vivo: nenhuma checagem ainda)\n";
    summary += "Backoff: nivel=" + IntegerToString(g_healthConsecutiveFails) +
               " intervalo_efetivo=" + IntegerToString(HealthGetBackoffInterval(HealthCheckInterval)) + "s\n\n";
 

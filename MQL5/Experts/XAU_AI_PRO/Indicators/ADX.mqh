@@ -51,11 +51,53 @@ string g_adxCacheSymbol[ADX_SYMBOL_CACHE];
 int    g_adxCacheHandle[ADX_SYMBOL_CACHE];
 int    g_adxCacheCount = 0;
 
+//==================================================
+// v1.2.207 (11/11/2026) - P1.3602: A CACHE DEIXA DE CONFIAR NO NUMERO
+//
+// Mesma regra do ATR e da TREND: a chave diz QUEM o numero deve ser e a
+// pergunta faz-se no momento do USO. Numero reciclado por IndicatorRelease de
+// outro modulo => entrada descartada SEM release, handle novo na leitura
+// seguinte. Nenhum limite, lote, alvo, stop, spread, preco, RR ou regra de
+// entrada/saida e tocado.
+//==================================================
+string ADXCacheKey(string symbol)
+{
+   return XAI_HandleKey("ADX", symbol, (ENUM_TIMEFRAMES)Period(), ADXPeriod);
+}
+
 int ADXSymbolHandle(string symbol)
 {
+   string chave = ADXCacheKey(symbol);
+
    for(int i = 0; i < g_adxCacheCount; i++)
-      if(g_adxCacheSymbol[i] == symbol)
+     {
+      if(g_adxCacheSymbol[i] != symbol)
+         continue;
+
+      if(XAI_HandleIsOurs(g_adxCacheHandle[i], chave))
          return g_adxCacheHandle[i];
+
+      if(AccountLogGatePodeImprimir(
+            "adx_handle_reciclado_" + symbol + "_" +
+            IntegerToString((long)__DATETIME__), 300))
+         Print("[ADX] HANDLE RECICLADO | ", symbol,
+               " | numero=", IntegerToString(g_adxCacheHandle[i]), " | dono=", XAI_HandleOwnerKey(g_adxCacheHandle[i]),
+               " | esperado=", chave,
+               " | acao=entrada descartada sem IndicatorRelease",
+               " | grafico=", _Symbol);
+
+      for(int j = i; j < g_adxCacheCount - 1; j++)
+        {
+         g_adxCacheSymbol[j] = g_adxCacheSymbol[j + 1];
+         g_adxCacheHandle[j] = g_adxCacheHandle[j + 1];
+        }
+
+      g_adxCacheCount--;
+      g_adxCacheSymbol[g_adxCacheCount] = "";
+      g_adxCacheHandle[g_adxCacheCount] = INVALID_HANDLE;
+
+      break;
+     }
 
    if(g_adxCacheCount >= ADX_SYMBOL_CACHE)
       return INVALID_HANDLE;
@@ -67,6 +109,8 @@ int ADXSymbolHandle(string symbol)
 
    if(handle == INVALID_HANDLE)
       return INVALID_HANDLE;
+
+   XAI_HandleRegister(handle, chave);
 
    g_adxCacheSymbol[g_adxCacheCount] = symbol;
    g_adxCacheHandle[g_adxCacheCount] = handle;
@@ -97,8 +141,15 @@ void ADXCacheDrop(string symbol)
       if(g_adxCacheSymbol[i] != symbol)
          continue;
 
+      // v1.2.207 - P1.3602: so devolve ao terminal o numero que AINDA e o ADX
+      // deste simbolo.
       if(g_adxCacheHandle[i] != INVALID_HANDLE)
-         IndicatorRelease(g_adxCacheHandle[i]);
+        {
+         if(XAI_HandleIsOurs(g_adxCacheHandle[i], ADXCacheKey(symbol)))
+            XAI_HandleRelease(g_adxCacheHandle[i]);
+         else
+            XAI_HandleForgetKey(g_adxCacheHandle[i], ADXCacheKey(symbol));
+        }
 
       for(int j = i; j < g_adxCacheCount - 1; j++)
         {
@@ -116,8 +167,19 @@ void ADXCacheDrop(string symbol)
 void ADXReleaseSymbolHandles()
 {
    for(int i = 0; i < g_adxCacheCount; i++)
-      if(g_adxCacheHandle[i] != INVALID_HANDLE)
-         IndicatorRelease(g_adxCacheHandle[i]);
+     {
+      if(g_adxCacheHandle[i] == INVALID_HANDLE)
+         continue;
+
+      // v1.2.207 - P1.3602: idem ADXCacheDrop.
+      if(XAI_HandleIsOurs(g_adxCacheHandle[i], ADXCacheKey(g_adxCacheSymbol[i])))
+         XAI_HandleRelease(g_adxCacheHandle[i]);
+      else
+         XAI_HandleForgetKey(g_adxCacheHandle[i], ADXCacheKey(g_adxCacheSymbol[i]));
+
+      g_adxCacheSymbol[i] = "";
+      g_adxCacheHandle[i] = INVALID_HANDLE;
+     }
 
    g_adxCacheCount = 0;
 }
@@ -237,7 +299,7 @@ datetime ADXNoBarTrack(const string symbol,const bool limpar)
 bool InitADX()
 {
    if(adxHandle != INVALID_HANDLE)
-      IndicatorRelease(adxHandle);
+      XAI_HandleReleaseIfUnowned(adxHandle);
 
    // v1.2.96 - P1.85: a cache multi-simbolo e indexada por simbolo, mas o
    // timeframe entra na criacao do handle (PERIOD_CURRENT). Numa mudanca de
@@ -632,7 +694,7 @@ void ReleaseADX()
 {
    if(adxHandle != INVALID_HANDLE)
    {
-      IndicatorRelease(adxHandle);
+      XAI_HandleReleaseIfUnowned(adxHandle);
       adxHandle = INVALID_HANDLE;
    }
 

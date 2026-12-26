@@ -58,13 +58,20 @@ bool IsSymbolTradeable(string symbol)
    long tradeMode = SymbolInfoInteger(symbol, SYMBOL_TRADE_MODE);
    if(tradeMode == SYMBOL_TRADE_MODE_DISABLED)
    {
-      Print("SYMBOL MANAGER | Trade disabled | ", symbol);
+      // 23/11/2026: medido 240 linhas em 20 000 de journal so deste aviso -
+      // o mesmo simbolo desactivado e re-resolvido em cada ciclo/recarga.
+      // Passa a 1x/dia por CONTA e simbolo. A recusa (return false) e igual.
+      if(AccountLogGatePodeImprimir("symmg_trade_off_" + symbol, 86400))
+         Print("SYMBOL MANAGER | Trade disabled | ", symbol);
+
       return false;
    }
 
    if(tradeMode == SYMBOL_TRADE_MODE_CLOSEONLY)
    {
-      Print("SYMBOL MANAGER | Close-only mode | ", symbol);
+      if(AccountLogGatePodeImprimir("symmg_closeonly_" + symbol, 86400))
+         Print("SYMBOL MANAGER | Close-only mode | ", symbol);
+
       return false;
    }
 
@@ -228,6 +235,64 @@ bool SymbolAlreadyActive(string symbol)
    return false;
 }
 
+//--------------------------------------------------
+// v1.2.252: le a lista de simbolos do ficheiro de universo, se existir.
+// Devolve true e preenche `lista` (separada por virgulas) quando o ficheiro
+// existe e tem pelo menos um simbolo; false mantem o comportamento anterior
+// (input Symbols). Falha em silencio: um ficheiro ilegivel nao pode impedir
+// o EA de arrancar, e o [SYMS] publica sempre de onde veio o universo.
+//--------------------------------------------------
+string s_universoFicheiro = "";
+
+bool UniverseDoFicheiro(string &lista)
+{
+   lista = "";
+
+   if(SymbolsFile == "")
+      return false;
+
+   int h = FileOpen(SymbolsFile, FILE_READ | FILE_TXT | FILE_ANSI | FILE_SHARE_READ);
+
+   if(h == INVALID_HANDLE)
+      return false;
+
+   while(!FileIsEnding(h))
+   {
+      string linha = FileReadString(h);
+
+      StringTrimLeft(linha);
+      StringTrimRight(linha);
+
+      if(linha == "")
+         continue;
+
+      ushort primeiro = StringGetCharacter(linha, 0);
+
+      if(primeiro == '#' || primeiro == ';')
+         continue;
+
+      int corte = StringFind(linha, "#");
+
+      if(corte > 0)
+      {
+         linha = StringSubstr(linha, 0, corte);
+         StringTrimRight(linha);
+      }
+
+      if(linha == "")
+         continue;
+
+      if(lista != "")
+         lista += ",";
+
+      lista += linha;
+   }
+
+   FileClose(h);
+
+   return(lista != "");
+}
+
 bool InitSymbolManager()
 {
    ArrayResize(ActiveSymbols, 0);
@@ -260,8 +325,22 @@ bool InitSymbolManager()
       return true;
    }
 
+   // v1.2.252: a lista base pode vir do FICHEIRO de universo. O ficheiro
+   // ganha a input porque e o unico caminho que nao custa a permissao por
+   // grafico: muda-se o ficheiro e o OnTimer recarrega ActiveSymbols.
+   string listaBase        = Symbols;
+   string listaFicheiro    = "";
+   bool   universoFicheiro = false;
+
+   if(UniverseDoFicheiro(listaFicheiro))
+     {
+      listaBase          = listaFicheiro;
+      universoFicheiro   = true;
+      s_universoFicheiro = listaFicheiro;
+     }
+
    string temp[];
-   int count = StringSplit(Symbols, ',', temp);
+   int count = StringSplit(listaBase, ',', temp);
 
    if(count <= 0)
    {
@@ -284,12 +363,27 @@ bool InitSymbolManager()
    int    totalMW    = SymbolsTotal(true);
    string duplicados = "";
 
+   // v1.2.206 (11/11/2026): simbolos retirados por SymbolsExclude. Contados
+   // para a linha [SYMS] provar que a exclusao agiu, em vez de a lista
+   // parecer apenas mais curta do que a configuracao.
+   int    excluidos      = 0;
+   string listaExcluidos = "";
+
    for(int i = 0; i < count; i++)
    {
       string symbol = ResolveBrokerSymbol(temp[i]);
 
       if(symbol == "")
          continue;
+
+      if(SymbolExcluido(symbol))
+      {
+         if(listaExcluidos != "")
+            listaExcluidos += ",";
+         listaExcluidos += symbol;
+         excluidos++;
+         continue;
+      }
 
       if(SymbolAlreadyActive(symbol))
       {
@@ -331,6 +425,15 @@ bool InitSymbolManager()
          if(mwSymbol == "")
             continue;
 
+         if(SymbolExcluido(mwSymbol))
+         {
+            if(listaExcluidos != "")
+               listaExcluidos += ",";
+            listaExcluidos += mwSymbol;
+            excluidos++;
+            continue;
+         }
+
          if(SymbolAlreadyActive(mwSymbol))
             continue;
 
@@ -352,7 +455,17 @@ bool InitSymbolManager()
 
    bool graficoAdicionado = false;
 
-   if(!SymbolAlreadyActive(selfResolved) && IsSymbolTradeable(selfResolved))
+   // v1.2.206: o proprio grafico pode estar no simbolo excluido. Nao entra,
+   // e a recusa e contada para o operador ver que a exclusao venceu o
+   // privilegio do simbolo do grafico.
+   if(SymbolExcluido(selfResolved))
+     {
+      if(listaExcluidos != "")
+         listaExcluidos += ",";
+      listaExcluidos += selfResolved;
+      excluidos++;
+     }
+   else if(!SymbolAlreadyActive(selfResolved) && IsSymbolTradeable(selfResolved))
      {
       int selfSize = ArraySize(ActiveSymbols);
       ArrayResize(ActiveSymbols, selfSize + 1);
@@ -364,9 +477,16 @@ bool InitSymbolManager()
    // que o P1.19 publicava continua, agora com o universo JA completo e com a
    // origem dita por extenso (antes avisava que o simbolo do grafico nao estava
    // em `Symbols` e nada era feito com essa informacao).
+   // v1.2.206: linha propria, com gate proprio. A [SYMS] UNIVERSO e 1x/dia
+   // por conta e por isso nao serve para provar a exclusao num reinicio.
+   if(excluidos > 0 && AccountLogGatePodeImprimir("syms_exclusao", 3600))
+      Print("[SYMS] EXCLUIDOS | ", listaExcluidos, " | retirados=", excluidos,
+            " | deSymbols=", count, " | ativos=", ArraySize(ActiveSymbols));
+
    if(AccountLogGatePodeImprimir("syms_universo", 86400))
       Print("[SYMS] UNIVERSO | marketwatch=", totalMW, " | deSymbols=", count,
             " | adicionadosDoMarketWatch=", mwAdicionados,
+            " | excluidos=", excluidos, (listaExcluidos != "" ? (" (" + listaExcluidos + ")") : ""),
             " | grafico=", selfResolved, (graficoAdicionado ? " (adicionado)" : ""),
             " | ativos=", ArraySize(ActiveSymbols), " | origem=",
             (SymbolsFromMarketWatch ? "Symbols+MarketWatch+grafico" : "Symbols+grafico"));
@@ -379,7 +499,7 @@ bool InitSymbolManager()
    }
 
    if(LogInicioDetalhe()) Print("[SYMS] configurados=", count, " | ativos=", ArraySize(ActiveSymbols),
-         " | marketwatch=", totalMW, " | grafico=", _Symbol,
+         " | marketwatch=", totalMW, " | fonte=", (universoFicheiro ? ("ficheiro:" + SymbolsFile) : "input:Symbols"), " | grafico=", _Symbol,
          (duplicados != "" ? (" | duplicados=" + duplicados) : ""),
          " | ", listaAtivos, " | mwAdicionados=", mwAdicionados);
 
@@ -455,6 +575,66 @@ bool UpdateSymbolManager()
    }
 
    return !SymbolsPending;
+}
+
+//==================================================
+// RECARGA A QUENTE DO UNIVERSO (v1.2.252)
+// Chamado no OnTimer. Se o ficheiro de universo mudou, reconstroi
+// ActiveSymbols SEM reanexar o EA - e por isso sem tocar no bit
+// MQL_TRADE_ALLOWED do grafico.
+//==================================================
+
+bool SymbolManagerHotReload()
+{
+   if(SymbolsFile == "")
+      return false;
+
+   static datetime s_proximaLeitura = 0;
+   datetime agora = TimeLocal();
+
+   if(s_proximaLeitura != 0 && agora < s_proximaLeitura)
+      return false;
+
+   s_proximaLeitura = agora + 60;
+
+   string lista = "";
+
+   if(!UniverseDoFicheiro(lista))
+      return false;
+
+   if(lista == s_universoFicheiro)
+      return false;
+
+   int antes = ArraySize(ActiveSymbols);
+
+   SymbolsPending = false;
+   InitSymbolManager();
+
+   // v1.2.253 (06/12/2026): com EnableMultiSymbol=false o InitSymbolManager sai
+   // antes de ler o ficheiro, portanto s_universoFicheiro fica vazio e o aviso
+   // abaixo voltava a sair a cada 60 s em cada grafico (5 graficos = ~7.200
+   // linhas/dia de journal). Aqui a lista lida e registada UMA vez: o aviso
+   // passa a sair apenas quando o conteudo do ficheiro muda de facto. O
+   // universo continua NAO aplicado e nenhum simbolo, lote ou regra opera-
+   // cional e alterado.
+   if(!EnableMultiSymbol)
+     {
+      Print("[SYMS] RECARGA | ficheiro=", SymbolsFile, " | leitura=", lista,
+            " | universo NAO aplicado (EnableMultiSymbol=false) | ativos=", ArraySize(ActiveSymbols));
+      s_universoFicheiro = lista;
+      return false;
+     }
+
+   if(lista != s_universoFicheiro)
+     {
+      Print("[SYMS] RECARGA | ficheiro=", SymbolsFile, " | leitura=", lista,
+            " | universo NAO aplicado | ativos=", ArraySize(ActiveSymbols));
+      return false;
+     }
+
+   Print("[SYMS] RECARGA | ficheiro=", SymbolsFile, " | antes=", antes,
+         " | agora=", ArraySize(ActiveSymbols), " | ", lista);
+   return true;
 }
 
 //==================================================

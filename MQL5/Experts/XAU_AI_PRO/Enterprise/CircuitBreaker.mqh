@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //| CircuitBreaker.mqh                                               |
 //| Circuit Breaker System                                           |
 //| XAU_AI_PRO v1.2.9                                                  |
@@ -79,6 +79,13 @@ private:
    static int m_trigger_count;
 
    static int m_cooldown_seconds;
+
+   // P1.3794: o estado de drawdown alto deixa de ser re-anunciado a cada
+   // passagem de 30 s. Guarda-se se o episodio ja foi anunciado e quantas
+   // leituras foram caladas, para o poder declarar na saida.
+   static bool m_ddAltoAnunciado;
+
+   static int  m_ddAltoRepeticoes;
 
 
    //================================================
@@ -302,6 +309,16 @@ CCircuitBreaker::m_cooldown_seconds=
    300;
 
 
+bool
+CCircuitBreaker::m_ddAltoAnunciado=
+   false;
+
+
+int
+CCircuitBreaker::m_ddAltoRepeticoes=
+   0;
+
+
 //==================================================
 // INIT
 //==================================================
@@ -328,6 +345,12 @@ void CCircuitBreaker::Init()
 
 
    m_trigger_count=
+      0;
+
+   m_ddAltoAnunciado=
+      false;
+
+   m_ddAltoRepeticoes=
       0;
 
 
@@ -557,16 +580,47 @@ bool CCircuitBreaker::CheckHighDrawdown()
       MaxDrawdownPercent
    )
    {
-      Print(
-         "[CIRCUIT] HIGH DRAWDOWN | ",
-         DoubleToString(
-            drawdown,
-            2
-         ),
-         "%"
-      );
+      // P1.3794: MEDIDO 09/12/2026 - esta linha saia de 30 em 30 s por grafico
+      // e o numero do drawdown era a unica coisa que mudava. O journal nao e'
+      // um contador de passagens: e' o rasto do que mudou. Anuncia-se a ENTRADA
+      // no estado e conta-se o que fica calado, para o declarar na saida.
+      if(!m_ddAltoAnunciado)
+      {
+         m_ddAltoAnunciado  = true;
+         m_ddAltoRepeticoes = 0;
+
+         Print(
+            "[CIRCUIT] HIGH DRAWDOWN | ",
+            DoubleToString(drawdown, 2),
+            "% > limite ",
+            DoubleToString(MaxDrawdownPercent, 2),
+            "% | primeira leitura deste episodio | repeticoes seguintes suprimidas"
+         );
+      }
+      else
+      {
+         m_ddAltoRepeticoes++;
+      }
 
       return true;
+   }
+
+   // P1.3794: a saida tambem e' uma transicao - declara-se uma vez, com o
+   // numero de leituras que ficaram caladas dentro do episodio.
+   if(m_ddAltoAnunciado)
+   {
+      m_ddAltoAnunciado = false;
+
+      Print(
+         "[CIRCUIT] DRAWDOWN DE VOLTA AO LIMITE | ",
+         DoubleToString(drawdown, 2),
+         "% <= ",
+         DoubleToString(MaxDrawdownPercent, 2),
+         "% | leituras caladas neste episodio=",
+         IntegerToString(m_ddAltoRepeticoes)
+      );
+
+      m_ddAltoRepeticoes = 0;
    }
 
 
@@ -763,7 +817,7 @@ double CCircuitBreaker::GetATRValue(
    }
 
 
-   IndicatorRelease(
+   XAI_HandleReleaseIfUnowned(
       handle
    );
 
@@ -834,7 +888,7 @@ double CCircuitBreaker::GetAverageATR(
       );
 
 
-   IndicatorRelease(
+   XAI_HandleReleaseIfUnowned(
       handle
    );
 
@@ -1353,6 +1407,14 @@ void CCircuitBreaker::ForceSafeMode(
    }
 
 
+   // P1.3794: MEDIDO 09/12/2026 - o mesmo SAFE MODE era re-anunciado de 30 em
+   // 30 s e m_trigger_count subia com ele, portanto 'Trigger #376' contava
+   // PASSAGENS do pipeline e nao accionamentos. Le-se o estado ANTES de o
+   // reescrever; a decisao de bloquear e' a mesma, muda o que se conta.
+   bool jaNesteEstado =
+      (m_state==CIRCUIT_SAFE_MODE && m_trigger_reason==reason);
+
+
    m_state=
       CIRCUIT_SAFE_MODE;
 
@@ -1365,7 +1427,6 @@ void CCircuitBreaker::ForceSafeMode(
       reason;
 
 
-      m_trigger_count++;
    // v1.3.0 (Etapa 3): persiste SAFE_MODE pelo cooldown (sobrevive a reinits)
    if(MQLInfoInteger(MQL_TESTER)==0)
    {
@@ -1390,8 +1451,16 @@ void CCircuitBreaker::ForceSafeMode(
       }
    }
 
+   // P1.3794: o estado nao mudou nesta passagem - a janela do cooldown e a
+   // GlobalVariable de persistencia ja foram renovadas acima, exactamente como
+   // antes. Nao se conta nem se anuncia outro accionamento.
+   if(jaNesteEstado)
+      return;
+
+   m_trigger_count++;
+
    PrintFormat(
-      "[CIRCUIT] SAFE MODE activated: %s | Trigger #%d",
+      "[CIRCUIT] SAFE MODE activated: %s | Accionamento #%d",
       reason,
       m_trigger_count
    );
@@ -1614,4 +1683,4 @@ void FailSafeRegisterBrokerError()
 // END
 //==================================================
 
-#endif  f
+#endif

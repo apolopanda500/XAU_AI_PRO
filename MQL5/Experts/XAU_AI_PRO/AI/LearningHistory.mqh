@@ -5,21 +5,21 @@
 //==================================================
 // APRENDIZADO PELO HISTORICO REAL
 //
-// A AILearningMemory original era volátil: zerava a
-// cada recarga e nunca lia o histórico da conta.
-// Este módulo acrescenta:
+// A AILearningMemory original era volÃƒÂ¡til: zerava a
+// cada recarga e nunca lia o histÃƒÂ³rico da conta.
+// Este mÃƒÂ³dulo acrescenta:
 //
-// 1) Diário append-only em MQL5\Files\Data\ (persiste
-//    entre recargas, reinícios e mudanças de gráfico);
-// 2) Ingestão do histórico real via HistorySelect(),
-//    incluindo as operações MANUAIS do usuário
-//    (magic == 0) e as do próprio EA;
+// 1) DiÃƒÂ¡rio append-only em MQL5\Files\Data\ (persiste
+//    entre recargas, reinÃƒÂ­cios e mudanÃƒÂ§as de grÃƒÂ¡fico);
+// 2) IngestÃƒÂ£o do histÃƒÂ³rico real via HistorySelect(),
+//    incluindo as operaÃƒÂ§ÃƒÂµes MANUAIS do usuÃƒÂ¡rio
+//    (magic == 0) e as do prÃƒÂ³prio EA;
 // 3) Registro em tempo real de cada trade fechado
 //    (OnTradeTransaction -> AILearningRecordDeal);
-// 4) Ajuste de score por símbolo (LearningAdjustedScore)
+// 4) Ajuste de score por sÃƒÂ­mbolo (LearningAdjustedScore)
 //    usado pelo DecisionEngine.
 //
-// Formato do diário (uma linha por evento):
+// Formato do diÃƒÂ¡rio (uma linha por evento):
 //   simbolo;ticket;direcao;confianca;resultado;hora
 //==================================================
 
@@ -37,7 +37,7 @@ input bool   LearningImportManualTrades = true;   // Inclui as operacoes manuais
 input bool   LearningImportExpertTrades = true;   // Inclui as operacoes do proprio EA
 input int    LearningHistoryDays        = 180;    // Janela do historico em dias
 input bool   EnableLearningBoost        = true;   // Usa a memoria para ajustar o score
-input bool   LearningPenaltyEnabled     = false;  // Permite que a memoria REDUZA o score
+input bool   LearningPenaltyEnabled     = true;  // Permite que a memoria REDUZA o score
 input bool   LearningDirBoostEnabled    = true;   // Considera o vies por direcao (BUY x SELL)
 input int    LearningDirMinTrades       = 3;      // Amostra minima por direcao para opinar
 input bool   EnableLearningHourBoost    = true;   // Considera o horario/sessao do trade
@@ -66,6 +66,24 @@ input double LearningPenaltyHourLotFactor= 0.75;  // Fator de lote na hora ruim
 // sem nunca vetar sozinha (o piso 0,90 tira no maximo 10% do score).
 input bool   EnableLearningHourScorePenalty = true;  // Hora historicamente ruim reduz o SCORE
 input double LearningHourScoreFloor        = 0.90;  // Piso do factor de hora no score (0,90-1,00)
+// P1.3703 (01/12/2026): O MESMO PISO PARA A MEMORIA DO SIMBOLO.
+// MEDIDO no journal do Strategy Tester (XAUUSD M5, 01/10..30/11/2026,
+// modelo m1 ohlc, build v1.2.257): "[LEARN] score ajustado | Score=53.28 ->
+// 35.43 | T=58 W=18 L=40 WR=31.0% MEM=-22.00 BOOST=0.70" seguido, no mesmo
+// minuto e em todos os minutos seguintes, de "DECISION BLOCKED |
+// Symbol=XAUUSD | Score=35.43 | Min=60.00". `MemoryBoost` devolve 0.70 com
+// `memoryStrength<=-20` e a memoria e `wins-losses` (18-40=-22), portanto um
+// historico ruim multiplicava o score por 0.70 e o 0.95 da hora levava o
+// factor total a 0.665: o sinal precisava de score bruto >= 90 para passar um
+// portao de 60. Isso CONTRARIA o invariante escrito nos inputs acima
+// ("PENALIDADE SEM VETO ... O score continua so incentivando (piso em 1.0)")
+// e cria um trinco de mao unica: o EA deixa de entrar, e como so aprende com
+// deals fechados, a memoria nunca se renova. Este piso limita a memoria a
+// tirar no maximo 10% do score - exactamente o que `LearningHourScoreFloor`
+// ja faz com a hora - e NAO desliga a penalidade: `LearningPenaltyEnabled`
+// continua a decidir se a memoria reduz o score e `EnableLearningLotPenalty`
+// continua a reduzir o LOTE (0.60/0.45) onde o historico e ruim.
+input double LearningScoreFloor            = 0.90;  // Piso do factor de memoria no score (0,90-1,00)
 
 //==================================================
 // CONSTANTES
@@ -263,7 +281,7 @@ string DirSummary(string symbol)
 // O simbolo e a direcao nao contam a hora: o mesmo par
 // pode render em Londres e devolver tudo no fim de Nova
 // York. O diario ja grava o timestamp de cada trade,
-// entao a hora sai de graca — sem campo novo no CSV.
+// entao a hora sai de graca Ã¢â‚¬â€ sem campo novo no CSV.
 //==================================================
 
 struct AILearningHour
@@ -394,10 +412,15 @@ string HourSummary(string symbol)
    string out="";
 
    if(melhor>=0)
-      out=" MELHOR_HORA="+IntegerToString(melhor)+"h("+DoubleToString(melhorWR,0)+"%)";
+      // v1.2.285 (09/12/2026) - P1.3777: "1h" DE QUE RELOGIO? A hora vem de
+      // LearningServerHour(), isto e, do create_time dos deals, que esta em hora
+      // de SERVIDOR (servidor = local + 5h). "MELHOR_HORA=1h" lia-se como 1h da
+      // manha do dono quando e 1h do servidor (20h locais). O token fica (ha
+      // greps a procura-lo) e o relogio passa a estar escrito na linha.
+      out=" MELHOR_HORA="+IntegerToString(melhor)+"h("+DoubleToString(melhorWR,0)+"%)[hora SERVIDOR]";
 
    if(pior>=0 && pior!=melhor)
-      out=out+" PIOR_HORA="+IntegerToString(pior)+"h("+DoubleToString(piorWR,0)+"%)";
+      out=out+" PIOR_HORA="+IntegerToString(pior)+"h("+DoubleToString(piorWR,0)+"%)[hora SERVIDOR]";
 
    return out;
 }
@@ -408,7 +431,7 @@ string HourSummary(string symbol)
 // MEDIDO no historico da conta: USDSEK comprado 0/6,
 // GBPUSD vendido 0/3, USDCHF comprado 0/3. O DirBoost
 // ja reduzia o score, mas com LearningPenaltyEnabled=false
-// o boost nunca fica abaixo de 1.0 — ou seja, o EA nao
+// o boost nunca fica abaixo de 1.0 Ã¢â‚¬â€ ou seja, o EA nao
 // deixava de insistir. Aqui a direcao ruim pode ser
 // BLOQUEADA de verdade. Desligado por padrao: bloquear
 // e decisao do dono, nao efeito colateral do aprendizado.
@@ -678,6 +701,190 @@ int LearningExitToPositionDir(long exitType)
    return 0;
 }
 
+// v1.2.338 (17/12/2026) - R1: EDGE MEDIDO, NAO ESTIMADO (varredura propria).
+// Porque uma funcao propria e nao o laco de aprendizagem: AILearningImportHistory
+// tem um portao de 6h por conta ("[LEARN] varredura em espera") e retorna ANTES
+// de percorrer os deals, portanto uma medicao colocada la dentro ficaria ate 6h
+// sem sair. Esta varredura faz o seu proprio HistorySelect e publica 1x/hora por
+// CONTA, independente daquele portao.
+// Mede PF, EP em USD, resultado liquido e o maior recuo da curva de fechados,
+// por simbolo, apenas com deals da ESTRATEGIA (magic desta instancia, manuais
+// excluidos). Sem risco por trade no historico, EP em R nao e calculavel e a
+// linha declara EP_R=A_MEDIR em vez de inventar um R. Nao decide nada.
+void AILearningEdgeSweep(int days)
+{
+   if(!AccountLogGatePodeImprimir("edge_report", 3600))
+      return;
+
+   if(days<=0)
+      days=LearningHistoryDays;
+
+   datetime desde=TimeCurrent()-((datetime)days*86400);
+
+   if(desde<=0)
+      desde=0;
+
+   if(!HistorySelect(desde,TimeCurrent()))
+      return;
+
+   int total=HistoryDealsTotal();
+
+   if(total<=0)
+      return;
+
+   string syms[64];
+   double gW[64], gL[64], net[64], cum[64], pico[64], dd[64];
+   int    nW[64], nL[64], n=0;
+
+   ArrayInitialize(gW, 0.0);
+   ArrayInitialize(gL, 0.0);
+   ArrayInitialize(net, 0.0);
+   ArrayInitialize(cum, 0.0);
+   ArrayInitialize(pico, 0.0);
+   ArrayInitialize(dd, 0.0);
+
+   // v1.2.341 (17/12/2026) - R1b: acumuladores do EP em R (conta inteira).
+   double rSumT = 0.0;
+   int    rNT   = 0;
+
+   for(int e0=0;e0<64;e0++)
+     {
+      nW[e0]=0;
+      nL[e0]=0;
+      syms[e0]="";
+     }
+
+   for(int i=0;i<total;i++)
+     {
+      ulong deal=HistoryDealGetTicket(i);
+
+      if(deal==0)
+         continue;
+
+      long entry=HistoryDealGetInteger(deal,DEAL_ENTRY);
+
+      if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY)
+         continue;
+
+      long tipo=HistoryDealGetInteger(deal,DEAL_TYPE);
+
+      if(tipo!=DEAL_TYPE_BUY && tipo!=DEAL_TYPE_SELL)
+         continue;
+
+      string s=HistoryDealGetString(deal,DEAL_SYMBOL);
+
+      if(s=="")
+         continue;
+
+      long mg=HistoryDealGetInteger(deal,DEAL_MAGIC);
+
+      if(mg!=MagicNumber || mg==0)
+         continue;
+
+      double lucro=
+         HistoryDealGetDouble(deal,DEAL_PROFIT)+
+         HistoryDealGetDouble(deal,DEAL_SWAP)+
+         HistoryDealGetDouble(deal,DEAL_COMMISSION);
+
+      if(MathAbs(lucro)<0.0000001)
+         continue;
+
+      int idx=-1;
+
+      for(int k=0;k<n;k++)
+         if(syms[k]==s)
+           {
+            idx=k;
+            break;
+           }
+
+      if(idx<0 && n<64)
+        {
+         idx=n;
+         syms[idx]=s;
+         n++;
+        }
+
+      if(idx<0)
+         continue;
+
+      net[idx]+=lucro;
+
+      // v1.2.341 (17/12/2026) - R1b: acumuladores do EP em R (declarados AQUI,
+      // no escopo do laco, porque a declaracao anterior nao chegou a este ponto).
+      // v1.2.341 (17/12/2026) - R1b: EP em R. O risco vem do carimbo gravado na
+      // ENTRADA (Core/EdgeStamp.mqh); sem carimbo a operacao conta para PF/EP em
+      // USD e fica FORA do R - a cobertura publicada diz quantas ficaram de fora.
+      double riscoCarimbo = EdgeStampRiskOf((ulong)HistoryDealGetInteger(deal, DEAL_POSITION_ID));
+
+      if(riscoCarimbo > 0.0)
+        {
+         rSumT += lucro / riscoCarimbo;
+         rNT++;
+        }
+
+      if(lucro>0.0)
+        {
+         gW[idx]+=lucro;
+         nW[idx]++;
+        }
+      else
+        {
+         gL[idx]-=lucro;
+         nL[idx]++;
+        }
+
+      cum[idx]+=lucro;
+
+      if(cum[idx]>pico[idx])
+         pico[idx]=cum[idx];
+
+      double queda=pico[idx]-cum[idx];
+
+      if(queda>dd[idx])
+         dd[idx]=queda;
+     }
+
+   if(n<=0)
+      return;
+
+   double tW=0.0; double tL=0.0; double tNet=0.0;
+   int    tT=0;  int    tWc=0;
+
+   for(int e=0;e<n;e++)
+     {
+      int t=nW[e]+nL[e];
+
+      tW+=gW[e];
+      tL+=gL[e];
+      tNet+=net[e];
+      tT+=t;
+      tWc+=nW[e];
+
+      string pfS = (gL[e]>0.0 ? DoubleToString(gW[e]/gL[e],2) : "sem perdas");
+      string amS = (t>=30 ? "" : " | AMOSTRA(ruido:<30)");
+
+      PrintFormat("[EDGE] %s | T=%d W=%d L=%d WR=%.1f%% | PF=%s | EP=%.2f USD | net=%.2f | DDcum=%.2f | fonte=historico(%dd)%s",
+                  syms[e], t, nW[e], nL[e], (t>0 ? 100.0*nW[e]/t : 0.0),
+                  pfS, (t>0 ? net[e]/t : 0.0), net[e], dd[e], days, amS);
+     }
+
+   string pfT = (tL>0.0 ? DoubleToString(tW/tL,2) : "sem perdas");
+   string amT = (tT>=30 ? "" : " | AMOSTRA(ruido:<30)");
+
+   // v1.2.341 (17/12/2026) - R1b: EP em R medido com o risco carimbado na ENTRADA
+   // (Core/EdgeStamp.mqh). Operacao sem carimbo fica FORA da media e a cobertura
+   // publicada diz quantas entraram - nada e estimado no lugar do que falta.
+   string epRS = "EP_R=A_MEDIR(sem carimbo de risco na entrada)";
+
+   if(rNT > 0)
+      epRS = StringFormat("EP_R=%.2f R (cobertura %d/%d)", rSumT/rNT, rNT, tT);
+
+   PrintFormat("[EDGE] conta | T=%d W=%d WR=%.1f%% | PF=%s | EP=%.2f USD | net=%.2f | simbolos=%d | %s | fonte=historico(%dd)%s",
+               tT, tWc, (tT>0 ? 100.0*tWc/tT : 0.0), pfT,
+               (tT>0 ? tNet/tT : 0.0), tNet, n, epRS, days, amT);
+}
+
 int AILearningImportHistory(int days)
 {   if(!EnableLearningFromHistory)
       return 0;
@@ -735,6 +942,34 @@ int AILearningImportHistory(int days)
    int manuaisTotal=0;
    int outrosEA=0;
    int jaAprendidos=0;
+
+   // v1.2.338 (17/12/2026) - R1: EDGE MEDIDO, NAO ESTIMADO.
+   // Institucional exige PF, EP e drawdown da curva de fechados POR SIMBOLO,
+   // medidos dos mesmos deals que esta funcao ja percorre - nao de uma amostra
+   // escolhida depois de ver o resultado. Sem risco por trade gravado no
+   // historico de deals, EP em R nao e calculavel: publica-se EP em USD e a
+   // linha DECLARA isso em vez de inventar um R.
+   // Nao decide nada: so acumula e imprime. Nenhum gate le estes numeros.
+   string edgeSym[64];
+   double edgeGrossW[64], edgeGrossL[64], edgeNet[64], edgeCum[64], edgePeak[64], edgeDD[64];
+   int    edgeW[64], edgeL[64], edgeN=0;
+   // v1.2.341 (17/12/2026) - R1b: EP em R por simbolo (risco carimbado na entrada).
+   double edgeRSum[64];
+   int    edgeRN[64];
+   ArrayInitialize(edgeGrossW, 0.0);
+   ArrayInitialize(edgeGrossL, 0.0);
+   ArrayInitialize(edgeNet, 0.0);
+   ArrayInitialize(edgeCum, 0.0);
+   ArrayInitialize(edgePeak, 0.0);
+   ArrayInitialize(edgeDD, 0.0);
+   ArrayInitialize(edgeRSum, 0.0);
+   ArrayInitialize(edgeRN, 0);
+   for(int e0=0;e0<64;e0++)
+     {
+      edgeW[e0]=0;
+      edgeL[e0]=0;
+      edgeSym[e0]="";
+     }
 
    g_AILearnQuiet=true;
 
@@ -819,6 +1054,64 @@ int AILearningImportHistory(int days)
 
       bool win=(net>0.0);
 
+      // v1.2.338 (17/12/2026) - R1: acumulacao do edge da ESTRATEGIA
+      // (magic desta instancia, manuais excluidos) por simbolo.
+      if(!manual && magic==MagicNumber)
+        {
+         int ei=-1;
+
+         for(int k=0;k<edgeN;k++)
+            if(edgeSym[k]==sym)
+              {
+               ei=k;
+               break;
+              }
+
+         if(ei<0 && edgeN<64)
+           {
+            ei=edgeN;
+            edgeSym[ei]=sym;
+            edgeN++;
+           }
+
+         if(ei>=0)
+           {
+            edgeNet[ei]+=net;
+
+            // v1.2.341 (17/12/2026) - R1b: EP em R. O risco vem do carimbo gravado
+            // na ENTRADA (Core/EdgeStamp.mqh); sem carimbo a operacao conta para
+            // PF/EP em USD e fica FORA da media - a cobertura diz quantas entraram.
+            double riscoCarimbo=EdgeStampRiskOf((ulong)HistoryDealGetInteger(deal, DEAL_POSITION_ID));
+
+            if(riscoCarimbo>0.0)
+              {
+               edgeRSum[ei]+=net/riscoCarimbo;
+               edgeRN[ei]++;
+              }
+
+            if(net>0.0)
+              {
+               edgeGrossW[ei]+=net;
+               edgeW[ei]++;
+              }
+            else
+              {
+               edgeGrossL[ei]-=net;
+               edgeL[ei]++;
+              }
+
+            edgeCum[ei]+=net;
+
+            if(edgeCum[ei]>edgePeak[ei])
+               edgePeak[ei]=edgeCum[ei];
+
+            double queda=edgePeak[ei]-edgeCum[ei];
+
+            if(queda>edgeDD[ei])
+               edgeDD[ei]=queda;
+           }
+        }
+
       // v1.2.11: o deal pode ja ter sido registrado em tempo real
       // por outro grafico. Nesse caso so avanca o cursor.
       if(LearningDealClaimed(deal))
@@ -876,7 +1169,11 @@ int AILearningImportHistory(int days)
             days,
             "d | saidas=",
             vistos,
-            " | deste_EA=",
+            // v1.2.289 (P1.3783): a atribuicao e feita por magic==MagicNumber,
+            // isto e pelo magic DESTA instancia (o mesmo fechamento aparece como
+            // "deste_EA" num grafico e como "outros_EA" noutro). O rotulo passa
+            // a dizer de que magic fala.
+            " | deste_EA(magic desta instancia)=",
             desteEA,
             " | manuais=",
             manuaisTotal,
@@ -894,6 +1191,56 @@ int AILearningImportHistory(int days)
             empates
          );
    }
+   // v1.2.338 (17/12/2026) - R1: publica o EDGE MEDIDO da estrategia.
+   // 1x/hora por CONTA, depois da varredura, para nao gastar o journal com o
+   // mesmo retrato. Amostra minima declarada: com T abaixo de 30 o numero e
+   // ruido e a linha diz isso em vez de o esconder. Nao decide nada.
+   if(edgeN>0 && AccountLogGatePodeImprimir("edge_report", 3600))
+     {
+      double totW=0.0; double totL=0.0; double totNet=0.0;
+      int    totT=0;  int    totWc=0;
+
+      for(int e=0;e<edgeN;e++)
+        {
+         int t=edgeW[e]+edgeL[e];
+
+         totW+=edgeGrossW[e];
+         totL+=edgeGrossL[e];
+         totNet+=edgeNet[e];
+         totT+=t;
+         totWc+=edgeW[e];
+
+         string pfS = (edgeGrossL[e]>0.0 ? DoubleToString(edgeGrossW[e]/edgeGrossL[e],2) : "sem perdas");
+         string amS = (t>=30 ? "" : " | AMOSTRA(ruido:<30)");
+
+         PrintFormat("[EDGE] %s | T=%d W=%d L=%d WR=%.1f%% | PF=%s | EP=%.2f USD | net=%.2f | DDcum=%.2f | fonte=historico(%dd)%s",
+                     edgeSym[e], t, edgeW[e], edgeL[e], (t>0 ? 100.0*edgeW[e]/t : 0.0),
+                     pfS, (t>0 ? edgeNet[e]/t : 0.0), edgeNet[e], edgeDD[e], days, amS);
+        }
+
+      string pfT = (totL>0.0 ? DoubleToString(totW/totL,2) : "sem perdas");
+      string amT = (totT>=30 ? "" : " | AMOSTRA(ruido:<30)");
+
+      // v1.2.341 (17/12/2026) - R1b: EP em R medido (mesma regra do bloco 1).
+      double rTot=0.0;
+      int    rCnt=0;
+
+      for(int e2=0;e2<edgeN;e2++)
+        {
+         rTot+=edgeRSum[e2];
+         rCnt+=edgeRN[e2];
+        }
+
+      string epRS = "EP_R=A_MEDIR(sem carimbo de risco na entrada)";
+
+      if(rCnt>0)
+         epRS = StringFormat("EP_R=%.2f R (cobertura %d/%d)", rTot/rCnt, rCnt, totT);
+
+      PrintFormat("[EDGE] conta | T=%d W=%d WR=%.1f%% | PF=%s | EP=%.2f USD | net=%.2f | simbolos=%d | %s | fonte=historico(%dd)%s",
+                  totT, totWc, (totT>0 ? 100.0*totWc/totT : 0.0), pfT,
+                  (totT>0 ? totNet/totT : 0.0), totNet, edgeN, epRS, days, amT);
+     }
+
    return saldo;
 }
 
@@ -1044,7 +1391,13 @@ double LearningHourLotPenalty(string symbol)
 // USO DA MEMORIA NO SCORE
 //
 // Por padrao o aprendizado apenas INCENTIVA
-// (LearningPenaltyEnabled=false): memoria negativa
+// (v1.2.14, rectificado no P1.3703): o desenho original era o aprendizado
+// apenas INCENTIVAR (piso boost>=1.0) e a penalidade ficar desligada por
+// omissao. O input `LearningPenaltyEnabled` acabou por ficar a `true`, e por
+// isso a memoria negativa PASSA a reduzir o score - o que e aceitavel desde
+// que nao vete, e e isso que `LearningScoreFloor` (0,90) garante agora. A
+// reducao de LOTE por historico ruim (`EnableLearningLotPenalty`, 0.60/0.45)
+// continua a ser o travÃƒÂ£o de risco onde ele faz sentido.
 // nao reduz o score, para nao reintroduzir bloqueios
 // globais no EA autonomo. O diario continua registrando
 // tudo, inclusive os erros.
@@ -1101,6 +1454,24 @@ double LearningAdjustedScore(string symbol, int signal, double score)
 
    if(boost<1.0 && !LearningPenaltyEnabled)
       boost=1.0;
+
+   // P1.3703 (01/12/2026): piso da memoria no score, simetrico ao piso da
+   // hora. Sem este piso a memoria sozinha levava o score a 0.70 (MEM<=-20)
+   // e, com a hora a 0.90, o factor total caia a 0.63 - um veto por
+   // construcao contra um portao de valor fixo. O bloco so actua quando a
+   // penalidade esta ligada (acima, boost ja foi forcado a 1.0 caso
+   // contrario), portanto nenhum caminho novo de score aparece com
+   // `LearningPenaltyEnabled=false`.
+   if(boost<1.0)
+     {
+      double pisoMemoria=LearningScoreFloor;
+
+      if(pisoMemoria<=0.0 || pisoMemoria>1.0)
+         pisoMemoria=0.90;      // valor invalido: usa o piso documentado
+
+      if(boost<pisoMemoria)
+         boost=pisoMemoria;
+     }
 
    double out=score*boost*LearningHourScoreFactor(symbol);   // v1.2.35 P1.6: hora no score
 
@@ -1165,7 +1536,13 @@ void LearningPrintSummary()
    }
 
    if(n>0)
-      if(LogInicioDetalhe()) { Print("[LEARN] resumo | simbolos=",n," | ",linhaLear); }
+      if(LogInicioDetalhe())
+         // v1.2.291 (09/12/2026) - P1.3785: a linha saia CORTADA a meio da palavra no
+         // 511.o caracter e nada o dizia. MEDIDO 09/12/2026 08:32:47.605 no BTCUSD e
+         // 08:32:47.795 no ETHUSD: terminava em "NZDUSD T=28 W=11 L=17 WR=39.3% M".
+         // Passa por JournalFit(), que corta em JOURNAL_LINE_MAX=500 e ACRESCENTA
+         // " ... [CORTADO]", para o fim perdido deixar de ser invisivel.
+         Print(JournalFit("[LEARN] resumo | simbolos=" + IntegerToString(n) + " | " + linhaLear));
 }
 
 //==================================================
@@ -1193,26 +1570,17 @@ void AILearningInit()
    if(MQLInfoInteger(MQL_TESTER)==0)
       GlobalVariableSet(LearningImportKey(),0.0);
 
+   AILearningEdgeSweep(LearningHistoryDays);
    int imported=AILearningImportHistory(LearningHistoryDays);
 
    if(LogInicioDetalhe()) Print(
       "[LEARN] inicializado | restaurados=",
       restored,
-      " | importados=",
-      imported,
-      " | janela=",
-      LearningHistoryDays,
-      "d | manual=",
-      (LearningImportManualTrades?"on":"off"),
-      " | boost=",
-      (EnableLearningBoost?"on":"off"),
-      " | penalidade=",
-      (LearningPenaltyEnabled?"on":"off"),
-      " | penalidade_lote=",
-      (EnableLearningLotPenalty?"on":"off")
-   );
-
-   LearningPrintSummary();
+      " | importados=", imported,
+      " | janela=", LearningHistoryDays, " dias",
+      " | manual=", (LearningImportManualTrades ? "sim" : "nao"),
+      " | boost=", (EnableLearningBoost ? "sim" : "nao"),
+      " | penalidade=", (LearningPenaltyEnabled ? "sim" : "nao"),
+      " | penalidade_lote=", (EnableLearningLotPenalty ? "sim" : "nao"));
 }
-
 #endif

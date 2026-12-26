@@ -111,8 +111,31 @@ int             g_econErrorCount       = 0;
 //======================================================================
 // FERIADOS E DIAS ESPECIAIS
 //======================================================================
+// v1.2.247 (25/11/2026) - AGENTE DELTA: o bloqueio por feriado deixa de ser
+// TOTAL e passa a ser opcional. MEDIDO no journal de 25/11/2026 22:26-22:27:
+// a linha 'Feriado: SIM' saiu em TODAS as instancias (GOLD, EURUSD, BTCUSD,
+// ETHUSD, Nvidia) e CanTrade nascia false em cada ciclo, portanto o dia
+// inteiro ficava zerado por um unico classificador de CALENDARIO - a regra do
+// 4o domingo de novembro (Thanksgiving) cai em 26/11/2026.
+//
+// O DEFEITO E DE ESCOPO, nao de data: a data esta certa, mas o alcance esta
+// errado. Feriado americano fecha a BOLSA (Nvidia/acoes) e reduz o horario de
+// ouro e FX; crypto negocia 24/7 e o broker continua cotando. Uma trava
+// global derivada de um calendario de acoes derrubava BTCUSD e ETHUSD junto.
+//
+// Com false (default) o comportamento NAO muda: a guarda continua a valer
+// exatamente como antes. Com true o classificador devolve dia NORMAL e, por
+// consequencia, dayType, isHoliday, isLowLiquidity e o desconto de -40 no
+// score deixam de ser aplicados juntos. Nenhum limite, lote, alvo, stop,
+// spread ou regra de entrada e de saida foi alterado.
+input bool EnableHolidayTrade = false;
+
 bool IsHolidayDate(int year, int month, int day)
 {
+   // Com a autorizacao ligada, o dia nao e mais classificado como feriado e
+   // toda a cadeia (dayType, isHoliday, isLowLiquidity, score -40) cai junto.
+   if(EnableHolidayTrade) return false;
+
    if(month==1 && day==1) return true;
    if(month==5 && day==1) return true;
    if(month==12 && day==25) return true;
@@ -128,6 +151,69 @@ bool IsHolidayDate(int year, int month, int day)
       if(tm.day_of_week==4) return true;
    }
    return false;
+}
+
+//======================================================================
+// MERCADO 24/7 (CRIPTO)
+//
+// 06/12/2026 (sobre v1.2.265) - DEFEITO DE ESCOPO, o mesmo padrao do feriado
+// corrigido em v1.2.247. GetDayType() classifica sabado/domingo como
+// MS_DAY_HOLIDAY para TODOS os simbolos, e o gate de canTrade derrubava
+// qualquer grafico - inclusive os que o broker cota 24/7. MEDIDO no
+// journal de 06/12/2026 (domingo), instancias BTCUSD/ETHUSD/SOLUSD/
+// DOGEUSD: "Pode negociar: NAO | Mercado fechado (fim de semana/feriado)"
+// enquanto o terminal executava uma compra real de BTCUSD as 18:06 do
+// servidor e o feed estava vivo.
+//
+// A trava de calendario passa a valer apenas quando o simbolo NAO esta a
+// ser cotado. Para cripto com cotacao viva, o calendario de bolsa (e o
+// fecho de sessao, que e uma janela de liquidez de FX) nao manda.
+// Nenhum limite, lote, alvo, stop, spread ou regra de entrada/saida e
+// alterado por isto: quem continua a decidir a entrada e o pipeline.
+//======================================================================
+bool IntelIsCryptoSymbol(const string symbol)
+{
+   // O caminho do simbolo e a evidencia mais forte nesta corretora
+   // (ja usada por GlobalScenario.mqh) e nao depende de parsing do nome.
+   string caminho = SymbolInfoString(symbol, SYMBOL_PATH);
+   StringToLower(caminho);
+   if(StringFind(caminho, "crypto") >= 0 || StringFind(caminho, "cripto") >= 0)
+      return(true);
+
+   string descr = SymbolInfoString(symbol, SYMBOL_DESCRIPTION);
+   StringToLower(descr);
+   if(StringFind(descr, "crypto") >= 0 || StringFind(descr, "cripto") >= 0)
+      return(true);
+   if(StringFind(descr, "bitcoin") >= 0 || StringFind(descr, "ethereum") >= 0)
+      return(true);
+
+   return(false);
+}
+
+bool IntelHasLiveQuote(const string symbol, int maxAgeSec)
+{
+   datetime ultimo = (datetime)SymbolInfoInteger(symbol, SYMBOL_TIME);
+
+   if(ultimo <= 0)
+      return(false);
+
+   long idade = (long)(TimeCurrent() - ultimo);
+   if(idade < 0)
+      idade = 0;   // cotacao a frente do relogio local
+
+   int limite = (maxAgeSec > 0) ? maxAgeSec : 900;
+
+   return(idade <= (long)limite);
+}
+
+// Cripto E com cotacao viva: o calendario de fim de semana/feriado e o
+// fecho de sessao nao se aplicam a este simbolo.
+bool IntelTradesAroundTheClock(const string symbol)
+{
+   if(!IntelIsCryptoSymbol(symbol))
+      return(false);
+
+   return(IntelHasLiveQuote(symbol, MaxSymbolTickAgeSec));
 }
 
 int GetDayType(int year, int month, int day, int dayOfWeek)
@@ -515,17 +601,20 @@ void UpdateMarketContext()
    bool canTrade = true;
    string reason = "";
 
-   if(g_marketCtx.isWeekend || g_marketCtx.isHoliday)
+   // 06/12/2026: cripto com cotacao viva nao obedece ao calendario de bolsa.
+   bool mercado247 = IntelTradesAroundTheClock(_Symbol);
+
+   if(!mercado247 && (g_marketCtx.isWeekend || g_marketCtx.isHoliday))
    {
       canTrade = false;
       reason   = "Mercado fechado (fim de semana/feriado)";
    }
-   else if(g_marketCtx.session == MS_CLOSED)
+   else if(!mercado247 && g_marketCtx.session == MS_CLOSED)
    {
       canTrade = false;
       reason   = "Fora do horario de sessao";
    }
-   else if(g_marketCtx.minutesToClose < 15 && g_marketCtx.session != MS_OVERLAP)
+   else if(!mercado247 && g_marketCtx.minutesToClose < 15 && g_marketCtx.session != MS_OVERLAP)
    {
       canTrade = false;
       reason   = "Proximo do fechamento da sessao";
@@ -651,21 +740,37 @@ string GetSessionName(MarketSessionType sess)
 
 void PrintMarketIntelligence()
 {
+   // P1.3789: este retrato saia em 14 linhas cruas por hora (medido
+   // 09/12/2026 10:37:25) e a ultima terminava em 'Pode negociar: SIM | '
+   // com o separador pendurado quando nao havia motivo de bloqueio.
+   // Passa a UMA linha com os mesmos campos, e o motivo so quando existe.
    MarketContext ctx = GetMarketContext();
 
-   Print("=== [MARKET INTELLIGENCE] ===");
-   Print("Simbolo: ", _Symbol);
-   Print("Sessao: ", GetSessionName(ctx.session));
-   Print("Dia: ", EnumToString(ctx.dayType), " | Semana: ", ctx.isWeekend?"FIM":"OK");
-   Print("Feriado: ", ctx.isHoliday?"SIM":"NAO");
-   Print("Min para fechar sessao: ", ctx.minutesToClose);
-   Print("Min para fechar mercado: ", ctx.minutesToMarketClose);
-   Print("Proximo evento: ", ctx.nextEventName, " (impacto=", ctx.nextEventImpact, ")");
-   Print("Min para evento: ", ctx.minutesToEvent);
-   Print("Score Inteligencia: ", DoubleToString(ctx.intelligenceScore, 1), "/100");
-   Print("Nivel: ", EnumToString(ctx.intelLevel));
-   Print("Pode negociar: ", ctx.canTrade?"SIM":"NAO", " | ", ctx.tradeBlockReason);
-   Print("============================");
+   string evento = (StringLen(ctx.nextEventName) > 0
+                    ? ctx.nextEventName + "(impacto=" + IntegerToString(ctx.nextEventImpact) +
+                      ", em " + IntegerToString(ctx.minutesToEvent) + "min)"
+                    : "nenhum");
+
+   string linha = "[INTEL] " + _Symbol +
+                  " | sessao=" + GetSessionName(ctx.session) +
+                  " | dia=" + EnumToString(ctx.dayType) +
+                  " | semana=" + (ctx.isWeekend ? "FIM" : "OK") +
+                  " | feriado=" + (ctx.isHoliday ? "SIM" : "NAO") +
+                  " | fecha_sessao_em=" + IntegerToString(ctx.minutesToClose) + "min" +
+                  " | fecha_mercado_em=" + IntegerToString(ctx.minutesToMarketClose) + "min" +
+                  " | proximo_evento=" + evento +
+                  " | score=" + DoubleToString(ctx.intelligenceScore, 1) + "/100" +
+                  " | nivel=" + EnumToString(ctx.intelLevel) +
+                  " | pode_negociar=" + (ctx.canTrade ? "SIM" : "NAO");
+
+   if(!ctx.canTrade && StringLen(ctx.tradeBlockReason) > 0)
+      linha += " | motivo=" + ctx.tradeBlockReason;
+
+   if(IntelIsCryptoSymbol(_Symbol))
+      linha += " | cripto_24_7: calendario de bolsa ignorado | cotacao_viva=" +
+               (IntelHasLiveQuote(_Symbol, MaxSymbolTickAgeSec) ? "SIM" : "NAO");
+
+   Print(linha);
 }
 
 #endif

@@ -256,7 +256,9 @@ double CalculateLotByRiskUSD(
          " | ValorPorLote=", DoubleToString(perLot, 2),
          " | DD=", DoubleToString(drawdown, 2), "%",
          " | Fator=", DoubleToString(fator, 2),
-         " | Lot=", DoubleToString(lot, 2));
+         " | Lot=", DoubleToString(lot, 2),
+         " | TetoPorOperacao=", DoubleToString(RiskCapPerTradeUsd(), 2),
+         " USD (P1.3848: o risco REAL da ordem e medido contra este numero em ExecutionEngine - o Risco acima e o ORCAMENTO que dimensiona o lote, nao o risco da ordem)");
 
    return(lot);
 }

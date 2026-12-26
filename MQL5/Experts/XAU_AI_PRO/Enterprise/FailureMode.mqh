@@ -53,6 +53,7 @@ enum FailureModeState
 #define FAILURE_RECOVERY_COOLDOWN_SEC 30     // tempo minimo en RECOVERY antes de validar
 #define FAILURE_MAX_SAFE_CYCLES       5      // max ciclos SAFE continuos ante de pedir intervencion
 #define FAILURE_REVALIDATE_WAIT_SEC   10     // espera corta na REVALIDATE
+#define FAILURE_AVISO_REPETICAO_SEC  1800    // v1.2.195: aviso de SAFE repetido 1x/30 min
 
 //==================================================
 // ESTADO GLOBAL DEL MODO DE FALL
@@ -61,6 +62,7 @@ FailureModeState g_failureMode          = MODE_NORMAL;
 string           g_failureReason        = "";
 datetime         g_failureStateAt       = 0;
 int              g_failureSafeCount     = 0;   // entradas repetidas en SAFE
+datetime         g_failureUltimoAviso   = 0;   // v1.2.195: throttle do aviso de SAFE repetido
 bool             g_failureRevalidateOK  = false;
 
 //==================================================
@@ -73,7 +75,8 @@ void FailureClassify(const bool isCritical, const string reason)
    if(!isCritical)
    {
       // Degradacion suave: NO activa SAFE, solo log.
-      if(LogInicioDetalhe()) Print("[FAILMODE] Non-critical issue: ", reason);
+      // v1.2.195: journal em portugues - a mensagem tambem.
+      if(LogInicioDetalhe()) Print("[FAILMODE] Questao nao critica | ", reason);
       return;
    }
 
@@ -96,7 +99,22 @@ void FailureClassify(const bool isCritical, const string reason)
    }
    else
    {
-      Print("[FAILURE] Repetidas fallas en SAFE - posible intervencion manual necesaria");
+      // v1.2.195 - P1.3593 (10/11/2026): MEDIDO entre 14:28:50 e 14:33:21, na
+      // queda de ligacao a MetaQuotes-Demo, com os 15 graficos em SAFE_MODE:
+      // esta linha saiu ~150 vezes em 5 minutos (ciclo de 30 s x 15 graficos),
+      // sempre em ESPANHOL num journal em portugues, e sem dizer nem o que
+      // aconteceu nem que a suite sai sozinha quando a ligacao volta. Um aviso
+      // que se repete 150 vezes deixa de ser aviso e passa a ser ruido: o
+      // operador deixa de o ler exactamente na noite em que importa.
+      // Passa a 1x/30 min por grafico, em portugues, com o estado, a razao, o
+      // numero de ciclos e o caminho de saida. Nenhum estado, nenhum return e
+      // nenhuma regra de risco muda: so a mensagem.
+      if(g_failureUltimoAviso == 0 || (TimeCurrent() - g_failureUltimoAviso) >= FAILURE_AVISO_REPETICAO_SEC)
+        {
+         g_failureUltimoAviso = TimeCurrent();
+         PrintFormat("[FAILURE] SAFE_MODE repetido | %s | estado=%s | reason=%s | ciclos=%d | sem intervencao manual: a suite sai do SAFE_MODE sozinha quando o broker e os indicadores voltarem (RECOVERY > REVALIDATE > RESUME > NORMAL)",
+                     _Symbol, GetFailureStateString(), reason, g_failureSafeCount);
+        }
    }
 }
 

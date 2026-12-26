@@ -1,4 +1,4 @@
-﻿// XAU_AI_PRO v1.2.9
+// XAU_AI_PRO v1.2.9
 #ifndef TRENDSTRENGTH_MQH
 #define TRENDSTRENGTH_MQH
 
@@ -69,11 +69,15 @@ void ReleaseTrendStrength()
 {
 
    if(tsFastEMAHandle != INVALID_HANDLE)
-      IndicatorRelease(tsFastEMAHandle);
+   // v1.2.230 - P1.3661: era XAI_HandleRelease, ao contrario do que a v1.2.221
+      // dizia. Criar um iMA para ler uma vez e devolver ao terminal o numero de
+      // um indicador que a cache TREND ja registou apagava a chave do dono e a
+      // cache passava a recusar o proprio handle no ciclo seguinte.
+      XAI_HandleReleaseIfUnowned(tsFastEMAHandle);
 
 
    if(tsSlowEMAHandle != INVALID_HANDLE)
-      IndicatorRelease(tsSlowEMAHandle);
+      XAI_HandleReleaseIfUnowned(tsSlowEMAHandle);
 
 
    tsFastEMAHandle = INVALID_HANDLE;

@@ -34,6 +34,19 @@ bool AILeituraReal()
    return(g_aiLeituraReal);
 }
 
+// v1.2.205 - P1.3610: selo da ULTIMA GetAIEngineSignal.
+// true = o gateway NAO tem previsao para o simbolo pedido (available=false,
+// sem ficheiro ou previsao vencida). Distingue "a IA nao tem modelo" de
+// "a IA olhou e disse nao": sem esta distincao, a recusa do gateway nos 15
+// pares sem modelo era lida como ordem de nao operar.
+bool g_aiSemPrevisao = false;
+
+// Verdadeiro quando a ultima leitura nao trouxe previsao nenhuma.
+bool AISemPrevisao()
+{
+   return(g_aiSemPrevisao);
+}
+
 double GetAIConfidence(int signal,string symbol="");
 bool   AITradeAllowed(string symbol="");
 int    GetAIEngineSignal(string symbol="");
@@ -64,6 +77,35 @@ bool AIGateRequired()
    return(!AllowTradeWithoutAI);
 }
 
+//--------------------------------------------------
+// v1.2.201 - P1.3600: O GATE DE IA FECHAVA EM SILENCIO.
+// Todas as linhas do forward saiam com o MESMO rotulo
+// "AI_UNAVAILABLE", mas eram tres causas distintas:
+//   (a) GetSignal==0 -> nao e IA, e ausencia de sinal;
+//   (b) confianca real abaixo do piso MinAIConfidence;
+//   (c) simbolos sem modelo publicado -> fallback
+//       capado em AIUnavailableConfidenceCap.
+// A sonda Tools/api-probe.ps1 devolvia HTTP 200 com
+// inferencia REAL (XAUUSD BUY conf=54.3) no mesmo
+// minuto em que o ledger dizia "IA indisponivel": o
+// rotulo mentia no caso (b).
+// Instrumentacao PURA: nenhum veredicto muda aqui, so
+// o motivo passa a ser dito. Uma linha por simbolo e
+// motivo a cada 600 s (gate por CONTA, P1.3522).
+//--------------------------------------------------
+void AIMotivoBloqueio(string symbol,string motivo,string detalhe)
+{
+   if(symbol=="")
+      symbol=_Symbol;
+
+   if(!AccountLogGatePodeImprimir("aigate_" + symbol + "_" + motivo, 600))
+      return;
+
+   PrintFormat("[AI] GATE FECHADO | %s | motivo=%s | %s | piso conf=%.1f | ia obrigatoria=%s | chao sem IA=%.1f",
+               symbol, motivo, detalhe, MinAIConfidence,
+               (AIGateRequired() ? "sim" : "nao"), AIUnavailableConfidenceCap);
+}
+
 bool AITradeAllowed(string symbol="")
 {
    if(symbol=="")
@@ -75,12 +117,34 @@ bool AITradeAllowed(string symbol="")
    int signal=GetSignal(symbol);
 
    if(signal==0)
+   {
+      AIMotivoBloqueio(symbol,"SEM SINAL",
+                       "GetSignal=0: sem leitura ou neutro, a IA nao entrou na decisao");
       return false;
+   }
 
    double confidence=GetAIConfidence(signal,symbol);
 
+   // v1.2.205 - P1.3610: o portao de IA nao fecha um simbolo que a IA nao
+   // avalia. Sem previsao publicada nao ha leitura para comparar com o piso
+   // nem probabilidade para vetar; o resto da ValidationEngine decide. Com
+   // previsao (mesmo NEUTRAL ou abaixo do piso) nada muda aqui.
+   if(AIFallbackToTechNoPrediction && !AILeituraReal())
+     {
+      if(AccountLogGatePodeImprimir("aigate_sem_modelo_" + symbol, 3600))
+         PrintFormat("[AI] GATE ABERTO | %s | sem previsao publicada: o portao de IA nao opina | conf=%.1f",
+                     symbol, confidence);
+
+      return true;
+     }
+
    if(confidence<MinAIConfidence)
+   {
+      AIMotivoBloqueio(symbol,"PISO DE CONFIANCA",
+                       StringFormat("conf=%.1f | leitura real=%s | sinal=%d",
+                                    confidence,(AILeituraReal() ? "sim" : "nao"),signal));
       return false;
+   }
 
    if(LoadAIPrediction(symbol))
    {
@@ -93,10 +157,18 @@ bool AITradeAllowed(string symbol="")
          return true;
 
       if(signal==1 && AI_Signal=="SELL")
+      {
+         AIMotivoBloqueio(symbol,"VETO DE IA",
+                          StringFormat("sinal=BUY e IA=SELL | conf=%.1f",confidence));
          return false;
+      }
 
       if(signal==-1 && AI_Signal=="BUY")
+      {
+         AIMotivoBloqueio(symbol,"VETO DE IA",
+                          StringFormat("sinal=SELL e IA=BUY | conf=%.1f",confidence));
          return false;
+      }
 
       double contra=
          (signal==1)?
@@ -104,7 +176,12 @@ bool AITradeAllowed(string symbol="")
          AI_BuyProbability;
 
       if(contra>GetAIVetoThreshold(symbol))
+      {
+         AIMotivoBloqueio(symbol,"PROBABILIDADE CONTRA",
+                          StringFormat("contra=%.3f > limite=%.3f | conf=%.1f",
+                                       contra,GetAIVetoThreshold(symbol),confidence));
          return false;
+      }
    }
 
    return true;
@@ -298,7 +375,14 @@ int GetAIEngineSignal(string symbol="")
       symbol=_Symbol;
 
    if(!LoadAIPrediction(symbol))
+     {
+      // v1.2.205 - P1.3610: nao ha previsao para ESTE simbolo. E ausencia
+      // de opiniao, nao um veredicto - quem chama decide o que fazer com isso.
+      g_aiSemPrevisao = true;
       return 0;
+     }
+
+   g_aiSemPrevisao = false;
 
    if(AI_Score<MinAIConfidence)
       return 0;
@@ -320,12 +404,14 @@ int GetAIEngineSignal(string symbol="")
    if(AI_Signal=="SELL" && AI_SellProbability>AI_BuyProbability)
       return -1;
 
-   // Fallback para as probabilidades: vale quando o sinal vier de um
-   // pipeline antigo, que mandava so os numeros.
-   if(AI_BuyProbability>AI_SellProbability+10)
+   // Fallback para as probabilidades: SO quando o payload nao traz texto
+   // (pipeline antigo). Verdicto textual explicito NUNCA e invertido por
+   // probabilidade: v1.2.245/P1.3677 - NEUTRAL com SELL 37.08 e BUY 12.08
+   // virava SELL -1 e, com AIHasSignalAuthority, o EA so podia vender.
+   if(AI_Signal=="" && AI_BuyProbability>AI_SellProbability+10)
       return 1;
 
-   if(AI_SellProbability>AI_BuyProbability+10)
+   if(AI_Signal=="" && AI_SellProbability>AI_BuyProbability+10)
       return -1;
 
    return 0;
@@ -374,6 +460,115 @@ bool AIConflictBlocks(int tech,int ai,string symbol="")
    return(iaConfiavel);
 }
 
+//+------------------------------------------------------------------+
+//| PISO EFETIVO DA AUTORIDADE DA IA - override a quente (v1.2.276)   |
+//|                                                                  |
+//| O PISO ESTAVA PRESO AO INPUT. AIAuthorityMinScore so mudava por   |
+//| F7 no grafico e o re-attach repoe os 272 inputs guardados, com    |
+//| risco de zero silencioso num input de risco. O dono pediu "tudo   |
+//| automatico": este bloco le <Files>\XAU_AI_PRO\ai_floor.txt a cada |
+//| 5 s e usa o valor lido no lugar do input.                        |
+//|                                                                  |
+//| Formato (primeira linha nao vazia):                              |
+//|   40.0                       -> numero simples                   |
+//|   AIAuthorityMinScore=40.0   -> chave=valor                      |
+//| Ausente, ilegivel ou fora de 0.1..100 -> vale o input (zero nao). |
+//| O ficheiro NAO desliga guarda nenhuma: MTF, tendencia, spread,    |
+//| custo, noticias, RequireStopLoss e o veto do validador continuam  |
+//| a decidir DEPOIS do piso; o piso so escolhe quem fala pelo dono.  |
+//+------------------------------------------------------------------+
+bool EhNumeroDoPiso(const string s)
+{
+   int n = StringLen(s);
+   if(n <= 0)
+      return(false);
+
+   int digitos = 0;
+   for(int i = 0; i < n; i++)
+     {
+      ushort c = StringGetCharacter(s, i);
+      if(c >= '0' && c <= '9') { digitos++; continue; }
+      if(c == '.' || c == ',' || c == '+' || c == '-') continue;
+      return(false);            // letra, espaco interno ou lixo -> invalido
+     }
+   return(digitos > 0);
+}
+
+double PisoAutoridadeIA()
+{
+   static datetime s_proxLeitura = 0;
+   static double   s_override    = -1.0;   // -1 = sem override valido
+   static double   s_logado      = -2.0;   // -2 = nunca publicado
+
+   datetime agora = TimeLocal();
+   if(agora >= s_proxLeitura)
+     {
+      s_proxLeitura = agora + 5;
+
+      double lido = -1.0;
+      int h = FileOpen("XAU_AI_PRO\\ai_floor.txt",
+                       FILE_READ|FILE_TXT|FILE_ANSI|FILE_SHARE_READ|FILE_SHARE_WRITE);
+      if(h != INVALID_HANDLE)
+        {
+         while(!FileIsEnding(h))
+           {
+            string l = FileReadString(h);
+            StringTrimLeft(l);
+            StringTrimRight(l);
+            if(StringLen(l) == 0)
+               continue;
+
+            int posIgual = StringFind(l, "=");
+            if(posIgual > 0)
+              {
+               l = StringSubstr(l, posIgual + 1);
+               StringTrimLeft(l);
+              }
+
+            StringReplace(l, ",", ".");
+            if(!EhNumeroDoPiso(l))
+               continue;
+
+            double v = StringToDouble(l);
+            if(v > 0.0 && v <= 100.0)
+              {
+               lido = v;
+               break;
+              }
+           }
+         FileClose(h);
+        }
+
+      s_override = lido;
+     }
+
+   if(s_override != s_logado)
+     {
+      s_logado = s_override;
+      if(s_override >= 0.0)
+        {
+         // v1.2.323 (12/12/2026) - P1.3821: O OVERRIDE PASSA A PUBLICAR A DIRECAO.
+         // MEDIDO em 12/12/2026 no forward: Files\XAU_AI_PRO\ai_floor.txt = 30.0
+         // sobre AIAuthorityMinScore = 70.0, ou seja 40 pontos de folga que o
+         // journal nao nomeava - o operador lia "override" e nao sabia se o
+         // piso subiu ou desceu. O override pode AFROUXAR (valor < input) ou
+         // APERTAR (valor > input) quem fala pelo dono, e agora os dois lados,
+         // o delta e o sentido saem na MESMA linha.
+         // O NUMERO NAO MUDA aqui: continua a mandar o ficheiro (decisao do
+         // dono, override a quente). Muda apenas o que a linha diz.
+         double dif = s_override - AIAuthorityMinScore;
+         string direcao = (dif < 0.0 ? "AFROUXA" : (dif > 0.0 ? "APERTA" : "IGUAL"));
+         PrintFormat("[AI] PISO | ficheiro=XAU_AI_PRO\\ai_floor.txt | valor=%.2f (override) | input AIAuthorityMinScore=%.2f | delta=%+.2f | direcao=%s | MinAIConfidence=%.2f",
+                     s_override, AIAuthorityMinScore, dif, direcao, MinAIConfidence);
+        }
+      else
+         PrintFormat("[AI] PISO | ficheiro=XAU_AI_PRO\\ai_floor.txt ausente ou invalido | valor=%.2f (input AIAuthorityMinScore) | MinAIConfidence=%.2f",
+                     AIAuthorityMinScore, MinAIConfidence);
+     }
+
+   return(s_override >= 0.0 ? s_override : AIAuthorityMinScore);
+}
+
 int GetCombinedSignal(string symbol="")
 {
    if(symbol=="")
@@ -397,8 +592,108 @@ int GetCombinedSignal(string symbol="")
       // Sem sinal da IA, NAO HAI FALLBACK TECNICO: e a diferenca entre
       // "operar guiado por IA" e "operar por tecnico com uma IA olhando".
       // Com a autoridade ligada e a IA calada, o certo e NAO operar.
+      //
+      // v1.2.205 - P1.3610: "a IA nao tem previsao" NAO e "a IA diz nao".
+      // MEDIDO em 11/11/2026 no forward vivo: o gateway so publica previsao
+      // para XAUUSD; nos outros 15 pares respondia available=false (edge
+      // abaixo do minimo / folds instaveis), e esta funcao devolvia 0 sempre
+      // - NoSignal=7146 contra sinais=553 no [SCANNER] RESUMO. Sem modelo
+      // publicado nao ha veredicto para respeitar, portanto o tecnico decide
+      // o simbolo (os restantes filtros continuam a valer). Com previsao,
+      // mesmo NEUTRAL ou abaixo do piso, a autoridade vale como antes.
+      // v1.2.271 (07/12/2026) - A AUTORIDADE DA IA PASSA A RESPEITAR O
+      // PROPRIO PISO E A MTF.
+      //
+      // MEDIDO em 07/12/2026, build v1.2.270, BTCUSD H1: a linha
+      // "[AI] PYTHON | BTCUSD | SELL | PRICE=47656.25 | SELL=39.62%" com
+      // AIHasSignalAuthority=true devolvia -1 e o pipeline ia inteiro contra
+      // o portao MTF, que recusava 100% dos sinais
+      // ([FUNIL] AllowTrade=75 | VAL_MTF=75). A autoridade era a UNICA porta
+      // do sistema que saltava as duas guardas criadas para ela:
+      // AIAuthorityMinScore (o piso para a IA falar pelo dono) e
+      // EnableMTFConfirmation (a guarda que o validador aplica logo depois).
+      // O gerador produzia sinais que ele proprio sabia que iam ser vetados -
+      // a mesma classe do P1.3675, agora no ramo da IA.
+      //
+      // O que muda: a IA continua a decidir QUANDO passa as duas guardas. Se
+      // nao passa, a decisao desce ao TECNICO, que ja nasce filtrado pela MTF
+      // na origem (v1.2.244/P1.3675) e volta a ser julgado pelo validador.
+      // NENHUMA guarda e desligada: EnableMTFConfirmation, AIHasSignalAuthority,
+      // AIAuthorityMinScore, MinAIConfidence e o veto do validador ficam como
+      // estao; o que deixa de existir e um caminho que as contornava.
       if(ai!=0)
-         return ai;
+        {
+         // R20 (20/12/2026): A IA QUE RESPONDE POR CLASSE NAO MANDA.
+         // MEDIDO em 20/12/2026 nos ficheiros Files\Data\prediction_*.json:
+         // BTCUSD, ETHUSD e SOLUSD trazem "reason":"... modelo do ativo
+         // reprovado ..." com 1/5, 1/5 e 0/5 folds e "class_model":"MULTI_CRYPTO".
+         // As metricas publicadas sao as da CLASSE (edge=0.1816,
+         // accuracy=0.5149) e sao identicas nos tres - nao sao metricas do
+         // ativo. Um score desses nao e evidencia sobre ESTE simbolo.
+         // Nao cai para o tecnico: sem evidencia, nao se decide em nenhum
+         // sentido. O numero e a classe saem na linha, 1x/hora por simbolo.
+         if(BlockClassModelAI && AI_ModelClass!="")
+           {
+            if(AccountLogGatePodeImprimir("ai_classe_recusa_" + symbol, 3600))
+               PrintFormat("[AI] MODELO DE CLASSE RECUSADO | %s | ai=%d | score=%.2f | classe=%s | modelo=%s | motivo=modelo do ativo reprovado | decisao=SEM SINAL",
+                           symbol, ai, AI_Score, AI_ModelClass,
+                           (StringLen(AI_ModelName)!=0 ? AI_ModelName : AI_ModelClass));
+
+            return 0;
+           }
+
+         double pisoIA = PisoAutoridadeIA();
+         bool iaNoPiso = (AI_Score >= pisoIA);
+         bool iaNaMTF  = (!EnableMTFConfirmation || MTFApproved(ai, symbol));
+
+         if(iaNoPiso && iaNaMTF)
+            return ai;
+
+         // v1.2.272 (07/12/2026) - A LINHA PASSA A PUBLICAR A DECISAO REAL.
+         // A v1.2.271 escrevia sempre "decisao=TECNICO" e podia devolver 0
+         // logo a seguir, quando o tecnico tambem nao tinha sinal. A decisao
+         // passa a ser tomada UMA vez, a linha publica o que foi decidido e
+         // o codigo devolve o que publicou; o mesmo booleano evita chamar
+         // MTFApproved duas vezes para o mesmo sinal.
+         bool techServe = (tech!=0 && (!EnableMTFConfirmation || MTFApproved(tech, symbol)));
+
+         if(AccountLogGatePodeImprimir("ai_aut_recusada_" + symbol, 1800))
+           {
+            string autMtf = "DESLIGADA";
+            if(EnableMTFConfirmation)
+               autMtf = (iaNaMTF ? "A FAVOR" : "CONTRA");
+
+            // v1.2.275 (07/12/2026) - P1.3759 / DELTA: as duas frases estavam TROCADAS.
+            // MEDIDO as 16:19:12 no forward vivo: score=42.90 contra piso=70.00 com mtf=A FAVOR
+            // e a linha publicou "MTF contra a IA" - culpou a guarda que aprovou e escondeu a que
+            // recusou. iaNoPiso vale (AI_Score >= AIAuthorityMinScore): TRUE = score passou, logo o
+            // motivo e a MTF; FALSE = motivo e o score. Estava ao contrario desde a v1.2.271.
+            string autMotivo  = (iaNoPiso ? "MTF contra a IA" : "score abaixo do piso");
+            string autDecisao = (techServe ? "TECNICO" : "SEM SINAL");
+
+            PrintFormat("[AI] AUTORIDADE RECUSADA | %s | ai=%d | score=%.2f | piso=%.2f | mtf=%s | motivo=%s | decisao=%s",
+                        symbol, ai, AI_Score, pisoIA, autMtf, autMotivo, autDecisao);
+           }
+
+         if(techServe)
+            return tech;
+
+         return 0;
+        }
+
+      if(AIFallbackToTechNoPrediction && AISemPrevisao())
+        {
+         if(tech!=0)
+           {
+            if(AccountLogGatePodeImprimir("ai_tech_nopred_" + symbol, 3600))
+               PrintFormat("[AI] SEM PREDICAO FRESCA | %s | estado=%s | modelo=%s | IA nao opina: tecnico decide | Signal=%d",
+                           symbol, (AI_Signal == "" ? "sem leitura" : AI_Signal), (AI_ModelVersion == "" ? "sem modelo declarado" : AI_ModelVersion), tech);
+
+            return tech;
+           }
+
+         return 0;
+        }
 
       return 0;
      }
@@ -406,6 +701,12 @@ int GetCombinedSignal(string symbol="")
    if(tech==ai)
       return tech;
 
+   // v1.2.272 (07/12/2026) - AUDITORIA DO PATCH v1.2.271 (decisao do dono).
+   // O v1.2.271 trocou o literal 75 por AIAuthorityMinScore NESTE ramo, o que
+   // baixou a fasquia de "> 75" para ">= 70" e passou a aceitar o proprio 75.0.
+   // Este e o ramo da IA SEM AUTORIDADE: a barra de 75 e a condicao historica
+   // para a IA falar sozinha e nao se confunde com o AIAuthorityMinScore, que
+   // governa o ramo COM autoridade. Reposto o rigor original.
    if(tech==0 && ai!=0 && AI_Score>75)
       return ai;
 
@@ -559,13 +860,38 @@ bool FinalAIAllow(int signal, string symbol="")
    static datetime lastScoreLog = 0;
    datetime logNow = TimeCurrent();
 
+   // v1.2.285 (09/12/2026) - P1.3773: "Min" ANUNCIADO COMO SE FOSSE VETO.
+   // MEDIDO em 08/12/2026 no BTCUSD, build v1.2.283:
+   //   "[ADV AI] Score 66.00 | Min 30.00 | Symbol BTCUSD"
+   // e o trade seguiu no mesmo ciclo, com "[AI] PYTHON ... SCORE=39.30" e
+   // "[VALIDATION] APPROVED". O piso so e avaliado quando AIGateRequired()
+   // devolve verdadeiro; com EnableAutonomousMode=true (o caso desta conta)
+   // ele NAO veta. A linha chamava-lhe "Min" como se vetasse e um leitor do
+   // journal conclui o contrario do que o codigo faz. Passa a nomear o papel:
+   // piso(VETO) quando veta, piso da autoridade quando nao veta aqui.
+   // v1.2.287 (09/12/2026) - P1.3780: a edicao do P1.3773 deixou esta linha com
+   // QUATRO especificadores e TRES argumentos. MEDIDO no journal do BTCUSD:
+   //   "[ADV AI] Score 66.89 | minimo consultivo(NAO veta) 0.00 | Symbol (missed string parameter)"
+   // O 0.00 era o slot do piso alimentado pelo valor errado e o symbol foi
+   // consumido por um %.2f, deixando o %s final sem argumento. Passa a imprimir
+   // o valor do piso dentro do proprio rotulo: tres slots, tres argumentos.
+   // So texto de journal: nenhuma comparacao, limiar ou regra de entrada mudou.
+   // v1.2.335 (13/12/2026) - P1.3852: DOIS NUMEROS DIFERENTES COM O MESMO NOME.
+   // MEDIDO no forward as 08:02:37: "[ADV AI] Score 71.70 | piso da AUTORIDADE(nao veta
+   // aqui)=70.00" e, no MESMO ciclo, a autoridade foi RECUSADA - porque a comparacao
+   // real (L626-627 e a linha [AI] AUTORIDADE RECUSADA em L655) usa AI_Score, a
+   // confianca CRUA da IA (41.40), contra o piso. O score impresso AQUI e o COMPOSTO
+   // de AdvancedAIScore() (L837), outra grandeza: um leitor do journal lia
+   // "71.70 >= 70.00, logo passou" quando o codigo comparou 41.40 com 70.00.
+   // A linha passa a nomear as duas grandezas. So texto: nenhum limiar mudou.
    if(logNow - lastScoreLog >= 60)
    {
       lastScoreLog = logNow;
       PrintFormat(
-         "[ADV AI] Score %.2f | Min %.2f | Symbol %s",
+         "[ADV AI] Score composto %.2f | %s | Symbol %s",
          score,
-         MinAIConfidence,
+         (AIGateRequired() ? "piso(VETO da confianca crua)=" + DoubleToString(MinAIConfidence,2)
+                           : "piso da AUTORIDADE(nao veta aqui)=" + DoubleToString(PisoAutoridadeIA(),2) + " (vale para a CONFIANCA crua da IA, nao para este score composto)"),
          symbol
       );
    }

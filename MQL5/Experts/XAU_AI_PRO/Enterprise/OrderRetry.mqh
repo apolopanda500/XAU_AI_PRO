@@ -654,6 +654,34 @@ RetryResult COrderRetry::ExecuteWithRetry(
             m_last_error,
             checkResult.comment
          );
+         // v1.2.344 (18/12/2026) - R10: a recusa passa a mostrar os PRECOS.
+         // MEDIDO em 18/12/2026 no Strategy Tester (BTCUSD M15, perfil vivo):
+         // 639 linhas "[RETRY] ORDERCHECK FAILED ... Retcode=10016 ..."
+         // sem um unico preco ao lado, portanto a causa nao era medivel a
+         // partir do journal. Esta linha imprime a requisicao e o mercado no
+         // MESMO instante da recusa.
+         // SO DIAGNOSTICO: nenhum preco, SL, TP, lote ou limite e alterado.
+         MqlTick tickRecusa;
+         ZeroMemory(tickRecusa);
+         SymbolInfoTick(request.symbol, tickRecusa);
+
+         double pontoRecusa = SymbolInfoDouble(request.symbol, SYMBOL_POINT);
+
+         PrintFormat(
+            "[RETRY] PRECOS | Symbol=%s | type=%d | price=%.5f | sl=%.5f | tp=%.5f | bid=%.5f | ask=%.5f | digits=%d | stops_level=%d | spread=%.0f pts",
+            request.symbol,
+            (int)request.type,
+            request.price,
+            request.sl,
+            request.tp,
+            tickRecusa.bid,
+            tickRecusa.ask,
+            (int)SymbolInfoInteger(request.symbol, SYMBOL_DIGITS),
+            (int)SymbolInfoInteger(request.symbol, SYMBOL_TRADE_STOPS_LEVEL),
+            ((pontoRecusa > 0.0 && tickRecusa.ask > tickRecusa.bid)
+             ? (tickRecusa.ask - tickRecusa.bid) / pontoRecusa : 0.0)
+         );
+
 
          m_total_failures++;
 

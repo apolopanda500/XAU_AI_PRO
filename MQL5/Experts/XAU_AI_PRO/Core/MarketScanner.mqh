@@ -8,6 +8,7 @@
 #include "../Core/DecisionEngine.mqh"
 #include "../Core/ExecutionEngine.mqh"
 #include "../Core/PositionManager.mqh"
+#include "GateState.mqh"
 #include "../AI/AIEngine.mqh"
 
 //==================================================
@@ -19,13 +20,28 @@
 //  que era local a cada instancia do EA)
 //==================================================
 
+//==================================================
+// v1.2.273 (07/12/2026) - P1.3743: A VELA DO LATCH PASSA A TER TIMEFRAME PROPRIO
+//
+// MEDIDO em 07/12/2026 (Q-214): a frota carrega o MESMO simbolo em mais de um
+// timeframe ao mesmo tempo (BTCUSD em H1 e em M15). O latch, a porta de
+// abertura e o intervalo minimo usavam a vela do GRAFICO (PERIOD_CURRENT),
+// portanto o mesmo sinal gerava chaves diferentes conforme o grafico que o
+// avaliava: um grafico nao protegia o outro. LatchTF fixa a vela de referencia
+// num so timeframe para toda a frota.
+//
+// Nao altera limite, lote, alvo, stop, spread, preco, RR, confianca da IA nem
+// regra de entrada/saida: muda apenas QUAL vela fecha a decisao.
+//==================================================
+input ENUM_TIMEFRAMES LatchTF = PERIOD_M5;
+
 #define LATCH_PREFIX "XAI_PRO_LATCH_"
 
 //==================================================
 // INTERVALO MINIMO ENTRE OPERACOES DO MESMO SIMBOLO
 //
 // O latch "1 operacao por vela" usa a vela do grafico
-// mestre (PERIOD_CURRENT). Num grafico M1 ele libera nova
+// de referencia (LatchTF, M5 por omissao). Num grafico M1 ele libera nova
 // entrada no MESMO simbolo a cada minuto, mesmo quando o
 // sinal vem do H1. Este intervalo nao depende do timeframe
 // do grafico: vale por simbolo, por conta, e sobrevive a
@@ -48,6 +64,222 @@ void MarkSymbolTraded(string symbol)
       return;
 
    GlobalVariableSet(LastTradeKey(symbol),(double)TimeCurrent());
+
+   // v1.2.273 (07/12/2026) - P1.3743: o intervalo minimo por simbolo tambem
+   // passa a ir a ficheiro. MEDIDO em 07/12 (Q-213 + P1.3746): 23 cargas do EA
+   // no mesmo dia recomecavam sempre com este intervalo a zero.
+   GateStateSave(symbol, (long)AccountInfoInteger(ACCOUNT_LOGIN),
+                 -1.0, -1.0, (double)TimeCurrent());
+}
+
+//==================================================
+// v1.2.253 (30/11/2026) - P1.3701: PORTA DE ABERTURA ATOMICA
+//
+// MEDIDO em 30/11/2026 15:56:54 e 15:57:02 (servidor): DUAS ordens reais
+// USDJPY 0.03 do mesmo MagicNumber, a 8 segundos de distancia. Nao foi log
+// duplicado: foram duas posicoes. A causa e a cadeia de portoes do scanner
+// ser CHECK-THEN-ACT - o latch (AlreadyTradedThisBar) e o intervalo minimo
+// (SymbolTradeCooldownActive) so sao ESCRITOS depois de ExecuteTrade ter
+// sucesso. Duas instancias que avaliem o mesmo simbolo no mesmo instante
+// passam as duas pela leitura e as duas chegam ao OrderSend.
+//
+// Esta porta fecha essa janela: a marcacao passa a ser TENTATIVA antes da
+// execucao, por CAS (GlobalVariableSetOnCondition, que e indivisivel), e o
+// valor guardado e a VELA reclamada. Quem perde o CAS nao executa. Se a
+// execucao falhar, a porta e devolvida para que a tentativa seguinte do
+// mesmo simbolo nao fique presa.
+//
+// O valor 0.0 significa LIVRE; qualquer outro valor e a vela ja reclamada.
+// A chave fica por simbolo e por conta, e sobrevive a recarga - como o
+// latch e o intervalo minimo.
+//==================================================
+#define OPENCLAIM_PREFIX "XAI_PRO_OPENCLAIM_"
+
+string OpenClaimKey(string symbol)
+{
+   return OPENCLAIM_PREFIX + symbol + "_" +
+      IntegerToString((long)AccountInfoInteger(ACCOUNT_LOGIN));
+}
+
+double OpenClaimStamp(datetime barTime)
+{
+   long s = (barTime > 0) ? (long)barTime : (long)TimeCurrent();
+   return (double)s;
+}
+
+bool OpenClaimTake(string symbol, datetime barTime, string &why)
+{
+   why = "";
+
+   // Uma unica instancia por vez no testador: o CAS nao acrescenta nada e a
+   // GlobalVariable em modo testador e a do testador.
+   if(MQLInfoInteger(MQL_TESTER) != 0)
+      return true;
+
+   if(symbol == "")
+     {
+      why = "simbolo vazio";
+      return false;
+     }
+
+   string key  = OpenClaimKey(symbol);
+   double want = OpenClaimStamp(barTime);
+
+   // (1) caminho normal: a chave ja existe livre (0.0).
+   if(GlobalVariableSetOnCondition(key, want, 0.0))
+      return true;
+
+   // (2) primeira utilizacao: SetOnCondition nao cria a variavel. Cria-se em
+   //     LIVRE e tenta-se o CAS outra vez. Os dois lados escrevem o MESMO
+   //     valor (0.0), por isso a escrita nao pode estragar uma reclamacao
+   //     alheia que ja tenha passado.
+   if(!GlobalVariableCheck(key))
+     {
+      GlobalVariableSet(key, 0.0);
+
+      if(GlobalVariableSetOnCondition(key, want, 0.0))
+         return true;
+     }
+
+   // (3) v1.2.254 (30/11/2026) - P1.3702: A RECLAMACAO DA VELA ANTERIOR NAO E
+   //     UM TRINCO PERMANENTE.
+   // LIDO no proprio codigo por DELTA as 16:44: quando ExecuteTrade tem
+   // sucesso, a chave fica com o valor da vela executada e NUNCA volta a 0.0 -
+   // OpenClaimRelease() so e chamada no ramo de falha (linha 965). Na vela
+   // seguinte want > atual: o passo (1) falha (a chave ja nao esta a 0.0), o
+   // passo (2) nao corre (a chave existe) e o valor antigo nunca e >= ao novo
+   // pedido, portanto a resposta era "porta ocupada por outra tentativa" -
+   // para sempre. As GlobalVariables sobrevivem a recarga e ao reinicio do
+   // terminal, logo o simbolo deixava de negociar de forma definitiva depois
+   // do primeiro trade com sucesso.
+   // Esta passagem torna a reclamacao AVANCAVEL e mantem-na atomica: so
+   // avanca quem substituir exactamente a vela ja reclamada (CAS), e o valor
+   // guardado passa a ser a vela NOVA. Quem perde o CAS fica bloqueado como
+   // antes. Nenhuma regra de entrada, risco, lote, alvo ou stop muda - muda
+   // apenas QUEM e QUANDO pode reclamar a vela.
+   if(GlobalVariableCheck(key))
+     {
+      double velha = GlobalVariableGet(key);
+
+      if(velha > 0.0 && want > velha &&
+         GlobalVariableSetOnCondition(key, want, velha))
+         return true;
+     }
+
+   double atual = 0.0;
+
+   if(GlobalVariableCheck(key))
+      atual = GlobalVariableGet(key);
+
+   if(atual > 0.0 && atual >= want)
+      why = "porta tomada | vela=" + TimeToString((datetime)((long)atual), TIME_DATE|TIME_MINUTES);
+   else
+      why = "porta ocupada por outra tentativa";
+
+   return false;
+}
+
+void OpenClaimRelease(string symbol, datetime barTime)
+{
+   if(MQLInfoInteger(MQL_TESTER) != 0 || symbol == "")
+      return;
+
+   string key  = OpenClaimKey(symbol);
+   double want = OpenClaimStamp(barTime);
+
+   if(!GlobalVariableCheck(key))
+      return;
+
+   // So devolve se a reclamacao ainda for DESTA tentativa. Se outra instancia
+   // ja tomou a porta para outra vela, nao se toca.
+   if(GlobalVariableGet(key) != want)
+      return;
+
+   GlobalVariableSet(key, 0.0);
+}
+
+//==================================================
+// v1.2.318 (09/12/2026) - P1.3811: A VELA DEVOLVIDA VOLTAVA A SER TENTADA A
+// CADA TICK QUANDO A EXECUCAO FALHAVA.
+//
+// MEDIDO 09/12/2026 no ficheiro MQL5\Files\Data\forward_test_events.csv (build
+// v1.2.314): 20 069 linhas TRADE_REJECTED ... POSITION_LIMIT nas ultimas 30 000
+// linhas do ficheiro (BTCUSD 14 246 e ETHUSD 5 823), a ~40 linhas por segundo,
+// entre 2026.12.09 01:51:59 e 2026.12.10 03:59:59 (hora de SERVIDOR).
+// MECANISMO, lido no proprio codigo: OpenClaimTake() reclama a vela antes de
+// ExecuteTrade() e o ramo de falha chama OpenClaimRelease(), que devolve a
+// porta a LIVRE; o latch (AlreadyTradedThisBar/MarkTradedBar) e o intervalo
+// minimo (MarkSymbolTraded) so sao escritos no ramo de SUCESSO. Logo, com
+// ExecuteTrade a devolver false em cada tick (posicao aberta ou limite,
+// guarda manual, custo, lote), o pipeline inteiro voltava a correr em cada
+// tick do mesmo simbolo e da mesma vela.
+//
+// CORRECAO: a falha passa a marcar a vela (GlobalVariable por simbolo e vela,
+// com o instante da tentativa) e ProcessSymbol recusa nova tentativa dessa
+// vela enquanto nao passar MinSecondsBetweenTradesPerSymbol (60 s nesta chart).
+// Nenhum portao muda de veredicto: CanOpenPosition, CostGate, guarda manual e
+// validacao continuam a ser reavaliados; muda apenas a CADENCIA com que a
+// mesma vela e retentada, de ~por tick para 1 em 60 s (a vela M5 caduca
+// sozinha ao fim de 300 s, portanto no maximo 5 tentativas por vela).
+//==================================================
+#define RETRYGATE_PREFIX "XAI_PRO_RETRY_"
+
+string RetryGateKey(string symbol, datetime barTime)
+{
+   return RETRYGATE_PREFIX + symbol + "_" + IntegerToString((long)barTime);
+}
+
+bool RetryGateBlocked(string symbol, datetime barTime, int &restante)
+{
+   restante = 0;
+
+   if(barTime <= 0 || symbol == "")
+      return false;
+
+   int espera = MinSecondsBetweenTradesPerSymbol;
+
+   if(espera <= 0)
+      espera = 60;
+
+   string key = RetryGateKey(symbol, barTime);
+
+   if(!GlobalVariableCheck(key))
+      return false;
+
+   datetime marca = (datetime)GlobalVariableGet(key);
+
+   if(marca <= 0)
+      return false;
+
+   int passado = (int)(TimeCurrent() - marca);
+
+   if(passado < 0)
+      return false;   // relogio do servidor voltou: nao trava
+
+   restante = espera - passado;
+
+   return(restante > 0);
+}
+
+void RetryGateMarkFailed(string symbol, datetime barTime)
+{
+   if(barTime <= 0 || symbol == "")
+      return;
+
+   GlobalVariableSet(RetryGateKey(symbol, barTime), (double)TimeCurrent());
+
+   // Limpeza: as chaves de velas antigas do mesmo simbolo nao servem para
+   // nada e as GlobalVariables sobrevivem a recarga.
+   string prefix  = RETRYGATE_PREFIX + symbol + "_";
+   string current = RetryGateKey(symbol, barTime);
+
+   for(int i = GlobalVariablesTotal() - 1; i >= 0; i--)
+   {
+      string name = GlobalVariableName(i);
+
+      if(StringFind(name, prefix, 0) == 0 && name != current)
+         GlobalVariableDel(name);
+   }
 }
 
 bool SymbolTradeCooldownActive(string symbol,int &restante)
@@ -94,6 +326,19 @@ void MarkTradedBar(string symbol, datetime barTime)
    if(barTime <= 0)
       return;
    GlobalVariableSet(LatchKey(symbol, barTime), (double)barTime);
+
+   // v1.2.273 (07/12/2026) - P1.3743: fecha o triplo em ficheiro (a vela
+   // marcada + a vela reclamada + o instante deste trade), para que a recarga
+   // seguinte re-semeie as tres guardas em vez de comecar vazia.
+   {
+      long   gateLogin    = (long)AccountInfoInteger(ACCOUNT_LOGIN);
+      string gateClaimKey = OpenClaimKey(symbol);
+      double gateClaim    = GlobalVariableCheck(gateClaimKey)
+                            ? GlobalVariableGet(gateClaimKey) : 0.0;
+
+      GateStateSave(symbol, gateLogin, (double)barTime, gateClaim,
+                    (double)TimeCurrent());
+   }
 
    // Cleanup: remove chaves antigas do MESMO simbolo (evita acumulo)
    string prefix = LATCH_PREFIX + symbol + "_";
@@ -154,12 +399,58 @@ int      g_scanAdxVPub      = 0;
 int      g_scanSigNoReadPub = 0;
 int      g_scanSigNeutroPub = 0;
 
+// v1.2.229 (24/11/2026) - FUNIL AllowTrade (observabilidade pura).
+// MEDIDO 23/11: SCANNER RESUMO mostrou sinais=1845, AllowTrade=1845, trades=0,
+// mas o motivo dentro de AllowTrade fica escondido pelo throttle de log.
+// Estes contadores NAO mudam nenhuma decisao; so agregam por janela publicada.
+#define FUNNEL_BUCKETS 8
+enum ENUM_FUNNEL_BUCKET
+  {
+   FUNNEL_VAL_TREND = 0,
+   FUNNEL_VAL_MTF,
+   FUNNEL_VAL_OTHER,
+   FUNNEL_NEWS,
+   FUNNEL_MARKET,
+   FUNNEL_CORREL,
+   FUNNEL_SCORE,
+   FUNNEL_ADV_AI
+  };
+string g_funnelNome[FUNNEL_BUCKETS] = {"VAL_TREND","VAL_MTF","VAL_OUTRO","NEWS","MARKET","CORREL","SCORE","ADV_AI"};
+int    g_funnelQtd[FUNNEL_BUCKETS];
+
+int FunnelClassifyAllow(const string detalhe)
+  {
+   int p = StringFind(detalhe, "Motivo=");
+   string m = (p >= 0 ? StringSubstr(detalhe, p + 7) : detalhe);
+   StringTrimLeft(m);
+   StringTrimRight(m);
+
+   if(StringFind(m, "VALIDATION: TREND") == 0) return FUNNEL_VAL_TREND;
+   if(StringFind(m, "VALIDATION: MTF") == 0)   return FUNNEL_VAL_MTF;
+   if(StringFind(m, "VALIDATION:") == 0)       return FUNNEL_VAL_OTHER;
+   if(StringFind(m, "NEWS:") == 0)             return FUNNEL_NEWS;
+   if(StringFind(m, "MARKET INTEL:") == 0)     return FUNNEL_MARKET;
+   if(StringFind(m, "SCORE ") == 0)            return FUNNEL_SCORE;
+   if(StringFind(m, "ADV AI") == 0)            return FUNNEL_ADV_AI;
+   if(StringFind(m, "CORREL") == 0)            return FUNNEL_CORREL;
+   return FUNNEL_VAL_OTHER;
+  }
+
 void ScanBlock(ENUM_SCAN_BUCKET bucket, string symbol, string detalhe="")
 {
    int i = (int)bucket;
 
    if(i >= 0 && i < SCAN_BUCKETS)
       g_scanQtd[i]++;
+
+   // v1.2.229: contagem de funil sempre ativa (mesmo com verbose off/throttle),
+   // porque o RESUMO depende dela. Nenhuma decisao muda.
+   if(bucket == SCAN_ALLOW_TRADE)
+     {
+      int fb = FunnelClassifyAllow(detalhe);
+      if(fb >= 0 && fb < FUNNEL_BUCKETS)
+         g_funnelQtd[fb]++;
+     }
 
    if(!EnableVerboseDebug || MQLInfoInteger(MQL_TESTER))
       return;
@@ -286,8 +577,18 @@ void ScanFlush(datetime now)
    int sigN = SignalNoReadCount();
    int sigR = SignalNeutralCount();
 
-   string prova = " | ADX(sem/ok)=" + IntegerToString(MaxInt0(adxU - g_scanAdxUPub)) + "/" + IntegerToString(MaxInt0(adxV - g_scanAdxVPub)) +
-                  " | SIG(sem/neutro)=" + IntegerToString(MaxInt0(sigN - g_scanSigNoReadPub)) + "/" + IntegerToString(MaxInt0(sigR - g_scanSigNeutroPub));
+      // v1.2.289 (09/12/2026) - P1.3783: "ADX(sem/ok)" impresso ao lado de
+   // "visitas=N" lia-se como "das N visitas, X ficaram sem ADX". NAO E ISSO, e
+   // prova-se com os numeros do proprio journal de 09/12/2026 (build v1.2.287):
+   //   BTCUSD 07:51:27  "visitas=6294 | ... | ADX(sem/ok)=0/41852"
+   //   SOLUSD 08:04:57  "visitas=22   | ... | ADX(sem/ok)=0/6 | SIG=0/22"
+   // Ha mais LEITURAS de ADX do que visitas (41852 > 6294), portanto estes
+   // contadores contam LEITURAS de ADX/Sinal feitas dentro do scan, nao visitas
+   // a simbolos. O rotulo passa a nomear a unidade e a linha diz que nao sao
+   // visitas. SO TEXTO: nada do scan, do veredicto ou do risco mudou.
+   string prova = " | ADX_leituras(sem/ok)=" + IntegerToString(MaxInt0(adxU - g_scanAdxUPub)) + "/" + IntegerToString(MaxInt0(adxV - g_scanAdxVPub)) +
+                  " | SIG_leituras(sem/neutro)=" + IntegerToString(MaxInt0(sigN - g_scanSigNoReadPub)) + "/" + IntegerToString(MaxInt0(sigR - g_scanSigNeutroPub)) +
+                  " | (ADX e SIG contam LEITURAS na janela, nao visitas a simbolo)";
 
    // P2.01 (03/11/2026): com sinal ou trade o RESUMO saia a CADA ciclo - o
    // USDCNH escreveu 4 linhas em 4 minutos (~60/hora) e o retrato era o do
@@ -295,6 +596,21 @@ void ScanFlush(datetime now)
    // SCAN_SILENT_SEC, logo no maximo 1 linha/15 min por conta em vez de uma
    // por instancia e por ciclo. O caminho silencioso mantem-se igual.
    bool falarAgora = (!silencioso || g_scanSilencio == 0 || (now - g_scanSilencio) >= SCAN_SILENT_SEC);
+   // P1.3804 (v1.2.311) - TRES ROTULOS DESTA LINHA AFIRMAVAM MAIS DO QUE MEDIAM.
+   // MEDIDO no build v1.2.310 (MQL5/Logs/20261209.log, 21:58:48 a 22:31:00):
+   // (1) "visitas=" vinha seguido, no fim da MESMA linha, de "(contagens de
+   //     LEITURA na janela; NAO sao visitas)". O aviso era dos contadores de ADX
+   //     e de sinal (6169 leituras contra 1463 visitas, logo nao podem ser
+   //     visitas), mas lido no fim da linha desmentia tambem o "visitas=".
+   //     Este campo conta visitas a simbolo de facto: ProcessSymbol incrementa
+   //     g_scanSimbolos uma vez por simbolo visitado. Passa a "visitas_simbolo="
+   //     e o aviso passa a nomear so os dois contadores que medem leituras.
+   // (2) "bloqueios=" somava tambem os NoSignal: 1463 = 889 vetados + 574 sem
+   //     sinal, enquanto o [FUNIL] da linha seguinte media 889. Ciclo sem sinal
+   //     nao e bloqueio. O todo passa a "sem_trade=", com a quebra por motivo
+   //     na mesma linha logo depois.
+   // SO TEXTO: nenhum contador foi zerado, nenhum portao mudou de cadencia e
+   // nenhum veredicto de entrada foi tocado.
 
    // P1.2336: publica a janela inteira ou nao publica nada; o relogio do
    // ciclo (g_scanJanela) continua a avancar em todos os ciclos, porque e
@@ -303,12 +619,29 @@ void ScanFlush(datetime now)
 
    if(falarAgora && AccountLogGatePodeImprimir("scan_resumo", SCAN_SILENT_SEC))
      {
-      Print("[SCANNER] RESUMO | visitas=", g_scanSimbolos,
+      Print("[SCANNER] RESUMO | visitas_simbolo=", g_scanSimbolos,
             " | sinais=", g_scanSinais,
             " | trades=", g_scanTrades,
-            " | bloqueios=", totalBloqueios,
+            " | sem_trade=", totalBloqueios,
             (partes == "" ? "" : " | " + partes),
             prova);
+
+      // v1.2.229: quebra do AllowTrade por motivo (observabilidade pura).
+      // A mesma janela do RESUMO - sem nova cadencia, sem mudar veredito.
+      string funil = "";
+      int allowTotal = (SCAN_ALLOW_TRADE >= 0 && SCAN_ALLOW_TRADE < SCAN_BUCKETS ? g_scanQtd[SCAN_ALLOW_TRADE] : 0);
+      for(int fb = 0; fb < FUNNEL_BUCKETS; fb++)
+        {
+         if(g_funnelQtd[fb] <= 0)
+            continue;
+         funil += (funil == "" ? "" : " ") + g_funnelNome[fb] + "=" + IntegerToString(g_funnelQtd[fb]);
+        }
+      // v1.2.284 (08/12/2026) - P1.3771: o rotulo era "AllowTrade=N", que se le
+      // como "permissao desligada", e a MESMA linha dizia "(sem bloqueio
+      // AllowTrade)" - dois lados do mesmo dado a discordar do nome. O numero
+      // conta BLOQUEIOS feitos por esse portao, nunca a permissao.
+      Print("[FUNIL] bloqueios_AllowTrade=", allowTotal,
+            (funil == "" ? " | (nenhum bloqueio por AllowTrade)" : " | " + funil));
 
       publicouResumo = true;
 
@@ -342,6 +675,8 @@ void ScanFlush(datetime now)
    g_scanSimbolos = 0;
    g_scanSinais   = 0;
       g_scanTrades   = 0;
+      for(int fb = 0; fb < FUNNEL_BUCKETS; fb++)
+         g_funnelQtd[fb] = 0;
      }
    g_scanJanela   = now;
 }
@@ -520,7 +855,9 @@ void ReadOnlyScanTick(int portaoCodigo)
         }
      }
 
-   Print("[DIAGSCAN] portao do grafico=FECHADO | codigo=", IntegerToString(portaoCodigo), " | suite=", (CTradeGate::EvaluateSuite() == TG_OK ? "ABERTA" : "FECHADA"),
+   Print("[DIAGSCAN] portao do grafico=", (CTradeGate::Ok() ? "ABERTO" : "FECHADO"),
+         " | codigo=", IntegerToString(portaoCodigo),
+         " | suite=", (CTradeGate::EvaluateSuite() == TG_OK ? "ABERTA" : "FECHADA"),
          " | simbolos=", IntegerToString(total),
          " | frescos=", IntegerToString(frescos),
          " | stale=", IntegerToString(stale), (staleTxt == "" ? "" : " [" + staleTxt + "]"),
@@ -528,7 +865,8 @@ void ReadOnlyScanTick(int portaoCodigo)
          " | sinais=", IntegerToString(comprados + vendidos), (sinalTxt == "" ? "" : " [" + sinalTxt + "]"),
          " | neutros=", IntegerToString(neutros),
          " | sem_leitura=", IntegerToString(semLeitura),
-         " | modo=SO LEITURA nesta instancia (o grafico dono e que envia)");
+         " | modo=", (CTradeGate::Ok() ? "PODE NEGOCIAR" : "SO LEITURA"), " nesta instancia | ", CTradeGate::SuiteNote(),
+         " | ", CTradeGate::Bits());
 }
 
 //==================================================
@@ -630,11 +968,40 @@ void ProcessSymbol(string symbol)
    // LATCH v1.2.0/F3 - 1 operacao por vela fechada
    //================================================
 
-   datetime signalBar = iTime(symbol, PERIOD_CURRENT, 1);
+   // v1.2.273 (07/12/2026) - P1.3743: a vela que fecha a decisao passa a ser a
+   // do LatchTF, igual em todos os graficos da frota (ver LatchTF no topo).
+   datetime signalBar = iTime(symbol, LatchTF, 1);
+
+   // Primeiro ciclo de um simbolo novo: a serie do LatchTF ainda pode nao ter
+   // barra fechada e iTime devolve 0 - e 0 desliga o latch (AlreadyTradedThisBar
+   // devolve false). Recua entao para a vela anterior alinhada do timeframe do
+   // grafico, que da' a MESMA chave que o grafico seguinte calcularia.
+   if(signalBar <= 0)
+     {
+      datetime chartBar = iTime(symbol, PERIOD_CURRENT, 1);
+      int      latchSegundos = PeriodSeconds(LatchTF);
+
+      if(chartBar > 0 && latchSegundos > 0)
+         signalBar = (datetime)(((long)chartBar / latchSegundos) * latchSegundos);
+     }
 
    if(signalBar > 0 && AlreadyTradedThisBar(symbol, signalBar))
    {
       ScanBlock(SCAN_JA_NEGOCIADO, symbol);
+
+      return;
+   }
+
+   // P1.3811 (v1.2.318): uma tentativa que FALHOU nesta vela nao volta a ser
+   // tentada a cada tick - ver RetryGateBlocked() no topo deste ficheiro.
+   // O veto e reavaliado quando a espera termina; nada e desligado.
+   int retryRestante = 0;
+
+   if(RetryGateBlocked(symbol, signalBar, retryRestante))
+   {
+      ScanBlock(SCAN_JA_NEGOCIADO, symbol,
+                " | tentativa anterior falhou nesta vela | nova tentativa em " +
+                IntegerToString(retryRestante) + "s");
 
       return;
    }
@@ -771,6 +1138,24 @@ void ProcessSymbol(string symbol)
    // EXECUTION
    //================================================
 
+   // v1.2.253 (30/11/2026) - P1.3701: reclamar a vela ANTES de executar.
+   // Ver OpenClaimTake() no topo deste ficheiro: e esta marcacao previa que
+   // impede duas instancias de chegarem as duas ao OrderSend.
+   string claimWhy = "";
+
+   if(
+      !OpenClaimTake(
+         symbol,
+         signalBar,
+         claimWhy
+      )
+   )
+   {
+      ScanBlock(SCAN_JA_NEGOCIADO, symbol, " | " + claimWhy);
+
+      return;
+   }
+
    if(
       !ExecuteTrade(
          symbol,
@@ -778,11 +1163,44 @@ void ProcessSymbol(string symbol)
       )
    )
    {
-      ScanBlock(SCAN_EXEC_FAIL, symbol, " | Signal=" + IntegerToString(signal));
+      // Execucao falhou: a vela volta a ficar livre para a proxima tentativa.
+      OpenClaimRelease(symbol, signalBar);
+
+      // P1.3811 (v1.2.318): a porta devolvida ficava livre em CADA tick e o
+      // pipeline voltava a correr inteiro (era aqui que o POSITION_LIMIT
+      // escrevia ~40 linhas por segundo no CSV). A falha passa a marcar a
+      // vela; a proxima tentativa espera MinSecondsBetweenTradesPerSymbol.
+      RetryGateMarkFailed(symbol, signalBar);
+
+      // v1.2.273 (07/12/2026) - P1.3743: a porta devolvida tambem e gravada,
+      // senao o ficheiro guardaria uma reclamacao que ja nao existe.
+      GateStateSave(symbol, (long)AccountInfoInteger(ACCOUNT_LOGIN),
+                    -1.0, 0.0, -1.0);
+
+      // v1.2.285 (09/12/2026) - P1.3775: "ExecFail" CULPANDO O LADO ERRADO.
+      // MEDIDO em 08/12/2026 no BTCUSD: "[SCANNER] BLOCK | ExecFail | Signal=1"
+      // repetido 1946 vezes, sempre depois de "[POSITION GUARD] ... entrada na
+      // direcao OPOSTA recusada" e de "EXECUTION FAIL | CanOpenPosition=false".
+      // A ordem NUNCA foi enviada ao broker: foi recusada dentro do EA, antes
+      // do OrderSend. O nome do balde fica igual (o operador procura por ele),
+      // mas o texto passa a apontar para a linha que tem o motivo e a dizer que
+      // o broker pode nunca ter visto a ordem.
+      // So texto de journal: nao altera nenhuma decisao nem contagem.
+      ScanBlock(SCAN_EXEC_FAIL, symbol,
+                " | Signal=" + IntegerToString(signal) +
+                " | motivo na linha [EXECUTION FAIL]/[POSITION GUARD] acima" +
+                " | a ordem pode nao ter chegado ao broker");
 
       return;
    }
 
+
+   // v1.2.273 (07/12/2026) - P1.3743: a vela reclamada vai a ficheiro ANTES de
+   // ser marcada. Se o EA for removido do grafico entre a reclamacao e a
+   // marcacao - o caso medido em Q-213 foi uma recarga a meio - o OnInit
+   // seguinte re-semeia esta reclamacao.
+   GateStateSave(symbol, (long)AccountInfoInteger(ACCOUNT_LOGIN),
+                 -1.0, (double)OpenClaimStamp(signalBar), -1.0);
 
    // v1.2.0/F3 - marca a vela como negociada (evita reentrada)
    if(signalBar > 0)
@@ -797,3 +1215,4 @@ void ProcessSymbol(string symbol)
 }
 
 #endif
+

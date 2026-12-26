@@ -25,6 +25,15 @@ double BacktestMaxDDPct = 0.0;
 double BacktestSharpe = 0.0;
 double BacktestPeakEquity = 0.0;
 double BacktestEquity = 0.0;
+// v1.2.262 (03/12/2026) - P1.100: o MaxDD% era dividido pelo PICO da curva de
+// lucro acumulado (BacktestEquity/BacktestPeakEquity comecam em 0 e so sobem
+// com o lucro dos trades), e nao pelo capital. MEDIDO no run 7715165403136107633:
+// [BT] MaxDD=71.21 (323.53%) contra 0.54% (balance) do relatorio do tester, e
+// 71.21/3.2353 = 22.01, logo o denominador era o pico de lucro acumulado
+// (22,03 USD) e nao o deposito (13 288,81 USD). O denominador passa a ser o
+// capital lido no arranque do teste; o MaxDD em moeda nao muda (mesma serie de
+// equity realizada e mesmo pico).
+double BacktestInitialEquity = 0.0;
 
 double btReturns[BACKTEST_MAX_TRADES];
 int    btReturnCount = 0;
@@ -57,6 +66,12 @@ bool BacktestInit()
    BacktestSharpe = 0.0;
    BacktestPeakEquity = 0.0;
    BacktestEquity = 0.0;
+
+   // v1.2.262 - P1.100: capital de referencia do MaxDD%. Lido UMA vez, no
+   // arranque do teste, porque o saldo corrente muda com os trades.
+   BacktestInitialEquity = AccountInfoDouble(ACCOUNT_BALANCE);
+   if(BacktestInitialEquity <= 0.0)
+      BacktestInitialEquity = AccountInfoDouble(ACCOUNT_EQUITY);
    btReturnCount = 0;
 
    ArrayInitialize(btReturns, 0.0);
@@ -217,8 +232,8 @@ void BacktestLogResult(
    if(dd > BacktestMaxDD)
    {
       BacktestMaxDD = dd;
-      if(BacktestPeakEquity > 0.0)
-         BacktestMaxDDPct = (dd / BacktestPeakEquity) * 100.0;
+      if(BacktestInitialEquity > 0.0)
+         BacktestMaxDDPct = (dd / BacktestInitialEquity) * 100.0;
    }
 
    // Retorno por trade (para sharpe)

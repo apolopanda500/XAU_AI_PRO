@@ -42,6 +42,7 @@ private:
    static double PredictionAgeHours(const string file);
 
    static double PredictionAgeSeconds(const string file);
+   static string ClasseDoModeloNoFicheiro(const string file);
 
 public:
 
@@ -162,6 +163,46 @@ double CProductionChecklist::PredictionAgeSeconds(const string file)
       return -1.0;
 
    return horas * 3600.0;
+}
+
+//==================================================
+// R21 (20/12/2026): QUAL MODELO RESPONDEU, LIDO DO MESMO FICHEIRO
+//==================================================
+// O item AI dizia PASS so por o JSON ser fresco. MEDIDO em 20/12/2026 nos
+// ficheiros Data/prediction_*.json: os cripto e o GOLD trazem
+// "class_model":"MULTI_CRYPTO" / "MULTI_METALS" e o "reason" diz que o modelo
+// do PROPRIO ativo foi reprovado na validacao walk-forward. Com
+// BlockClassModelAI=true (R20) essa IA nao autoriza entrada nenhuma - e o
+// relatorio dizia 17/17 READY: YES. Verde a esconder que o EA nao pode operar.
+// Este campo passa a ser lido do mesmo ficheiro que a idade ja le.
+string CProductionChecklist::ClasseDoModeloNoFicheiro(const string file)
+{
+   int h = FileOpen(file, FILE_READ|FILE_TXT|FILE_ANSI);
+
+   if(h == INVALID_HANDLE)
+      return "";
+
+   string txt = "";
+
+   while(!FileIsEnding(h) && StringLen(txt) < 65536)
+      txt += FileReadString(h);
+
+   FileClose(h);
+
+   string chave = "\"class_model\":\"";
+   int p = StringFind(txt, chave);
+
+   if(p < 0)
+      return "";
+
+   p += StringLen(chave);
+
+   int q = StringFind(txt, "\"", p);
+
+   if(q < 0)
+      return "";
+
+   return StringSubstr(txt, p, q - p);
 }
 
 //==================================================
@@ -342,19 +383,50 @@ void CProductionChecklist::CheckSymbols()
 // INDICATORS (ATR + ADX + RSI reais)
 //==================================================
 
+//==================================================
+// v1.2.198 (10/11/2026) - P1.3597: ESTA CHECKLIST RECICLAVA 3 SLOTS POR GRAFICO
+//
+// MEDIDO a 10/11/2026: no arranque do perfil XAU_AI_PRO_15CHARTS_Q071 os 15
+// graficos entram em OnInit dentro do mesmo segundo (15:52:37) e esta funcao
+// criava e libertava iATR + iADX + iRSI em CADA um deles - 45 criacoes e 45
+// libertacoes de handle enquanto as caches de vida longa (ATR por simbolo,
+// ADX por simbolo, EMA de tendencia) estavam a nascer. O journal do mesmo
+// segundo mostra o resultado:
+//   [ATR] HANDLE RECRIADO | XAUUSD | erro=4807 (ERR_INDICATOR_WRONG_HANDLE)
+//   [ATR] HANDLE RECRIADO | GBPUSD | erro=4807 ... e em 12 dos 15 graficos
+// O terminal reaproveita os slots libertados (P1.123) e um handle de vida
+// longa passa a apontar para o indicador de outro tipo - e a assinatura que o
+// P1.3592 mediu como "o MESMO valor errado em familias diferentes".
+//
+// CORRECAO: os tres handles de diagnostico nascem UMA vez e ficam vivos ate ao
+// fim do programa (o terminal liberta-os ao descarregar o expert). Deixam de
+// haver libertacoes, logo deixam de haver slots para reciclar. O item 4 da
+// checklist continua a medir exactamente o mesmo: se os tres handles nascem,
+// PASS; se algum nao nascer, FAIL com a mesma mensagem.
+// Nenhum limite, lote, alvo, stop, spread, preco, RR, regra de entrada ou de
+// saida, ou parametro de risco e alterado.
+//==================================================
+
+static int g_chkATR = INVALID_HANDLE;
+static int g_chkADX = INVALID_HANDLE;
+static int g_chkRSI = INVALID_HANDLE;
+
 void CProductionChecklist::CheckIndicators()
 {
-   int hATR = iATR(_Symbol, PERIOD_CURRENT, ATRPeriod);
-   int hADX = iADX(_Symbol, PERIOD_CURRENT, ADXPeriod);
-   int hRSI = iRSI(_Symbol, PERIOD_CURRENT, RSIPeriod, PRICE_CLOSE);
+   if(g_chkATR == INVALID_HANDLE)
+      g_chkATR = iATR(_Symbol, PERIOD_CURRENT, ATRPeriod);
 
-   bool ok = (hATR != INVALID_HANDLE) && (hADX != INVALID_HANDLE) && (hRSI != INVALID_HANDLE);
+   if(g_chkADX == INVALID_HANDLE)
+      g_chkADX = iADX(_Symbol, PERIOD_CURRENT, ADXPeriod);
 
-   if(hATR != INVALID_HANDLE) IndicatorRelease(hATR);
-   if(hADX != INVALID_HANDLE) IndicatorRelease(hADX);
-   if(hRSI != INVALID_HANDLE) IndicatorRelease(hRSI);
+   if(g_chkRSI == INVALID_HANDLE)
+      g_chkRSI = iRSI(_Symbol, PERIOD_CURRENT, RSIPeriod, PRICE_CLOSE);
 
-   SetResult(4, ok, ok ? "ATR+ADX+RSI handles OK" : "Falha ao criar handles de indicadores");
+   bool ok = (g_chkATR != INVALID_HANDLE) && (g_chkADX != INVALID_HANDLE) && (g_chkRSI != INVALID_HANDLE);
+
+   // v1.2.198 - P1.3597: sem IndicatorRelease. Manter vivos e o que impede o
+   // slot de ser reaproveitado por outra familia de indicador.
+   SetResult(4, ok, ok ? "ATR+ADX+RSI handles OK (mantidos, sem reciclagem de slots)" : "Falha ao criar handles de indicadores");
 }
 
 //==================================================
@@ -444,6 +516,25 @@ void CProductionChecklist::CheckAI()
           + "s > MaxPredictionAgeSec=" + IntegerToString(MaxPredictionAgeSec)
           + "s | motor ignora, fallback tecnico (nao bloqueia)";
    }
+
+   // R21 (20/12/2026): A ORIGEM DO MODELO ENTRA NO VEREDICTO.
+   // Antes: PASS com a IA a responder por CLASSE e BlockClassModelAI=true a
+   // recusar todas as entradas - o relatorio dizia READY: YES a um EA parado.
+   string classeModelo = ClasseDoModeloNoFicheiro(file);
+   bool porClasse = (StringLen(classeModelo) > 0);
+
+   if(ok && porClasse)
+     {
+      if(BlockClassModelAI)
+        {
+         ok = false;
+         msg += " | MODELO POR CLASSE (" + classeModelo + "): modelo do proprio ativo reprovado; BlockClassModelAI=true recusa todas as entradas com esta IA";
+        }
+      else
+         msg += " | MODELO POR CLASSE (" + classeModelo + ") | BlockClassModelAI=false: score de classe entra na decisao";
+     }
+   else if(ok)
+      msg += " | modelo do proprio ativo";
 
    if(!ok && RequireAIJSON)
       msg += " | BLOQUEIA (RequireAIJSON=true)";
@@ -664,9 +755,16 @@ void CProductionChecklist::CheckDashboard()
 
 void CProductionChecklist::CheckScanner()
 {
-   bool ok = EnableMultiSymbol;
+   // P1.3813 (v1.2.320): P1.46 aplicado ao item 15. O scanner multi-symbol e
+   //   uma opcao de operacao, nao uma avaria: no modo single-symbol (1 simbolo
+   //   por grafico) o item fica PASS com a marca '(opcional)'.
+   if(!EnableMultiSymbol)
+   {
+      SetResult(15, true, "Multi-symbol desativado (opcional): modo single-symbol, 1 simbolo por grafico");
+      return;
+   }
 
-   SetResult(15, ok, ok ? "Multi-symbol habilitado" : "Scanner multi-symbol desabilitado");
+   SetResult(15, true, "Multi-symbol habilitado");
 }
 
 //==================================================
@@ -675,9 +773,15 @@ void CProductionChecklist::CheckScanner()
 
 void CProductionChecklist::CheckPerformance()
 {
-   bool ok = EnableBacktestAnalyzer || EnableBenchmark;
+   // P1.3813 (v1.2.320): mesmo tratamento do item 15 - analyzer e benchmark
+   //   desligados sao opcao de operacao, nao avaria.
+   if(!EnableBacktestAnalyzer && !EnableBenchmark)
+   {
+      SetResult(16, true, "Analise de performance desativada (opcional)");
+      return;
+   }
 
-   SetResult(16, ok, ok ? "Metricas de performance ativas" : "Analise de performance desabilitada");
+   SetResult(16, true, "Metricas de performance ativas");
 }
 
 //==================================================
@@ -752,7 +856,10 @@ void CProductionChecklist::LogResults()
 
    if(LogInicioDetalhe()) Print("[CHECKLIST] ", passou, "/", m_item_count, " passed",
          (falhas == "" ? " | sem falhas" : (" | falhas: " + falhas)),
-         " | READY=", (m_all_passed ? "SIM" : "NAO"),
+         " | READY(sem falha critica)=", (m_all_passed ? "SIM" : "NAO"),
+         (m_all_passed && passou < m_item_count
+            ? " | ATENCAO: " + IntegerToString(m_item_count - passou) + " item(ns) OPCIONAL(IS) reprovado(s) - nao impedem operar"
+            : ""),
          " | relatorio completo: Common\\Files\\XAU_AI_PRO\\ProductionChecklist.txt");
 
    // P1.44: FILE_WRITE sozinho apaga o conteudo na abertura.

@@ -101,12 +101,24 @@ SimulationResult CSimulationEngine::SimulateTrade(string symbol, int type, doubl
    double pisoEP   = MinSimulationExpectancy;
    double pisoRR   = (MinSimulationRR > 0.0) ? MinSimulationRR : 0.0;
 
-   result.should_execute = (result.probability_success >= pisoProb &&
+   // v1.2.242 (24/11/2026) - P1.3673: A PROBABILIDADE DEIXA DE VETAR SOZINHA.
+   // A confianca do sinal nao e uma probabilidade calibrada de vitoria: 40 numa
+   // escala 0-100 significa sinal moderado, nao 40% de acerto. Com o piso fixo
+   // de 50%, TODA entrada com confianca abaixo de 50 era reprovada mesmo quando
+   // o RR (2.0) dava esperanca matematica positiva -> o EA nunca abria ordem.
+   // Regra nova: probabilidade abaixo do piso so passa quando a ESPERANCA paga
+   // por ela - exige EP_R >= max(MinSimulationExpectancy, MinSimulationCompensationEP).
+   // RR 2.0 com prob 0.40 -> EP_R=0.20 -> passa. RR 1.0 com prob 0.40 -> EP_R=-0.20 -> bloqueia.
+   double pisoEPComp = MathMax(pisoEP, MinSimulationCompensationEP);
+   bool   probOk     = (result.probability_success >= pisoProb) ||
+                       (pisoEPComp > 0.0 && result.expected_profit >= pisoEPComp);
+
+   result.should_execute = (probOk &&
                            result.expected_profit >= pisoEP &&
                            result.risk_reward >= pisoRR);
 
    result.reason = result.should_execute ? "All criteria met" :
-                  (result.probability_success < pisoProb ? "Low probability" :
+                  (!probOk ? "Low probability" :
                   result.expected_profit < pisoEP ? "Low expected profit" : "Poor risk/reward");
 
    return result;

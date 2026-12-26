@@ -82,6 +82,17 @@ private:
    static int          m_lastCopied;
    static int          m_lastFailed;
    static string       m_lastSnapshot;
+   // P1.3800 (v1.2.307): motivos MEDIDOS do ultimo ciclo de backup. O
+   // resumo dizia 'Backup com problemas | copiados=44 | falhas=41' sem
+   // dizer QUAL motivo falhou, portanto afirmava um problema e nao o media.
+   static int          m_runCopyFail;
+   static int          m_runDstBad;
+   static int          m_runSizeDiff;
+   static int          m_runMissing;
+   // P1.3801 (v1.2.308): sufixo da pasta do snapshot. Duas instancias do EA
+   // criavam a MESMA pasta no mesmo segundo e escreviam os mesmos nomes de
+   // destino, portanto cada uma lia/copiava em cima da outra.
+   static string       m_instanceTag;
 
    static BackupRecord m_records[];
    static int          m_recordCount;
@@ -96,6 +107,9 @@ private:
    static bool RestoreRecord(BackupRecord &rec);
    static void DeleteFolderRecursive(string folderPath);
    static void CleanupOldBackups();
+   static string InstanceTag();
+   static bool   IsSnapshotOfThisInstance(const string folder);
+   static bool   IsLegacySnapshot(const string folder);
 
 public:
 
@@ -152,11 +166,21 @@ string CBackupManager::m_backup_dir = "";
 
 int CBackupManager::m_max_backups = 10;
 
+string CBackupManager::m_instanceTag = "";
+
 int CBackupManager::m_lastCopied = 0;
 
 int CBackupManager::m_lastFailed = 0;
 
 string CBackupManager::m_lastSnapshot = "";
+
+int CBackupManager::m_runCopyFail = 0;
+
+int CBackupManager::m_runDstBad = 0;
+
+int CBackupManager::m_runSizeDiff = 0;
+
+int CBackupManager::m_runMissing = 0;
 
 BackupRecord CBackupManager::m_records[];
 
@@ -327,6 +351,8 @@ bool CBackupManager::BackupFile(
 
    if(!FileIsExist(src, srcRoot))
    {
+      m_runMissing++;
+
       Print("[BACKUP] Origem nao encontrada: ", src);
       return false;
    }
@@ -346,6 +372,8 @@ bool CBackupManager::BackupFile(
 
    if(!copied)
    {
+      m_runCopyFail++;
+
       // v1.2.39 (30/10/2026) - P1.12. Esta linha saia a CADA snapshot, por
       // ficheiro. Medido no journal de 30/10: 2 574 linhas em 5,7 h de mercado
       // fechado ("Data\prediction_BTCUSD...json"), o 2.o maior emissor de todo o
@@ -384,7 +412,10 @@ bool CBackupManager::BackupFile(
 
    if(!FileIsExist(dst, FILE_COMMON))
    {
-      Print("[BACKUP] Copia reportada OK mas destino NAO existe: ", dst);
+      m_runDstBad++;
+
+      Print("[BACKUP] Copia reportada OK mas destino NAO existe: ", dst,
+            " | origem=", src);
       return false;
    }
 
@@ -392,7 +423,33 @@ bool CBackupManager::BackupFile(
 
    if(dstSize <= 0)
    {
-      Print("[BACKUP] Destino vazio (0 bytes): ", dst);
+      // P1.3800 (v1.2.307): MEDIDO 09/12/2026 na janela 20:04:27-20:06:48:
+      // esta linha saiu 6 vezes em 141 s (4 num unico snapshot), sem dizer a
+      // origem nem o motivo, e sem contador. Os dois graficos criam a pasta
+      // do snapshot no mesmo segundo e escrevem os MESMOS nomes de destino,
+      // por isso uma instancia ve o ficheiro a meio de outra. A linha passa a
+      // publicar a origem e o tamanho dela, e fica em 1x/hora por instancia
+      // com o numero de ocorrencias abafadas - mesmo padrao da linha vizinha
+      // de 'Falha na copia'.
+      m_runDstBad++;
+
+      static datetime s_lastEmptyLog = 0;
+      static int      s_emptyAbfadadas = 0;
+
+      if(s_lastEmptyLog == 0 || (TimeCurrent() - s_lastEmptyLog) >= 3600)
+        {
+         Print("[BACKUP] Destino vazio (0 bytes): ", dst,
+               " | origem=", src,
+               " | origem_bytes=", IntegerToString(srcSize),
+               " | abafadas=", IntegerToString(s_emptyAbfadadas),
+               " | aviso 1x/hora");
+
+         s_lastEmptyLog    = TimeCurrent();
+         s_emptyAbfadadas  = 0;
+        }
+      else
+         s_emptyAbfadadas++;
+
       return false;
    }
 
@@ -423,6 +480,8 @@ bool CBackupManager::BackupFile(
 
          return true;
       }
+
+      m_runSizeDiff++;
 
       Print(
          "[BACKUP] Tamanho divergente: ",
@@ -695,6 +754,57 @@ void CBackupManager::DeleteFolderRecursive(
    FolderDelete(folderPath, FILE_COMMON);
 }
 
+// P1.3801 (v1.2.308): identificador seguro para nome de pasta. Maiusculas
+// alfanumericas do simbolo (BTCUSD, ETHUSD, XAUUSD...). Se o simbolo nao
+// tiver caracteres utilizaveis, usa SEM_SIMBOLO para a pasta continuar a
+// existir e a ser distinguivel.
+string CBackupManager::InstanceTag()
+{
+   string tag = _Symbol;
+
+   StringToUpper(tag);
+
+   string out = "";
+
+   for(int i = 0; i < StringLen(tag); i++)
+   {
+      ushort ch = StringGetCharacter(tag, i);
+
+      bool letra = (ch >= 'A' && ch <= 'Z');
+      bool digito = (ch >= '0' && ch <= '9');
+
+      if(letra || digito)
+         out += ShortToString(ch);
+   }
+
+   if(StringLen(out) == 0)
+      out = "SEM_SIMBOLO";
+
+   return out;
+}
+
+bool CBackupManager::IsSnapshotOfThisInstance(const string folder)
+{
+   if(StringLen(m_instanceTag) == 0)
+      return true;
+
+   string suffix = "_" + m_instanceTag;
+
+   int n = StringLen(suffix);
+
+   if(StringLen(folder) <= n)
+      return false;
+
+   return (StringSubstr(folder, StringLen(folder) - n, n) == suffix);
+}
+
+// Snapshots da geracao anterior (backup_ + AAAAMMDD_HHMMSS, sem sufixo):
+// continuam a ser apanhados pela retencao para o disco nao crescer sem fim.
+bool CBackupManager::IsLegacySnapshot(const string folder)
+{
+   return (StringLen(folder) == 22);
+}
+
 // Remove snapshots antigos mantendo apenas m_max_backups.
 void CBackupManager::CleanupOldBackups()
 {
@@ -733,6 +843,22 @@ void CBackupManager::CleanupOldBackups()
    while(FileFindNext(search, foundName));
 
    FileFindClose(search);
+
+   // P1.3801 (v1.2.308): a retencao passa a ser POR INSTANCIA. Sem este
+   // filtro a instancia A apagaria os snapshots da instancia B a contar
+   // pelo MaxKeep global.
+   int keep = 0;
+
+   for(int i = 0; i < ArraySize(names); i++)
+   {
+      if(IsSnapshotOfThisInstance(names[i]) || IsLegacySnapshot(names[i]))
+      {
+         names[keep] = names[i];
+         keep++;
+      }
+   }
+
+   ArrayResize(names, keep);
 
    int total = ArraySize(names);
 
@@ -793,6 +919,8 @@ void CBackupManager::Init()
    m_lastFailed = 0;
    m_lastSnapshot = "";
 
+   m_instanceTag = InstanceTag();
+
    m_backup_dir = "XAU_AI_PRO\\Backups\\";
 
    ArrayResize(m_items, 32);
@@ -817,7 +945,11 @@ void CBackupManager::Init()
       "[BACKUP] BackupManager inicializado | Items=",
       m_item_count,
       " | MaxKeep=",
-      m_max_backups
+      m_max_backups,
+      " | instancia=",
+      m_instanceTag,
+      " | pasta do snapshot=backup_AAAAMMDD_HHMMSS_",
+      m_instanceTag
    );
 }
 
@@ -869,6 +1001,10 @@ bool CBackupManager::RunBackup()
    m_lastFailed   = 0;
    m_lastSnapshot = "";
    m_recordCount  = 0;
+   m_runCopyFail  = 0;
+   m_runDstBad    = 0;
+   m_runSizeDiff  = 0;
+   m_runMissing   = 0;
 
    //----------------------------------------------
    // Timestamp seguro para nome de pasta
@@ -891,10 +1027,16 @@ bool CBackupManager::RunBackup()
       dt.sec
    );
 
+   // P1.3801 (v1.2.308): sufixo da instancia. MEDIDO 09/12/2026 20:13:02:
+   // BTCUSD e ETHUSD criaram backup_20261209_201302 no mesmo segundo e
+   // escreveram Predictions_55_<ts>.bak / Config_1_<ts>.bak com o mesmo
+   // nome, logo cada um contou os ficheiros do outro como falha.
    string backup_path =
       m_backup_dir +
       "backup_" +
       timestamp +
+      "_" +
+      m_instanceTag +
       "\\";
 
    //----------------------------------------------
@@ -1093,6 +1235,16 @@ bool CBackupManager::RunBackup()
       m_lastFailed,
       " | sem_caminho=",
       sem_caminho_total,
+      // P1.3800 (v1.2.307): motivos medidos neste ciclo - a linha afirmava
+      // "com problemas" sem dizer qual dos quatro motivos disparou.
+      " | motivos: copia_falhada=",
+      IntegerToString(m_runCopyFail),
+      " destino_ruim=",
+      IntegerToString(m_runDstBad),
+      " tamanho_divergente=",
+      IntegerToString(m_runSizeDiff),
+      " origem_ausente=",
+      IntegerToString(m_runMissing),
       " | snapshot=",
       backup_path
    );
@@ -1253,6 +1405,22 @@ string CBackupManager::GetLatestBackupPath()
 
    if(ArraySize(names) == 0)
       return "";
+
+   // P1.3801 (v1.2.308): prefere a pasta da PROPRIA instancia; se ainda nao
+   // existir nenhuma, cai para a mais recente global (comportamento antigo).
+   int keep = 0;
+
+   for(int i = 0; i < ArraySize(names); i++)
+   {
+      if(IsSnapshotOfThisInstance(names[i]))
+      {
+         names[keep] = names[i];
+         keep++;
+      }
+   }
+
+   if(keep > 0)
+      ArrayResize(names, keep);
 
    // Timestamp no nome = ordenacao lexicografica
    string latest = names[0];

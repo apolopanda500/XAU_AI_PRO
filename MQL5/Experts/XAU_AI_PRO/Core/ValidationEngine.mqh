@@ -163,6 +163,116 @@ bool ValidationLogAllowed(string symbol, string reason)
 }
 
 
+//+------------------------------------------------------------------+
+//| P1.3802 (v1.2.309): um desfecho medido por avaliacao, nao seis.   |
+//|                                                                  |
+//| MEDIDO em MQL5/Logs/20261209.log (build v1.2.308, conta demo      |
+//| 1302510369, BTCUSD e ETHUSD M15): 727 linhas [VALIDATION] no dia, |
+//| e as mais repetidas eram 'REGIME OK | BTCUSD | TREND_DOWN' 54 e   |
+//| 'AI OK | BTCUSD' 54, 'NEWS OK | BTCUSD' 54, 'APPROVED | BTCUSD' 41|
+//| e 'TREND CONTRA OK | BTCUSD' 39. Cada avaliacao      |
+//| aprovada escrevia ate SEIS linhas para descrever um unico         |
+//| desfecho, e o portao em vigor (ValidationLogAllowedLocal, com     |
+//| VALIDATION_LOG_WINDOW=300) so limitava a REPETICAO do mesmo texto |
+//| - passados os 5 minutos a mesma frase voltava como se fosse um    |
+//| facto novo. Um journal nao e um contador de leituras.             |
+//|                                                                  |
+//| CORRECAO, sem tocar em nenhuma validacao:                         |
+//| (1) o caminho aprovado passa a ser ACUMULADO numa so string       |
+//|     'caminho=' com os valores que foram medidos (ADX lido e       |
+//|     minimo, regime e ATR% da banda, ai, news, e a contramao       |
+//|     autorizada com o motivo dela) e sai numa UNICA linha;         |
+//| (2) essa linha deixa de re-anunciar estado: sai quando o          |
+//|     desfecho MUDA - ver P1.3803 abaixo, que corrigiu esta frase |
+//|     volta no maximo 1x/30 min como heartbeat, com 'repeticoes=N'  |
+//|     - o numero de avaliacoes iguais que ficaram caladas desde a   |
+//|     ultima linha, contado de facto;                              |
+//| (3) 'avaliacao=#N' e o numero REAL de chamadas a ValidateTrade     |
+//|     nesta instancia, para a linha nao se ler como 'mais uma vez'. |
+//|                                                                  |
+//| P1.3803 (v1.2.310) - CORRECAO DO PROPRIO P1.3802. O P1.3802      |
+//| dizia 'o desfecho (Signal + caminho medido) MUDA' mas usava      |
+//| como chave o caminho INTEIRO, e o caminho inclui 'dist=' e       |
+//| 'atr%='. Esses dois valores mudam a cada tick, logo a chave      |
+//| mudava a cada tick e o portao nao abafava nada. MEDIDO no build   |
+//| v1.2.309, MQL5/Logs/20261209.log, janela 21:55:11.827 a          |
+//| 21:56:21.094 (69 s, BTCUSD e ETHUSD): 154 linhas 'APPROVED |',   |
+//| 2,2 por segundo, contra as 41 por dia que o P1.3802 queria        |
+//| reduzir. CORRECAO: a chave passa a ser um SEGUNDO texto,          |
+//| 'caminhoEstado', so com o que e' qualitativo e estavel -          |
+//| 'trend_contra', 'adx_ok' ou 'adx_skip', 'regime=<nome>', 'ai' e   |
+//| 'news'. O texto 'caminho=' com os valores medidos continua a ser  |
+//| impresso na integra; deixa apenas de decidir se a linha sai.      |
+//|                                                                  |
+//| Os vetos (BLOCK | ...) ficam exactamente como estavam, com o      |
+//| mesmo portao de 300 s: um veto e sempre noticia.                 |
+//+------------------------------------------------------------------+
+#define VALIDATION_APPROVED_HEARTBEAT 1800   // 30 min: so liveness, nao veredicto
+
+string   g_valAprKey[VALIDATION_LOG_SLOTS];
+string   g_valAprEstado[VALIDATION_LOG_SLOTS];
+datetime g_valAprLast[VALIDATION_LOG_SLOTS];
+int      g_valAprRepeticoes[VALIDATION_LOG_SLOTS];
+int      g_valAprUsed = 0;
+
+long     g_valAvaliacoes = 0;             // chamadas reais a ValidateTrade
+int      g_valAprRepeticoesUltimas = 0;   // leituras iguais caladas desde a ultima linha
+
+// Devolve true quando a linha APPROVED deve sair: na primeira leitura do
+// simbolo, quando o desfecho medido muda, ou quando o heartbeat vence.
+// Nenhuma validacao depende disto: so a escrita no journal.
+bool ValidationApprovedAllowed(string symbol, string estado)
+{
+   datetime now = TimeCurrent();
+
+   for(int i = 0; i < g_valAprUsed; i++)
+   {
+      if(g_valAprKey[i] != symbol)
+         continue;
+
+      bool mesmoEstado = (g_valAprEstado[i] == estado);
+
+      if(mesmoEstado && (now - g_valAprLast[i]) < VALIDATION_APPROVED_HEARTBEAT)
+      {
+         g_valAprRepeticoes[i]++;
+         return false;
+      }
+
+      // Mudou o desfecho: nao ha repeticao nenhuma a reportar.
+      g_valAprRepeticoesUltimas = (mesmoEstado ? g_valAprRepeticoes[i] : 0);
+
+      g_valAprEstado[i]     = estado;
+      g_valAprLast[i]       = now;
+      g_valAprRepeticoes[i] = 0;
+      return true;
+   }
+
+   if(g_valAprUsed >= VALIDATION_LOG_SLOTS)
+   {
+      // Tabela cheia: descarta a entrada mais antiga (FIFO), como no portao
+      // dos vetos, para a memoria nao crescer com simbolos que ja nao correm.
+      for(int j = 1; j < VALIDATION_LOG_SLOTS; j++)
+      {
+         g_valAprKey[j-1]        = g_valAprKey[j];
+         g_valAprEstado[j-1]     = g_valAprEstado[j];
+         g_valAprLast[j-1]       = g_valAprLast[j];
+         g_valAprRepeticoes[j-1] = g_valAprRepeticoes[j];
+      }
+
+      g_valAprUsed = VALIDATION_LOG_SLOTS - 1;
+   }
+
+   g_valAprKey[g_valAprUsed]        = symbol;
+   g_valAprEstado[g_valAprUsed]     = estado;
+   g_valAprLast[g_valAprUsed]       = now;
+   g_valAprRepeticoes[g_valAprUsed] = 0;
+   g_valAprRepeticoesUltimas        = 0;
+   g_valAprUsed++;
+
+   return true;
+}
+
+
 //==================================================
 // VALIDATION ENGINE
 // XAU_AI_PRO v1.2.9
@@ -174,6 +284,12 @@ bool ValidateTrade(
    const int signal
 )
 {
+   // P1.3802: numero real de avaliacoes desta instancia e resumo do
+   // caminho aprovado, preenchido pelos gates que forem passando.
+   g_valAvaliacoes++;
+   string caminho = "";
+   string caminhoEstado = "";   // P1.3803: so o qualitativo estavel
+
    if(symbol=="")
    {
       if(ValidationLogAllowed(symbol, "EMPTY SYMBOL"))
@@ -369,15 +485,12 @@ bool ValidateTrade(
       // invisivel no journal. "contramao" cobre as duas.
       if(StringFind(trendWhy, "contramao") == 0)
       {
-         if(ValidationLogAllowed(symbol, "TREND CONTRA OK"))
-            Print(
-               "[VALIDATION] TREND CONTRA OK | ",
-               symbol,
-               " | Signal=",
-               signal,
-               " | ",
-               trendWhy
-            );
+         // P1.3802: entra no resumo da linha APPROVED, inteiro, em vez
+         // de gastar uma linha propria a repetir a permissao.
+         if(caminho != "") caminho += ",";
+         caminho += "trend_contra=" + trendWhy;
+         if(caminhoEstado != "") caminhoEstado += ",";
+         caminhoEstado += "trend_contra";
       }
    }
 
@@ -393,21 +506,15 @@ bool ValidateTrade(
             symbol
          );
 
-      if(ValidationLogAllowed(symbol, "ADX INFO"))
-      Print(
-         "[VALIDATION] ",
-         symbol,
-         " | ADX=",
-         DoubleToString(
-            adx,
-            2
-         ),
-         " | Min=",
-         DoubleToString(
-            MinimumADX,
-            2
-         )
-      );
+      // P1.3802: o valor do ADX deixa de sair em linha propria de 5 em
+      // 5 minutos; passa para o resumo da linha APPROVED.
+      if(caminho != "") caminho += ",";
+      caminho += "adx=" + DoubleToString(adx, 2) + "/min=" + DoubleToString(MinimumADX, 2);
+      if(caminhoEstado != "") caminhoEstado += ",";
+      if(adx < 0.0)
+         caminhoEstado += "adx_skip";
+      else
+         caminhoEstado += "adx_ok";
 
       if(
          adx<
@@ -433,7 +540,11 @@ bool ValidateTrade(
          if(ValidationLogAllowed(symbol, "ADX BLOCK"))
          Print(
             "[VALIDATION] BLOCK | ADX | ",
-            symbol
+            symbol,
+            " | ADX=",
+            DoubleToString(adx, 2),
+            " | Min=",
+            DoubleToString(MinimumADX, 2)
          );
 
          return false;
@@ -449,6 +560,27 @@ bool ValidateTrade(
    {
       MarketRegimeType regime = GetMarketRegime(symbol);
 
+      // v1.2.261 (02/12/2026) - P1.3690: ATR a zero NAO e volatilidade medida.
+      //
+      // MEDIDO no journal das 13:09-14:45 de 02/12 (build v1.2.260, 12
+      // graficos M5): cada reload abria com
+      //   [VALIDATION] BLOCK | VOLATILITY/REGIME | <par> | ATR%=-1.00
+      // e -1.00 e o sentinela de "sem leitura", nao um ATR pequeno. A causa e
+      // aquecimento do handle. Enquanto o simbolo estiver dentro da janela de
+      // aquecimento o portao ADIA (DEFER) em vez de bloquear; fora dela o
+      // fail-closed continua exactamente como antes. A leitura e unica e
+      // alimenta as duas decisoes e a linha do journal.
+      double volPctVol = MarketVolatilityPercent(symbol);
+
+      if(volPctVol < 0.0 && ATRSemLeituraEmAquecimento(symbol))
+        {
+         if(ValidationLogAllowed(symbol, "VOLATILITY DEFER"))
+            Print("[VALIDATION] DEFER | VOLATILITY/ATR SEM LEITURA | ", symbol,
+                  " | motivo=serie ou handle do ATR a aquecer depois do reload",
+                  " | regra=avalia no proximo ciclo, nao bloqueia",
+                  " | grafico=", _Symbol);
+        }
+      else
       if(!IsGoodMarket(symbol))
       {
          if(ValidationLogAllowed(symbol, "VOLATILITY"))
@@ -456,19 +588,31 @@ bool ValidateTrade(
             "[VALIDATION] BLOCK | VOLATILITY/REGIME | ",
             symbol,
             " | Regime=",
+            MarketRegimeToString(regime),
+            " | ATR%=",
+            DoubleToString(volPctVol, 3),
+            " | banda=",
+            DoubleToString(MinHealthyAtrPct, 3),
+            "..",
+            DoubleToString(MaxHealthyAtrPct, 2),
+            " | regra=IsGoodMarket",
+            " | causa=", (volPctVol < 0.0
+                          ? "ATR sem leitura (janela de aquecimento expirada: fail-closed)"
+                          : "ATR fora da banda saudavel"),
+            " | regime_msg=",
             MarketRegimeToString(regime)
          );
 
          return false;
       }
 
-      if(ValidationLogAllowed(symbol, "REGIME OK"))
-      Print(
-         "[VALIDATION] REGIME OK | ",
-         symbol,
-         " | ",
-         MarketRegimeToString(regime)
-      );
+      // P1.3802: regime, ATR% e banda entram no resumo da linha APPROVED.
+      if(caminho != "") caminho += ",";
+      caminho += "regime=" + MarketRegimeToString(regime);
+      if(caminhoEstado != "") caminhoEstado += ",";
+      caminhoEstado += "regime=" + MarketRegimeToString(regime);
+      caminho += " atr%=" + DoubleToString(volPctVol, 3);
+      caminho += " banda=" + DoubleToString(MinHealthyAtrPct, 3) + ".." + DoubleToString(MaxHealthyAtrPct, 2);
    }
 
 
@@ -493,11 +637,11 @@ bool ValidateTrade(
          return false;
       }
 
-      if(ValidationLogAllowed(symbol, "AI OK"))
-      Print(
-         "[VALIDATION] AI OK | ",
-         symbol
-      );
+      // P1.3802: a aprovacao da IA entra no resumo da linha APPROVED.
+      if(caminho != "") caminho += ",";
+      caminho += "ai=ok";
+      if(caminhoEstado != "") caminhoEstado += ",";
+      caminhoEstado += "ai";
    }
 
 
@@ -545,24 +689,42 @@ bool ValidateTrade(
          return false;
       }
 
-      if(ValidationLogAllowed(symbol, "NEWS OK"))
-      Print(
-         "[VALIDATION] NEWS OK | ",
-         symbol
-      );
+      // P1.3802: a aprovacao de noticias entra no resumo da linha APPROVED.
+      if(caminho != "") caminho += ",";
+      caminho += "news=ok";
+      if(caminhoEstado != "") caminhoEstado += ",";
+      caminhoEstado += "news";
    }
 
    //================================================
    // APPROVED
    //================================================
 
-   if(ValidationLogAllowed(symbol, "APPROVED"))
-   Print(
-      "[VALIDATION] APPROVED | ",
-      symbol,
-      " | Signal=",
-      signal
-   );
+   // P1.3802 (v1.2.309): UMA linha por avaliacao, e so quando o desfecho
+   // medido muda (ou quando o heartbeat de 30 min vence). 'avaliacao=#N' e
+   // o numero real de chamadas a ValidateTrade nesta instancia;
+   // 'repeticoes=k' e o numero de avaliacoes iguais caladas desde a ultima.
+   if(caminho == "")
+      caminho = "sem filtro activo";
+
+   if(StringLen(caminho) > 300)
+      caminho = StringSubstr(caminho, 0, 300) + " ...[CORTADO 300]";
+
+   string estadoApr = "S" + IntegerToString(signal) + "|" + caminhoEstado;   // P1.3803: chave estavel, nao o texto medido
+
+   if(ValidationApprovedAllowed(symbol, estadoApr))
+      Print(
+         "[VALIDATION] APPROVED | ",
+         symbol,
+         " | Signal=",
+         signal,
+         " | avaliacao=#",
+         IntegerToString(g_valAvaliacoes),
+         " | repeticoes=",
+         IntegerToString(g_valAprRepeticoesUltimas),
+         " | caminho=",
+         caminho
+      );
 
    return true;
 }
@@ -585,3 +747,4 @@ bool ValidateTrade(
 
 
 #endif
+

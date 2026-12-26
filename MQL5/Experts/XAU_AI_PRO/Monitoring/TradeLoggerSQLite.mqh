@@ -29,10 +29,53 @@
 //       bem sucedido deixa 5126 ("sem mais dados"). A primeira versao
 //       tratava 5126 como erro e dizia "falha" em gravacoes que tinham
 //       sido gravadas. 5126 passou a ser resultado normal.
+// P1.3826 (12/12/2026) - DUAS INSTANCIAS, UM FICHEIRO: A SEGUNDA PERDIA
+// A LINHA EM SILENCIO.
+// MEDIDO por Scripts/XAI_SQLiteIsolatedTest.mq5 em 12/12/2026 19:57, num
+// grafico sem EA e num ficheiro proprio (XAI_SQLITE_ISOLADO.db, apagado no
+// fim). Doze provas, doze PASS:
+//   - DatabaseOpen com nome relativo abre (handle 65537);
+//   - DatabaseOpen com caminho ABSOLUTO devolve handle=-1 e erro=5002;
+//   - dois handles no MESMO ficheiro abrem os dois e veem a mesma tabela;
+//   - escritas alternadas das duas instancias: ok, ambas leem 2 linhas;
+//   - com a instancia A a segurar BEGIN IMMEDIATE, o INSERT da B devolveu
+//     erro=5605 com espera_ms=0 - falha INSTANTANEA, nao espera;
+//   - depois de A libertar o lock, B escreveu normalmente;
+//   - "PRAGMA busy_timeout=1500" foi aceite e a mesma escrita passou a
+//     esperar 1719 ms.
+// DEFEITO: o Connect abria com READWRITE|CREATE e nao punha timeout nenhum,
+// logo quando BTCUSD e ETHUSD fechavam negocio no mesmo instante a segunda
+// instancia recebia 5605 na hora e o InsertTrade devolvia false. Como o
+// bloco de fecho de deal so imprime, a linha de historico perdia-se - e o
+// registo e justamente a prova que se quer ter.
+// CORRECCAO: (a) Connect passa a executar PRAGMA busy_timeout=500 antes de
+// qualquer escrita; (b) o INSERT passa a ter 4 tentativas com 100 ms de
+// pausa, e SO repete quando o erro e 5605 - qualquer outra falha sai a
+// primeira. Custo maximo ~2,4 s, uma vez por trade fechado, e o caminho
+// normal nao paga nada. Nenhum limite, lote, alvo, stop, spread, preco,
+// RR, confianca de IA, regra de entrada ou de saida foi alterado.
 // A API publica ficou identica (STradeRecord, CTradeLoggerSQLite,
 // g_trade_logger_sqlite, TradeLoggerSQLiteInit/Log/Shutdown), portanto
 // XAU_AI_PRO.mq5 nao precisou de mudar uma linha.
 // Isto grava historico; nao abre, fecha nem altera nenhuma posicao.
+// P1.3829 (12/12/2026) - UM INSERTO QUE FALHAVA NA PREPARACAO DECLARAVA-SE
+// GRAVADO, E ISSO E A MENTIRA SIMETRICA DO DEFEITO DO P1.3824.
+// MEDIDO por leitura, em 12/12/2026 21:50, com o forward a correr v1.2.327:
+//   os dois ramos de falha de InsertTradeOnce faziam
+//     int e = GetLastError();  ...  return(e);
+//   Se o GetLastError viesse 0, a funcao devolvia 0 - e 0 e o codigo de
+//   SUCESSO para o chamador (InsertTrade: if(err == 0) return(true)).
+//   Resultado: o bloco de fecho de deal imprimia historico gravado sem uma
+//   unica linha escrita. Antes, o P1.3824 tirou o silencio do caminho bom;
+//   aqui tira-se o silencio do caminho mau.
+// CORRECAO: (a) os dois ramos substituem 0 por XAI_DB_ERRO_MUDO (-1), e 0 fica
+// reservado ao sucesso; (b) as duas linhas de erro passam a nomear o ticket;
+// (c) a recusa muda por base fechada (InsertTrade e GetTradeByTicket) passa a
+// imprimir com o ticket; (d) a falha que nao e contencao em InsertTrade passa
+// a dizer que so 5605 e repetido. Nada disto muda o que e gravado nem quando:
+// muda o codigo de retorno e o rasto. A API publica nao mudou.
+// Nenhum limite, lote, alvo, stop, spread, preco, RR, confianca de IA, regra de
+// entrada ou de saida, ou parametro de risco foi alterado.
 //+------------------------------------------------------------------+
 #ifndef TRADE_LOGGER_SQLITE_MQH
 #define TRADE_LOGGER_SQLITE_MQH
@@ -43,6 +86,20 @@
 
 // Nome do banco por omissao (ficheiro criado em MQL5\Files pelo sandbox).
 #define XAI_TRADE_DB_NAME "trade_history.db"
+// P1.3826: codigos e tempos da contencao entre instancias.
+// MEDIDO em 12/12/2026 19:57 por Scripts/XAI_SQLiteIsolatedTest.mq5:
+// com A a segurar um lock de escrita, o INSERT de B devolveu 5605 com
+// espera_ms=0 (falha instantanea); depois de "PRAGMA busy_timeout=1500"
+// a mesma escrita esperou 1719 ms. Ou seja: sem timeout a linha perde-se.
+#define XAI_DB_BUSY              5605   // SQLITE_BUSY - outra instancia escreve
+#define XAI_DB_BUSY_TIMEOUT_MS   500    // espera maxima por lock, por tentativa
+#define XAI_DB_MAX_TENTATIVAS    4      // tentativas de INSERT antes de desistir
+#define XAI_DB_PAUSA_MS          100    // pausa entre tentativas
+
+// P1.3829: falha SEM codigo do SQLite. GetLastError() pode devolver 0 mesmo
+// quando DatabasePrepare/DatabaseBind falham, e 0 nunca pode significar
+// sucesso (a linha veria o trade como gravado sem o estar).
+#define XAI_DB_ERRO_MUDO         (-1)   // falhou sem codigo - nunca e sucesso
 
 //+------------------------------------------------------------------+
 //| Estrutura de registro de trade (13 colunas)                      |
@@ -73,6 +130,7 @@ private:
    int      m_db_handle;
    bool     m_connected;
    string   m_db_path;
+   int   InsertTradeOnce(const STradeRecord &rec);   // P1.3826: uma tentativa
 
 public:
    CTradeLoggerSQLite();
@@ -131,6 +189,13 @@ bool CTradeLoggerSQLite::Connect(const string db_name)
    }
 
    m_connected = true;
+
+   // P1.3826: o timeout TEM de ser posto ANTES de qualquer escrita. Sem
+   // isto, a segunda instancia (BTCUSD + ETHUSD no mesmo ficheiro) recebe
+   // 5605 na hora e a linha de historico perde-se em silencio.
+   ResetLastError();
+   if(!DatabaseExecute(m_db_handle, "PRAGMA busy_timeout=" + (string)XAI_DB_BUSY_TIMEOUT_MS))
+      Print("[SQLITE] AVISO | PRAGMA busy_timeout recusado | erro=", GetLastError());
 
    if(!CreateTableIfNotExists())
    {
@@ -193,11 +258,12 @@ bool CTradeLoggerSQLite::CreateTableIfNotExists()
 //+------------------------------------------------------------------+
 //| INSERT OR REPLACE parametrizado (sem concatenar strings).        |
 //+------------------------------------------------------------------+
-bool CTradeLoggerSQLite::InsertTrade(const STradeRecord &rec)
+//+------------------------------------------------------------------+
+//| Uma tentativa de INSERT. Devolve 0 em sucesso ou o codigo de     |
+//| erro do SQLite (5605 = base ocupada por outra instancia).        |
+//+------------------------------------------------------------------+
+int CTradeLoggerSQLite::InsertTradeOnce(const STradeRecord &rec)
 {
-   if(!m_connected || m_db_handle == INVALID_HANDLE)
-      return(false);
-
    ResetLastError();
    int req = DatabasePrepare(m_db_handle,
       "INSERT OR REPLACE INTO trades ("
@@ -207,8 +273,13 @@ bool CTradeLoggerSQLite::InsertTrade(const STradeRecord &rec)
 
    if(req == INVALID_HANDLE)
    {
-      Print("[SQLITE] Erro PREPARE INSERT: erro=", GetLastError());
-      return(false);
+      // P1.3829: 0 NUNCA sai deste ramo - ver XAI_DB_ERRO_MUDO.
+      int e = GetLastError();
+      if(e == 0)
+         e = XAI_DB_ERRO_MUDO;
+      Print("[SQLITE] Erro PREPARE INSERT: erro=", e,
+            " | ticket=", IntegerToString((long)rec.ticket));
+      return(e);
    }
 
    bool bound = true;
@@ -228,9 +299,14 @@ bool CTradeLoggerSQLite::InsertTrade(const STradeRecord &rec)
 
    if(!bound)
    {
-      Print("[SQLITE] Erro BIND INSERT: erro=", GetLastError());
+      // P1.3829: idem - 0 nunca significa sucesso neste ramo.
+      int e = GetLastError();
+      if(e == 0)
+         e = XAI_DB_ERRO_MUDO;
+      Print("[SQLITE] Erro BIND INSERT: erro=", e,
+            " | ticket=", IntegerToString((long)rec.ticket));
       DatabaseFinalize(req);
-      return(false);
+      return(e);
    }
 
    // Um INSERT executa aqui e NAO devolve linha. Medido em runtime: o
@@ -243,11 +319,54 @@ bool CTradeLoggerSQLite::InsertTrade(const STradeRecord &rec)
 
    if(err != 0 && err != XAI_DB_NO_MORE_DATA)
    {
-      Print("[SQLITE] Erro STEP INSERT: erro=", err);
+      Print("[SQLITE] Erro STEP INSERT: erro=", err,
+            " | 5605 significa base ocupada por outra instancia");
+      return(err);
+   }
+
+   return(0);
+}
+
+//+------------------------------------------------------------------+
+//| INSERT OR REPLACE com contencao tratada (P1.3826).               |
+//| O laco NUNCA repete uma falha que nao seja 5605.                 |
+//| Custo maximo fica limitado a (tentativas x timeout + pausas).    |
+//+------------------------------------------------------------------+
+bool CTradeLoggerSQLite::InsertTrade(const STradeRecord &rec)
+{
+   if(!m_connected || m_db_handle == INVALID_HANDLE)
+   {
+      // P1.3829: recusa com rasto. Antes saia em silencio.
+      Print("[SQLITE] INSERT recusado | base nao esta aberta | ticket=",
+            IntegerToString((long)rec.ticket), " | simbolo=", rec.symbol);
       return(false);
    }
 
-   return(true);
+   int err = 0;
+   for(int tentativa = 1; tentativa <= XAI_DB_MAX_TENTATIVAS; tentativa++)
+   {
+      err = InsertTradeOnce(rec);
+      if(err == 0)
+         return(true);
+
+      // Falha que nao e contencao (disco, SQL, tabela): repetir nao ajuda.
+      if(err != XAI_DB_BUSY)
+      {
+         Print("[SQLITE] INSERT falhou e NAO e contencao | erro=", err,
+               " | ticket=", IntegerToString((long)rec.ticket),
+               " | so 5605 e repetido");
+         return(false);
+      }
+
+      if(tentativa < XAI_DB_MAX_TENTATIVAS)
+         Sleep(XAI_DB_PAUSA_MS);
+   }
+
+   Print("[SQLITE] base OCUPADA | ", (string)XAI_DB_MAX_TENTATIVAS,
+         " tentativas esgotadas | erro=", err,
+         " | ticket=", IntegerToString((long)rec.ticket),
+         " | a linha NAO foi gravada - outra instancia segurava o lock");
+   return(false);
 }
 
 //+------------------------------------------------------------------+
@@ -256,7 +375,11 @@ bool CTradeLoggerSQLite::InsertTrade(const STradeRecord &rec)
 bool CTradeLoggerSQLite::GetTradeByTicket(ulong ticket, STradeRecord &rec)
 {
    if(!m_connected || m_db_handle == INVALID_HANDLE)
+   {
+      Print("[SQLITE] SELECT recusado | base nao esta aberta | ticket=",
+            IntegerToString((long)ticket));
       return(false);
+   }
 
    ResetLastError();
    int req = DatabasePrepare(m_db_handle, "SELECT * FROM trades WHERE ticket = ?;");

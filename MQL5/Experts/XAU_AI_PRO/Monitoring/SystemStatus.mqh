@@ -252,10 +252,24 @@ void SystemStatusUpdate()
    static datetime lastAttempt=0;
    datetime now=TimeCurrent();
 
-   if(lastAttempt>0 && now-lastAttempt<15)
+   // P1.3731 (v1.2.265+): O THROTTLE NAO PODE ANDAR NO RELOGIO DO SERVIDOR.
+   // MEDIDO em 05/12/2026 05:13 (sabado, mercado fechado): o bastao do
+   // pipeline estava na dona certa (GBPUSD, chart 114064767004478, batimento
+   // com 19 s de idade) e este JSON nao era reescrito desde as 21:51:13
+   // locais, com generated_at "2026.12.04 23:59:56". Causa: TimeCurrent()
+   // CONGELA em 23:59:59 quando o servidor deixa de mandar ticks; a diferenca
+   // para o ultimo lastAttempt (23:59:56) fica presa em 3 s e nunca mais chega
+   // aos 15 s, logo o retrato da CONTA parava no fim de semana e o gate
+   // forward lia SEM_DADO_FRESCO com a frota inteira viva. O intervalo passa a
+   // ser medido em TimeLocal(), que avanca sempre; o generated_at continua a
+   // ser TEMPO DO SERVIDOR, como o app espera. Nao decide nada, nao negocia e
+   // nao toca em risco, lote, alvo, stop, spread, preco ou regra de entrada.
+   datetime agoraLocal=TimeLocal();
+
+   if(lastAttempt>0 && agoraLocal-lastAttempt<15)
       return;
 
-   lastAttempt=now;
+   lastAttempt=agoraLocal;
 
    string symbol=_Symbol;
 

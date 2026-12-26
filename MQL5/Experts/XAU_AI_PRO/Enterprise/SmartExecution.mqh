@@ -1100,14 +1100,33 @@ void CSmartExecution::LogExecution(
       EXEC_SUCCESS
    )
    {
+            // P1.3835 (13/12/2026): O JOURNAL PUBLICAVA O PRECO QUE O EA PEDIU, E NAO
+      // O QUE O BROKER DEU. MEDIDO em 12/12/2026, conta demo 1302510369
+      // (XMGlobal-MT5 6), build v1.2.327, ticket 2013747583 (BTCUSD): o pedido
+      // saiu a 47952.36 e a posicao abriu a 47943.46 - 890 pts de diferenca que
+      // nenhuma linha do journal mostrava. O pedido continua a sair no mesmo
+      // campo (req.price) para a linha nao perder o que ja dizia; ao lado passa
+      // a sair o preco EXECUTADO (result.price) e o desvio em pontos, com SINAL
+      // (executado - pedido): positivo num BUY e pior, positivo num SELL e
+      // melhor. Quando o broker nao devolve preco, escreve-se nao publicado em
+      // vez de 0.00000, que se confundiria com um preco real.
+      double pontoExec = SymbolInfoDouble(req.symbol, SYMBOL_POINT);
+      double desvioPts = 0.0;
+      bool   temExec   = (result.price > 0.0 && req.price > 0.0 && pontoExec > 0.0);
+
+      if(temExec)
+         desvioPts = (result.price - req.price) / pontoExec;
+
       PrintFormat(
-         "[EXECUTION] %s %.2f %s @ %.5f | Ticket: %I64u | Result: %s",
+         "[EXECUTION] %s %.2f %s @ %.5f | Ticket: %I64u | Result: %s | executado=%s | desvio=%s pts (executado-pedido)",
          type,
          req.volume,
          req.symbol,
          req.price,
          result.order,
-         resultString
+         resultString,
+         (temExec ? StringFormat("%.5f", result.price) : "nao publicado"),
+         (temExec ? DoubleToString(desvioPts, 0) : "n/d")
       );
    }
    else

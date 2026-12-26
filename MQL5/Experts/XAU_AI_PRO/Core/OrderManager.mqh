@@ -41,30 +41,19 @@ bool OpenBuy(string symbol,double lot)
    double sl=0;
    double tp=0;
 
-   // Mesma regra de `ExecutionEngine`: risco em DOLARES quando
-   // `RiskPerTradeUsd > 0`, e a mesma funcao de conversao. Antes esta
-   // formulas estava duplicada aqui e la; duas copias divergem, e quem lê o
-   // nome do input acredita que as duas falam a mesma coisa.
+   // CORRIGIDO 11/11/2026 (P0): o stop NAO se deriva do risco em dinheiro.
+   //
+   // Antes, quando RiscoPorTradeUsd()>0, este bloco convertia o risco
+   // configurado na DISTANCIA do stop (quantos pontos valem N USD neste lote).
+   // MEDIDO: com o valor por ponto de XAUUSD 10x abaixo do real isso dava
+   // 2435 pontos; depois da correcao daria 243. Nenhum dos dois e o stop - o
+   // stop e uma decisao de mercado (StopLossPoints / ATR), nao o resto de uma
+   // divisao por risco. O caminho VIVO (ExecutionEngine) nunca usou esta
+   // derivacao: usa slBase, e o deal 11353977782 saiu com 300 pontos exatos.
+   // Aqui fica a MESMA regra do caminho vivo, para que um chamador futuro nao
+   // herde o defeito. Verificado 11/11/2026: esta funcao nao tem chamador.
    double slPontos=(double)StopLossPoints;
    double tpPontos=(double)TakeProfitPoints;
-
-   if(RiscoPorTradeUsd()>0.0)
-   {
-      double slUSD=DistanciaPontosParaRiscoUSD(symbol,lot,RiskPerTradeUsd);
-
-      if(slUSD>0.0)
-      {
-         slPontos=slUSD;
-         tpPontos=DistanciaPontosParaRiscoUSD(
-            symbol,
-            lot,
-            RiscoPorTradeUsd()*RewardRatio
-         );
-
-         if(tpPontos<=0.0)
-            tpPontos=0.0;
-      }
-   }
 
    if(slPontos>0.0)
       sl=NormalizeDouble(
@@ -126,30 +115,11 @@ bool OpenSell(string symbol,double lot)
    double sl=0;
    double tp=0;
 
-   // Mesma regra e mesma funcao do lado da compra, acima.
-   // `RiskPerTradeUsd > 0`, e a mesma funcao de conversao. Antes esta
-   // formulas estava duplicada aqui e la; duas copias divergem, e quem lê o
-   // nome do input acredita que as duas falam a mesma coisa.
+   // CORRIGIDO 11/11/2026 (P0): mesma regra do lado da compra, acima - o stop
+   // vem de StopLossPoints, nunca do risco em dinheiro.
+   // Verificado 11/11/2026: esta funcao nao tem chamador.
    double slPontos=(double)StopLossPoints;
    double tpPontos=(double)TakeProfitPoints;
-
-   if(RiscoPorTradeUsd()>0.0)
-   {
-      double slUSD=DistanciaPontosParaRiscoUSD(symbol,lot,RiskPerTradeUsd);
-
-      if(slUSD>0.0)
-      {
-         slPontos=slUSD;
-         tpPontos=DistanciaPontosParaRiscoUSD(
-            symbol,
-            lot,
-            RiscoPorTradeUsd()*RewardRatio
-         );
-
-         if(tpPontos<=0.0)
-            tpPontos=0.0;
-      }
-   }
 
    if(slPontos>0.0)
       sl=NormalizeDouble(

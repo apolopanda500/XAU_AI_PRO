@@ -76,6 +76,83 @@
 // anterior aceitava vazio e ficava num estado ambiguo.
 #define MCP_MIN_TOKEN_LEN 8
 
+// v1.2.321 (12/12/2026) - P1.3818: O SERVIDOR MCP NUNCA ARRANCAVA PORQUE O
+// TOKEN SO' PODIA VIR DO INPUT, E O INPUT ESTA VAZIO.
+// MEDIDO em 12/12/2026 02:57 no arranque do forward (BTCUSD e ETHUSD M15, build
+// v1.2.320, EnableMCPServer=true): "[MCP] desligado | token com 0 caracteres,
+// minimo 8" e "[MCP] nao arrancou | token com 0 caracteres, minimo 8 (input
+// MCPServerToken)". O token nao pode voltar para o codigo - o P2.16 (v1.2.126)
+// tirou-o de Core/Config.mqh precisamente porque estava publico no GitHub - e
+// escreve-lo num preset .set ou no .chr do grafico deixaria o segredo em texto
+// claro a vista de todos, que e' o que ja' acontece com o CopilotHubToken.
+// Passa a existir uma FONTE EM FICHEIRO privada, o mesmo padrao SecretFile que
+// Experts\MT5_Adapter\MT5_Adapter_EA.mq5 ja' usa:
+//   MQL5\Files\XAU_AI_PRO\secrets.d\mcp_token.txt   (uma linha, 8+ caracteres)
+// A pasta Files/XAU_AI_PRO/ esta' no .gitignore, portanto o ficheiro NAO e'
+// versionado e o segredo nao entra no repositorio. O input continua a MANDAR
+// quando tem 8+ caracteres, para nao quebrar quem ja' o tenha preenchido.
+#define MCP_TOKEN_FILE "XAU_AI_PRO\\secrets.d\\mcp_token.txt"
+
+// Le o token do ficheiro privado. Devolve true SO' com MCP_MIN_TOKEN_LEN
+// caracteres ou mais, depois de remover espacos, CR/LF e o BOM UTF-8 que
+// alguns editores gravam: o Notepad do Windows grava BOM por omissao e o BOM
+// entraria no token, fazendo um token de 8 caracteres chegar ao Init com 11,
+// comparar diferente no cliente e recusar sem dizer por que.
+bool MCPLoadTokenFromFile(const string relativePath, string &out)
+{
+   out = "";
+
+   if(StringLen(relativePath) == 0)
+      return(false);
+
+   int h = FileOpen(relativePath, FILE_READ|FILE_TXT|FILE_ANSI);
+
+   if(h == INVALID_HANDLE)
+      return(false);
+
+   string raw = FileReadString(h);
+   FileClose(h);
+
+   // O BOM UTF-8 (EF BB BF) lido em ANSI chega como tres caracteres.
+   if(StringLen(raw) >= 3 &&
+      (uchar)StringGetCharacter(raw, 0) == 0xEF &&
+      (uchar)StringGetCharacter(raw, 1) == 0xBB &&
+      (uchar)StringGetCharacter(raw, 2) == 0xBF)
+      raw = StringSubstr(raw, 3);
+
+   StringTrimLeft(raw);
+   StringTrimRight(raw);
+
+   if(StringLen(raw) < MCP_MIN_TOKEN_LEN)
+      return(false);
+
+   out = raw;
+   return(true);
+}
+
+// Resolve o token efectivo e descreve a ORIGEM (nunca o valor) para o journal.
+string MCPResolveToken(const string inputToken, string &origin)
+{
+   if(StringLen(inputToken) >= MCP_MIN_TOKEN_LEN)
+   {
+      origin = "input MCPServerToken (" + (string)StringLen(inputToken) + " caracteres)";
+      return(inputToken);
+   }
+
+   string fromFile = "";
+
+   if(MCPLoadTokenFromFile(MCP_TOKEN_FILE, fromFile))
+   {
+      origin = "ficheiro MQL5\\Files\\" + MCP_TOKEN_FILE + " (" +
+               (string)StringLen(fromFile) + " caracteres)";
+      return(fromFile);
+   }
+
+   origin = "sem token valido: input MCPServerToken com " + (string)StringLen(inputToken) +
+            " caracteres e ficheiro MQL5\\Files\\" + MCP_TOKEN_FILE + " ausente ou ilegivel";
+   return("");
+}
+
 //+------------------------------------------------------------------+
 //| Estruturas de resposta MCP                                       |
 //+------------------------------------------------------------------+

@@ -26,11 +26,51 @@ string g_rsiCacheSymbol[RSI_SYMBOL_CACHE];
 int    g_rsiCacheHandle[RSI_SYMBOL_CACHE];
 int    g_rsiCacheCount = 0;
 
+//==================================================
+// v1.2.207 (11/11/2026) - P1.3602: A CACHE DEIXA DE CONFIAR NO NUMERO
+//
+// Mesma regra do ATR, da TREND e do ADX: a chave diz QUEM o numero deve ser e
+// a pergunta faz-se no momento do USO. Numero reciclado => entrada descartada
+// SEM release, handle novo na leitura seguinte.
+//==================================================
+string RSICacheKey(string symbol)
+{
+   return XAI_HandleKey("RSI", symbol, (ENUM_TIMEFRAMES)Period(), RSIPeriod);
+}
+
 int RSISymbolHandle(string symbol)
 {
+   string chave = RSICacheKey(symbol);
+
    for(int i = 0; i < g_rsiCacheCount; i++)
-      if(g_rsiCacheSymbol[i] == symbol)
+     {
+      if(g_rsiCacheSymbol[i] != symbol)
+         continue;
+
+      if(XAI_HandleIsOurs(g_rsiCacheHandle[i], chave))
          return g_rsiCacheHandle[i];
+
+      if(AccountLogGatePodeImprimir(
+            "rsi_handle_reciclado_" + symbol + "_" +
+            IntegerToString((long)__DATETIME__), 300))
+         Print("[RSI] HANDLE RECICLADO | ", symbol,
+               " | numero=", IntegerToString(g_rsiCacheHandle[i]), " | dono=", XAI_HandleOwnerKey(g_rsiCacheHandle[i]),
+               " | esperado=", chave,
+               " | acao=entrada descartada sem IndicatorRelease",
+               " | grafico=", _Symbol);
+
+      for(int j = i; j < g_rsiCacheCount - 1; j++)
+        {
+         g_rsiCacheSymbol[j] = g_rsiCacheSymbol[j + 1];
+         g_rsiCacheHandle[j] = g_rsiCacheHandle[j + 1];
+        }
+
+      g_rsiCacheCount--;
+      g_rsiCacheSymbol[g_rsiCacheCount] = "";
+      g_rsiCacheHandle[g_rsiCacheCount] = INVALID_HANDLE;
+
+      break;
+     }
 
    if(g_rsiCacheCount >= RSI_SYMBOL_CACHE)
       return INVALID_HANDLE;
@@ -42,6 +82,8 @@ int RSISymbolHandle(string symbol)
 
    if(handle == INVALID_HANDLE)
       return INVALID_HANDLE;
+
+   XAI_HandleRegister(handle, chave);
 
    g_rsiCacheSymbol[g_rsiCacheCount] = symbol;
    g_rsiCacheHandle[g_rsiCacheCount] = handle;
@@ -67,8 +109,15 @@ void RSICacheDrop(string symbol)
       if(g_rsiCacheSymbol[i] != symbol)
          continue;
 
+      // v1.2.207 - P1.3602: so devolve ao terminal o numero que AINDA e o RSI
+      // deste simbolo.
       if(g_rsiCacheHandle[i] != INVALID_HANDLE)
-         IndicatorRelease(g_rsiCacheHandle[i]);
+        {
+         if(XAI_HandleIsOurs(g_rsiCacheHandle[i], RSICacheKey(symbol)))
+            XAI_HandleRelease(g_rsiCacheHandle[i]);
+         else
+            XAI_HandleForgetKey(g_rsiCacheHandle[i], RSICacheKey(symbol));
+        }
 
       for(int j = i; j < g_rsiCacheCount - 1; j++)
         {
@@ -86,8 +135,19 @@ void RSICacheDrop(string symbol)
 void RSIReleaseSymbolHandles()
 {
    for(int i = 0; i < g_rsiCacheCount; i++)
-      if(g_rsiCacheHandle[i] != INVALID_HANDLE)
-         IndicatorRelease(g_rsiCacheHandle[i]);
+     {
+      if(g_rsiCacheHandle[i] == INVALID_HANDLE)
+         continue;
+
+      // v1.2.207 - P1.3602: idem RSICacheDrop.
+      if(XAI_HandleIsOurs(g_rsiCacheHandle[i], RSICacheKey(g_rsiCacheSymbol[i])))
+         XAI_HandleRelease(g_rsiCacheHandle[i]);
+      else
+         XAI_HandleForgetKey(g_rsiCacheHandle[i], RSICacheKey(g_rsiCacheSymbol[i]));
+
+      g_rsiCacheSymbol[i] = "";
+      g_rsiCacheHandle[i] = INVALID_HANDLE;
+     }
 
    g_rsiCacheCount = 0;
 }
@@ -99,7 +159,7 @@ void RSIReleaseSymbolHandles()
 bool InitRSI()
 {
    if(rsiHandle != INVALID_HANDLE)
-      IndicatorRelease(rsiHandle);
+      XAI_HandleReleaseIfUnowned(rsiHandle);
 
    // v1.2.96 - P1.86: a cache multi-simbolo e indexada por simbolo, mas o
    // timeframe entra na criacao do handle (PERIOD_CURRENT). Numa mudanca de
@@ -310,7 +370,7 @@ void ReleaseRSI()
 {
    if(rsiHandle != INVALID_HANDLE)
    {
-      IndicatorRelease(rsiHandle);
+      XAI_HandleReleaseIfUnowned(rsiHandle);
       rsiHandle = INVALID_HANDLE;
    }
 

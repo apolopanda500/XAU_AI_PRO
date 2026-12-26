@@ -322,7 +322,7 @@ double CalculateMarketScore(
       emaFastHandle!=INVALID_HANDLE
    )
    {
-      IndicatorRelease(
+      XAI_HandleReleaseIfUnowned(
          emaFastHandle
       );
    }
@@ -333,7 +333,7 @@ double CalculateMarketScore(
       emaSlowHandle!=INVALID_HANDLE
    )
    {
-      IndicatorRelease(
+      XAI_HandleReleaseIfUnowned(
          emaSlowHandle
       );
    }
@@ -536,34 +536,34 @@ double CalculateMarketScore(
          symbol,
          " | Signal=",
          signal,
-         " | EMA=",
+         " | EMA_PTS=",
          DoubleToString(
             emaStrength,
             2
          ),
-         " | RSI=",
+         " | RSI_PTS=",
          DoubleToString(
             rsiQuality,
             2
          ),
-         " | ADX=",
+         " | ADX_PTS=",
          DoubleToString(
             adxQuality,
             2
          ),
-         " | AI=",
+         " | AI_PTS=",
          DoubleToString(
             aiConfidence*0.50,
             2
          ),
-         " | WARMUP=",
+         " | WARMUP_PENDENTE=",
          (indicadoresProntos ? "NAO" : "SIM"),
-         " | PTS=",
+         " | PTS_BRUTOS=",
          DoubleToString(
             scorePoints,
             2
          ),
-         " | TOTAL=",
+         " | RSI_RAW=",DoubleToString(rsi,2)," | ADX_RAW=",DoubleToString(adx,2)," | MIN_SCORE=",DoubleToString(MinMarketScore,2)," | ESCALA_MAX_PTS=115.00 | TOTAL_0_100=",
          DoubleToString(
             MarketScore,
             2

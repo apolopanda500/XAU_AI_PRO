@@ -142,11 +142,20 @@ int CScheduler::GetTaskCount() { return m_task_count; }
 
 string CScheduler::GetStatus()
 {
-   string s = StringFormat("Tasks: %d | ", m_task_count);
+   // v1.2.292 (09/12/2026) - P1.3786: a linha saia como "Tasks: 0 | " - um
+   // separador sem nada depois, e a palavra "Tasks" nao dizia de quem eram as
+   // tarefas nem o que era contado. MEDIDO no journal de 09/12/2026 (builds
+   // v1.2.290 e v1.2.291, 08:31 e 08:36, conta demo 1302510369): a linha saiu
+   // nos dois graficos, sempre com zero tarefas e sempre com o separador orfao.
+   // Passa a nomear o ESCOPO (tarefas registadas nesta instancia) e o separador
+   // so aparece quando ha tarefas para listar.
+   string s = StringFormat("tarefas_registadas(nesta_instancia)=%d", m_task_count);
+   string lista = "";
    for(int i = 0; i < m_task_count; i++)
-   {
-      s += StringFormat("%s(%s) ", m_tasks[i].name, m_tasks[i].enabled ? "ON" : "OFF");
-   }
+      lista += (StringLen(lista) > 0 ? " " : "") +
+               StringFormat("%s(%s)", m_tasks[i].name, m_tasks[i].enabled ? "ON" : "OFF");
+   if(StringLen(lista) > 0) s += " | lista=" + lista;
+   else                     s += " | lista=vazia";
    return s;
 }
 

@@ -9,6 +9,26 @@
 
 #include "../Core/Config.mqh"
 #include "../Monitoring/DiagGate.mqh"
+#include "../Management/GrowthPolicy.mqh"
+
+//--------------------------------------------------
+// TOLERANCIA DE CUSTO EM VIGOR
+//--------------------------------------------------
+// 25/11/2026 - REGRA DO DONO: a banca pequena opera alvos curtos. Esta funcao
+// devolve a tolerancia do degrau de crescimento (GrowthSmallMaxCostPctOfTarget
+// na banca pequena) quando ela e MAIOR que MaxCostPctOfTarget. Nunca aperta o
+// limite: so alarga, e so no degrau pequeno. Sem crescimento activo devolve
+// exactamente MaxCostPctOfTarget, ou seja o comportamento anterior.
+double CostMaxPctOfTargetEffective()
+{
+   double pct = (MaxCostPctOfTarget > 0.0 ? MaxCostPctOfTarget : 20.0);
+   double pctDegrau = GrowthCostPctOfTarget();
+
+   if(pctDegrau > pct)
+      pct = pctDegrau;
+
+   return(pct);
+}
 
 //==================================================
 // POR QUE ESTE MODULO EXISTE (v1.2.25)
@@ -200,25 +220,69 @@ double CostMinViableTargetPoints(const string symbol, const double volume)
    if(custo <= 0.0)
       return(0.0);
 
-   double pct = (MaxCostPctOfTarget > 0.0 ? MaxCostPctOfTarget : 20.0);
+   // 25/11/2026 - DONO: tolerancia do degrau (banca pequena) em vez do 20% fixo.
+   double pct = CostMaxPctOfTargetEffective();
    double alvoUsd = custo * 100.0 / pct;
 
    return(CostUsdToPoints(symbol, volume, alvoUsd));
 }
 
 //==================================================
-// GATE
+//==================================================
+// VALOR ESPERADO DA ENTRADA (v1.2.342 - R4)
+//==================================================
+// A regra percentual responde "quanto do alvo o custo come"; nao responde
+// "esta entrada paga o custo", porque ignora a probabilidade de o alvo ser
+// atingido. O valor esperado por entrada e
+//
+//    EV = p * alvo - (1 - p) * risco - custo
+//
+// com `p` MEDIDO pela simulacao da propria entrada
+// (SimulationResult.probability_success) e nunca estimado aqui.
+// Com p fora de (0,1) o numero nao existe: a funcao devolve false em `medido`
+// para o chamador NAO decidir por um EV que ninguem mediu.
+//==================================================
+
+bool CostEVUsd(const double prob,
+               const double targetUsd,
+               const double riskUsd,
+               const double costUsd,
+               double &ev)
+{
+   ev = 0.0;
+
+   if(prob <= 0.0 || prob >= 1.0)
+      return(false);
+
+   if(targetUsd <= 0.0 || riskUsd <= 0.0)
+      return(false);
+
+   ev = prob * targetUsd - (1.0 - prob) * riskUsd - costUsd;
+
+   return(true);
+}
+
+//==================================================
+// GATE (v1.2.342 - R4)
 //==================================================
 // `targetPoints` = distancia do alvo da entrada (tpPontos)
 // `riskPoints`   = distancia de referencia do risco (slRefPontos)
-// Devolve false com `reason` preenchido quando o custo come o alvo demais.
+// `prob`         = probabilidade de o alvo ser atingido, medida pela
+//                  simulacao; 0 = NAO MEDIDA.
+//
+// DECISAO
+//   p medivel  -> EV >= EV_MIN aceite; abaixo disso a entrada e recusada.
+//   p ausente  -> regra percentual da v1.2.25 (alvo e risco), intacta.
+// O portao fica SEMPRE no maximo tao frouxo quanto a regra percentual era:
+// o EV e a decisao economica, a percentagem e a rede quando falta a medida.
 //==================================================
 
 bool CostGateCheck(const string symbol,
                    const double volume,
                    const double targetPoints,
                    const double riskPoints,
-                   string &reason)
+                   string &reason,
+                   const double prob = 0.0)
 {
    reason = "";
 
@@ -259,36 +323,59 @@ bool CostGateCheck(const string symbol,
    double pctAlvo  = (custo / alvoUsd) * 100.0;
    double pctRisco = (riscoUsd > 0.0 ? (custo / riscoUsd) * 100.0 : 0.0);
 
-   bool bloqueiaAlvo  = (MaxCostPctOfTarget > 0.0 && pctAlvo > MaxCostPctOfTarget);
-   bool bloqueiaRisco = (MaxCostPctOfRisk > 0.0 && riscoUsd > 0.0 && pctRisco > MaxCostPctOfRisk);
+   //---------------- VALOR ESPERADO ----------------
+   double ev       = 0.0;
+   bool   evMedido = CostEVUsd(prob, alvoUsd, riscoUsd, custo, ev);
+   bool   usaEV    = (EnableCostEVGate && evMedido);
 
-   if(bloqueiaAlvo || bloqueiaRisco)
+   // O limite so aperta: um MinCostEVUsd negativo/zero e lido como 0, isto e
+   // "expectativa NAO negativa depois do custo". A direcao do patch e unica.
+   double evMin = (MinCostEVUsd > 0.0 ? MinCostEVUsd : 0.0);
+
+   bool bloqueiaAlvo  = (MaxCostPctOfTarget > 0.0 && pctAlvo > CostMaxPctOfTargetEffective());
+   bool bloqueiaRisco = (MaxCostPctOfRisk > 0.0 && riscoUsd > 0.0 && pctRisco > MaxCostPctOfRisk);
+   bool bloqueiaEV    = (ev < evMin);
+
+   // Com EV medido a decisao e o EV; sem EV a percentagem continua a decidir.
+   bool bloqueia = (usaEV ? bloqueiaEV : (bloqueiaAlvo || bloqueiaRisco));
+
+   string evTxt = (evMedido
+                   ? StringFormat("EV=%.3f US$ (p=%.3f, alvo %.2f, risco %.2f, custo %.2f)",
+                                  ev, prob, alvoUsd, riscoUsd, custo)
+                   : "EV nao medido (simulacao sem probabilidade): regra percentual em vigor");
+
+   if(bloqueia)
    {
       double alvoMin = CostMinViableTargetPoints(symbol, volume);
 
-      string parteRisco = "";
+      if(usaEV)
+         reason = StringFormat("EV %.3f US$ < minimo %.3f US$ | %s | custo %.2f US$ = %.1f%% do alvo (%.2f US$)",
+                               ev, evMin, evTxt, custo, pctAlvo, alvoUsd);
+      else
+      {
+         string parteRisco = "";
 
-      if(bloqueiaRisco)
-         parteRisco = StringFormat(" e %.1f%% do risco (%.2f US$)", pctRisco, riscoUsd);
+         if(bloqueiaRisco)
+            parteRisco = StringFormat(" e %.1f%% do risco (%.2f US$)", pctRisco, riscoUsd);
 
-      reason = StringFormat("custo %.2f US$ = %.1f%% do alvo (%.2f US$)%s | alvo minimo para pagar o custo: %.0f pts",
-                            custo, pctAlvo, alvoUsd, parteRisco, alvoMin);
+         reason = StringFormat("custo %.2f US$ = %.1f%% do alvo (%.2f US$)%s | %s | alvo minimo para pagar o custo: %.0f pts",
+                               custo, pctAlvo, alvoUsd, parteRisco, evTxt, alvoMin);
+      }
 
       // v1.2.54 (31/10/2026) - P1.31: este bloqueio e reavaliado a cada passagem
       // e o texto muda a cada tick (custo, percentagem e alvo sao numeros), logo
-      // nao pode ser chave de portao. A chave passa a ser o MODO de bloqueio
-      // (alvo, risco ou ambos) - um estado pequeno e estavel, o mesmo criterio
-      // que o P1.28 usou na VIA RAPIDA, cujo volume tambem varia a cada tick.
-      // Medido antes: 64 494 + 14 112 linhas desta forma no ultimo run.
-      string modoBloq = (bloqueiaAlvo && bloqueiaRisco ? "ALVO+RISCO"
-                                                       : (bloqueiaRisco ? "RISCO" : "ALVO"));
+      // nao pode ser chave de portao. A chave passa a ser o MODO de bloqueio.
+      string modoBloq = (usaEV ? "EV"
+                              : (bloqueiaAlvo && bloqueiaRisco ? "ALVO+RISCO"
+                                                               : (bloqueiaRisco ? "RISCO" : "ALVO")));
 
       if(DiagGateAllow(symbol, "COST_BLOCK", modoBloq, 14400))
          Print("[COST] BLOQUEADO | ", symbol, " | ", reason,
                " | lote=", DoubleToString(volume, 3),
                " | spread=", DoubleToString(spreadPts, 1), " pts",
                " | alvo=", DoubleToString(targetPoints, 0), " pts",
-               " | limites: alvo ", DoubleToString(MaxCostPctOfTarget, 1), "% / risco ",
+               " | limites: EV min ", DoubleToString(evMin, 3), " US$ / alvo ",
+               DoubleToString(CostMaxPctOfTargetEffective(), 1), "% / risco ",
                DoubleToString(MaxCostPctOfRisk, 1), "%");
 
       return(false);
@@ -298,6 +385,7 @@ bool CostGateCheck(const string symbol,
       Print("[COST] OK | ", symbol,
             " | custo=", DoubleToString(custo, 2), " US$ = ",
             DoubleToString(pctAlvo, 1), "% do alvo",
+            " | ", evTxt,
             " | spread=", DoubleToString(spreadPts, 1), " pts",
             " | comissao=", DoubleToString(CommissionPerLotUsd * volume, 2), " US$",
             " | alvo=", DoubleToString(targetPoints, 0), " pts");

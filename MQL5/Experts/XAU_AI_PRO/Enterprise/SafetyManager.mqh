@@ -153,7 +153,7 @@ void CSafetyManager::Init()
       MaxTradesPerDay;
 
    m_limits.max_total_exposure =
-      10.0;
+      30.0;   // 23/11/2026: autorizado DONO - 10% bloqueava forward micro conta (17% float com 4 posicoes). Guarda mantida em 30%.
 
    m_limits.min_free_margin =
       MinFreeMargin;
@@ -207,7 +207,10 @@ void CSafetyManager::Init()
       DoubleToString(
          m_limits.min_free_margin,
          2
-      )
+      ),
+      (CryptoDailyBrakeOff(_Symbol)
+         ? " | ATENCAO: simbolo cripto - DailyLoss/DailyDD/MaxTrades NAO se aplicam (EnableCryptoNoDailyBrake)"
+         : "")
    );
 }
 
@@ -312,6 +315,23 @@ bool CSafetyManager::CheckDailyLoss()
    if(m_limits.max_daily_loss <= 0.0)
       return true;
 
+   // v1.2.217 (23/11/2026) - DECISAO DO DONO: cripto negoceia 24/7 e nao tem
+   // dia que feche, logo os freios DIARIOS nao se aplicam (Config.mqh,
+   // EnableCryptoNoDailyBrake / CryptoSymbolsList). O risco POR OPERACAO, o
+   // envelope de risco aberto e o SL continuam a valer em cripto.
+   if(CryptoDailyBrakeOff(_Symbol))
+   {
+      static string sLogCryptoPerda = "";
+
+      if(sLogCryptoPerda != _Symbol)
+      {
+         PrintFormat("[SAFETY] %s | cripto 24/7: freio de PERDA diaria DESLIGADO (EnableCryptoNoDailyBrake)", _Symbol);
+         sLogCryptoPerda = _Symbol;
+      }
+
+      return true;
+   }
+
    if(m_daily_profit < 0.0)
    {
       double loss =
@@ -321,11 +341,16 @@ bool CSafetyManager::CheckDailyLoss()
 
       if(loss >= m_limits.max_daily_loss)
       {
-         PrintFormat(
-            "[SAFETY] Daily loss limit: %.2f/%.2f",
-            loss,
-            m_limits.max_daily_loss
-         );
+         // 23/11/2026: esta linha saia a cada tick em cada grafico (medido:
+         // 10 309 linhas em 20 000 = 51% do journal numa unica noite). O veto
+         // NAO muda; a linha passa a 1x/5 min por CONTA. Medido antes:
+         // 1 226 linhas em 5 minutos. Nenhum limite, lote ou regra foi tocado.
+         if(AccountLogGatePodeImprimir("safety_dailyloss", 300))
+            PrintFormat(
+               "[SAFETY] Daily loss limit: %.2f/%.2f",
+               loss,
+               m_limits.max_daily_loss
+            );
 
          return false;
       }
@@ -340,6 +365,26 @@ bool CSafetyManager::CheckDailyLoss()
 
 bool CSafetyManager::CheckDailyDrawdown()
 {
+   // v1.2.217 (23/11/2026): `0` tem de DESLIGAR o freio. Sem esta guarda a
+   // comparacao `dd >= 0` era verdadeira com dd=0 e o EA bloqueava TODAS as
+   // entradas com o freio supostamente desligado - o oposto do pedido.
+   if(m_limits.max_daily_drawdown <= 0.0)
+      return true;
+
+   // v1.2.217: cripto 24/7 sem freio diario (decisao do dono, 23/11/2026).
+   if(CryptoDailyBrakeOff(_Symbol))
+   {
+      static string sLogCryptoDd = "";
+
+      if(sLogCryptoDd != _Symbol)
+      {
+         PrintFormat("[SAFETY] %s | cripto 24/7: freio de DRAWDOWN diario DESLIGADO (EnableCryptoNoDailyBrake)", _Symbol);
+         sLogCryptoDd = _Symbol;
+      }
+
+      return true;
+   }
+
    double equity =
       AccountInfoDouble(
          ACCOUNT_EQUITY
@@ -397,13 +442,16 @@ bool CSafetyManager::CheckDailyDrawdown()
 
    if(dd >= m_limits.max_daily_drawdown)
    {
-      PrintFormat(
-         "[SAFETY] Daily loss limit: %.2f%%/%.2f%% (realizado %.2f de %.2f)",
-         dd,
-         m_limits.max_daily_drawdown,
-         perdaDoDia,
-         base
-      );
+      // 23/11/2026: mesma correcao do CheckDailyLoss - o veto fica igual, a
+      // linha passa a 1x/5 min por CONTA em vez de 1x por tick por grafico.
+      if(AccountLogGatePodeImprimir("safety_dailydd", 300))
+         PrintFormat(
+            "[SAFETY] Daily loss limit: %.2f%%/%.2f%% (realizado %.2f de %.2f)",
+            dd,
+            m_limits.max_daily_drawdown,
+            perdaDoDia,
+            base
+         );
 
       return false;
    }
@@ -419,6 +467,20 @@ bool CSafetyManager::CheckDailyTrades()
 {
    if(m_limits.max_trades_per_day <= 0)
       return true;
+
+   // v1.2.217: cripto sem tecto de numero de operacoes por dia (24/7).
+   if(CryptoDailyBrakeOff(_Symbol))
+   {
+      static string sLogCryptoOps = "";
+
+      if(sLogCryptoOps != _Symbol)
+      {
+         PrintFormat("[SAFETY] %s | cripto 24/7: limite de OPERACOES por dia DESLIGADO (EnableCryptoNoDailyBrake)", _Symbol);
+         sLogCryptoOps = _Symbol;
+      }
+
+      return true;
+   }
 
    int tradesToday = GetEffectiveDailyTradesCount();
 

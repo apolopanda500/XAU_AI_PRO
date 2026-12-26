@@ -1,4 +1,4 @@
-//+------------------------------------------------------------------+
+﻿//+------------------------------------------------------------------+
 //| ValidationChecklist.mqh                                         |
 //| XAU_AI_PRO - Validacao real READY/WARNING/BLOCKED (ETAPA 10)    |
 //| BLOCKED  = impede operacao segura (critico)                     |
@@ -88,36 +88,34 @@ bool ValidationChecklistRun()
    g_validationPassed = true;
    g_vcheck_time = TimeCurrent();
 
-   if(LogInicioDetalhe()) { Print("[VALIDATION] Iniciando checklist READY/WARNING/BLOCKED..."); }
+   // P1.3802 (v1.2.309): o anuncio de inicio saiu. O checklist publica
+   // UMA linha no fim, com READY, WARNING e BLOCKED medidos e a nota de
+   // que e diagnostico de init e nao portao.
 
    // 0. ATR
-   int hATR = iATR(_Symbol, PERIOD_CURRENT, ATRPeriod);
-   bool atrOK = (hATR != INVALID_HANDLE);
-   if(hATR != INVALID_HANDLE)
-      IndicatorRelease(hATR);
+   // v1.2.207 - P1.3602 / P0-d: ESTA VALIDACAO DEIXA DE CRIAR HANDLES.
+   // Antes criava e libertava iATR+iADX+iRSI+iEMA a cada passagem - quatro
+   // numeros devolvidos ao espaco de handles por validacao, que o terminal
+   // reciclava para o proximo iATR/iMA criado por qualquer modulo. Era o
+   // principal destruidor de numeros deste EA (medido a 11/11/2026:
+   // [ATR] doHandle=4053.760000 com a serie H1 do proprio ouro certa).
+   // Passa a perguntar as caches que o resto do EA ja usa: mesmo veredicto
+   // READY/WARNING, zero handles novos e zero IndicatorRelease.
+   bool atrOK = (ATRSymbolHandle(_Symbol) != INVALID_HANDLE);
    g_vcheck_set(0, atrOK ? VC_READY : VC_WARNING, atrOK ? "ATR OK" : "ATR indisponivel (degradado)");
 
    // 1. ADX
-   int hADX = iADX(_Symbol, PERIOD_CURRENT, ADXPeriod);
-   bool adxOK = (hADX != INVALID_HANDLE);
-   if(hADX != INVALID_HANDLE)
-      IndicatorRelease(hADX);
+   bool adxOK = (ADXSymbolHandle(_Symbol) != INVALID_HANDLE);
    g_vcheck_set(1, adxOK ? VC_READY : VC_WARNING, adxOK ? "ADX OK" : "ADX indisponivel (degradado)");
 
    // 2. RSI
-   int hRSI = iRSI(_Symbol, PERIOD_CURRENT, RSIPeriod, PRICE_CLOSE);
-   bool rsiOK = (hRSI != INVALID_HANDLE);
-   if(hRSI != INVALID_HANDLE)
-      IndicatorRelease(hRSI);
+   bool rsiOK = (RSISymbolHandle(_Symbol) != INVALID_HANDLE);
    g_vcheck_set(2, rsiOK ? VC_READY : VC_WARNING, rsiOK ? "RSI OK" : "RSI indisponivel (degradado)");
 
-   // 3. EMA (tendencia)
-   int hEMA = iMA(_Symbol, PERIOD_CURRENT, FastEMA, 0, MODE_EMA, PRICE_CLOSE);
-   bool emaOK = (hEMA != INVALID_HANDLE);
-   if(hEMA != INVALID_HANDLE)
-      IndicatorRelease(hEMA);
+   // 3. EMA (tendencia) - a EMA que o EA usa e a de TrendTF/TREND_EMA_PERIOD,
+   // portanto e essa a cache que responde por ela.
+   bool emaOK = (TrendSymbolHandle(_Symbol) != INVALID_HANDLE);
    g_vcheck_set(3, emaOK ? VC_READY : VC_WARNING, emaOK ? "EMA OK" : "EMA indisponivel (degradado)");
-
    // 4. AI
    string predFile = "Data\\prediction_" + _Symbol + ".json";
    // P1.54 (v1.2.68): sandbox do terminal, como o AIConnector le. Com
@@ -314,20 +312,21 @@ bool ValidationChecklistRun()
 
    g_validationPassed = (blocked == 0);
 
-   if(LogInicioDetalhe()) Print("[VALIDATION] Resultado: READY=", IntegerToString(g_vcheck_count - blocked - warning),
-         " WARNING=", IntegerToString(warning),
-         " BLOCKED=", IntegerToString(blocked));
+   // P1.3802 (v1.2.309): eram TRES linhas por arranque - 'Iniciando
+   // checklist', 'Resultado: READY=.. WARNING=.. BLOCKED=..' e 'SEM
+   // BLOCKED (diagnostico de init, nao e portao)'. MEDIDO em
+   // MQL5/Logs/20261209.log: 47 'Iniciando', 44 'Resultado' e 44 'SEM
+   // BLOCKED' num dia, sempre com os mesmos numeros. Passa a sair UMA
+   // linha, com os tres numeros e a nota de que e diagnostico de init.
+   string notaChecklist = (blocked == 0
+      ? " | sem BLOCKED (diagnostico de init, nao e portao)"
+      : " | BLOCKED nao impede execucao (diagnostico de init; spread e filtrado por tick)");
 
-   // P1.44: a versao anterior dizia operacao permitida, o que sugeria um portao
-   // que nao existe. Medido: ninguem consulta ValidationChecklistPassed().
-   if(g_validationPassed)
-      { if(LogInicioDetalhe()) Print("[VALIDATION] SEM BLOCKED (diagnostico de init, nao e portao)"); }   // P1.99: chavetas devolvem o else ao if exterior
-   else
-      // v1.2.130 - P2.22: saia em TODOS os graficos a cada reload (15 linhas por
-      // reload, medido as 23:49:43). O resultado e de init e nao muda entre
-      // instancias; a contagem real continua a sair 1x por sessao e por CONTA.
-      if(LogSessaoPodeImprimir("val_blocked")) Print("[VALIDATION] ", IntegerToString(blocked),
-            " BLOCKED (diagnostico de init, nao impede execucao - spread e filtrado por tick)");
+   if(LogInicioDetalhe())
+      Print("[VALIDATION] Checklist de init | READY=", IntegerToString(g_vcheck_count - blocked - warning),
+            " WARNING=", IntegerToString(warning),
+            " BLOCKED=", IntegerToString(blocked),
+            notaChecklist);
 
    // P1.44: FILE_WRITE sozinho apaga o conteudo na abertura.
    // Com FILE_READ | FILE_WRITE, FileSeek(0) e sem truncar, um resumo mais

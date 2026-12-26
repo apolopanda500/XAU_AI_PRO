@@ -760,8 +760,14 @@ bool DiagnosticsRun()
 
    if(allPassed)
    {
+      // v1.2.290 (09/12/2026) - P1.3784: A LINHA NAO DIZIA QUANTAS CHECAGENS PASSARAM.
+      // "TODOS OS TESTES PASSARAM" tambem seria verdade com ZERO checagens
+      // registadas - e nesse caso nao informava nada. O numero fecha o caso.
       LogSystem(
-         "Diagnostico: TODOS OS TESTES PASSARAM"
+         StringFormat(
+            "Diagnostico: TODOS OS TESTES PASSARAM | checagens=%d | falhas=0",
+            diagTotal
+         )
       );
    }
    else
@@ -853,6 +859,18 @@ void DiagnosticsPrintFailures()
             (g_diagnostics[i].detail != "" ? " | " : " "),
             g_diagnostics[i].detail);
    }
+}
+
+//==================================================
+// COUNT
+//==================================================
+// v1.2.290 (09/12/2026) - P1.3784: numero de checagens registadas por
+// DiagnosticsRun(). Existe para a linha de sucesso nao ser MUDA sobre
+// quantas passaram: 'TODOS os testes passaram' tambem seria verdade com
+// zero checagens registadas, e nesse caso nao informava nada.
+int DiagnosticsCount()
+{
+   return ArraySize(g_diagnostics);
 }
 
 //==================================================
