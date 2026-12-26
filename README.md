@@ -158,3 +158,7 @@ cartão institucional da aba Sistema, o instalador e a documentação pública.
 
 Copyright 2026, Henrique de Carvalho (@apolopanda500). Todos os direitos reservados. O uso é regido por
 [`EULA.txt`](EULA.txt); este repositório não é software de código aberto.
+
+
+---
+**Desenvolvedor:** Henrique de Carvalho (@apolopanda500) · rickjax1234@gmail.com · (21) 98315-8911 · https://github.com/apolopanda500/XAU_AI_PRO
