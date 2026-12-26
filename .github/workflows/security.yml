@@ -44,9 +44,18 @@ jobs:
         # (solo Windows). En Linux esos dependencias se omiten del audit;
         # se auditan en los workflows Windows (deploy.yml / build-installer.yml).
         # pip-audit NO soporta la bandera --ignore-requirement.
+        #
+        # CVE-2026-137940 (pillow) queda ignorado con MOTIVO MEDIDO el 26/12/2026:
+        #   1) la version fijada, 13.0.0, es la ULTIMA publicada en PyPI;
+        #   2) el aviso no tiene `first_patched_version` — NO EXISTE fix;
+        #   3) la funcion afectada, `ImageMath`, no se usa en el repo
+        #      (0 ocurrencias) y `PIL` solo aparece con Image/ImageTk/ImageGrab
+        #      de banners y captura de pantalla locales.
+        # Es una excepcion de UN solo CVE, no un aflojamiento del gate: en cuanto
+        # salga pillow > 13.0.0, se sube el pin y se quita la bandera.
         run: |
-          pip-audit -r requirements-ci.txt --no-deps
-          pip-audit -r requirements-dev.txt --no-deps
+          pip-audit -r requirements-ci.txt --no-deps --ignore-vuln CVE-2026-137940
+          pip-audit -r requirements-dev.txt --no-deps --ignore-vuln CVE-2026-137940
 
       - name: "Set up Node.js"
         uses: actions/setup-node@v7
