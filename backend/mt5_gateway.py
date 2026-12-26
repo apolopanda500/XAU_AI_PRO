@@ -52,6 +52,7 @@ from backend import intent_log
 from backend import persistent_queue
 from backend import watchdog
 from backend import gateway_server
+from backend import copilot_api
 from Python.model_registry import model_catalog
 
 HOST = "127.0.0.1"
@@ -3651,6 +3652,19 @@ class Handler(BaseHTTPRequestHandler):
             action = parts[-1] if parts else ""
             if action == "test": self._send(200, {"ok": True, "configured": any(x["id"] == connection_id for x in list_connections()), "credentials_exposed": False}); return
         if parsed.path == "/api/connections": self._send(200, {"ok": True, "connections": list_connections()}); return
+        # ---- copiloto (logica neutra em backend/copilot_api.py) ----
+        # MEDIDO em 26/12/2026: estas rotas existiam SO no fastapi_gateway
+        # (9003), enquanto o frontend chama apiBase() = localhost:9001. O 404
+        # de rota ausente aparecia na tela como "copiloto quebrado".
+        if parsed.path == "/api/copilot/contexto":
+            _codigo, _corpo = copilot_api.contexto()
+            self._send(_codigo, _corpo); return
+        if parsed.path == "/api/copilot3d/status":
+            _codigo, _corpo = copilot_api.hub_status()
+            self._send(_codigo, _corpo); return
+        if parsed.path == "/api/copilot3d/snapshot":
+            _codigo, _corpo = copilot_api.hub_snapshot()
+            self._send(_codigo, _corpo); return
         # LATENCIA AO VIVO POR CORRETORA (rodape estilo MT5)
         #
         # Mede round-trip HTTP real contra o endpoint publico de cada venue. E
@@ -4129,6 +4143,23 @@ class Handler(BaseHTTPRequestHandler):
             if not _liberado:
                 self._send(403, plano_gate.resposta_bloqueio(_feature_post, _recusa))
                 return
+        # ---- copiloto (logica neutra em backend/copilot_api.py) ----
+        if parsed.path in {"/api/copilot/perguntar", "/api/copilot/executar",
+                           "/api/copilot3d/comando"}:
+            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:
+                self._send(400, {"ok": False, "error": "corpo JSON invalido"}); return
+
+            if parsed.path == "/api/copilot/perguntar":
+                _codigo, _corpo = copilot_api.perguntar(payload)
+            elif parsed.path == "/api/copilot/executar":
+                _codigo, _corpo = copilot_api.executar(payload, sys.modules[__name__])
+            else:
+                _codigo, _corpo = copilot_api.hub_comando(payload)
+
+            self._send(_codigo, _corpo); return
         if parsed.path == "/api/connections":
             try:
                 length = int(self.headers.get("Content-Length", "0"))

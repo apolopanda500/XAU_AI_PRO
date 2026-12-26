@@ -32,6 +32,7 @@ from backend import chart_attach
 from backend import ea_deploy
 from backend.mt5_gateway import _porta_gateway
 from backend import copilot
+from backend import copilot_api
 from backend import copilot3d
 from backend import intent_log
 from backend import persistent_queue
@@ -1003,7 +1004,8 @@ async def copilot_contexto() -> dict:
     duas coisas que um copiloto de trading costuma prometer e nao pode cumprir.
     A UI usa isso para nao oferecer o que nao existe.
     """
-    return copilot.contexto()
+    codigo, corpo = await asyncio.to_thread(copilot_api.contexto)
+    return _send(corpo, codigo)
 
 
 @app.post("/api/copilot/perguntar")
@@ -1015,12 +1017,8 @@ async def copilot_perguntar(request: Request) -> JSONResponse:
         return _send({"ok": False, "error": "corpo JSON invalido"}, 400)
     if not isinstance(corpo, dict):
         return _send({"ok": False, "error": "corpo JSON invalido"}, 400)
-    pergunta = str(corpo.get("pergunta", "")).strip()
-    if not pergunta:
-        return _send({"ok": False, "error": "pergunta vazia"}, 400)
-    if len(pergunta) > 2000:
-        return _send({"ok": False, "error": "pergunta longa demais (max 2000)"}, 400)
-    return _send(copilot.perguntar(pergunta))
+    codigo, saida = await asyncio.to_thread(copilot_api.perguntar, corpo)
+    return _send(saida, codigo)
 
 
 # ---------------------------------------------------------------------------
@@ -1070,7 +1068,8 @@ async def copilot_executar(request: Request) -> JSONResponse:
 @app.get("/api/copilot3d/status")
 async def copilot3d_status() -> dict:
     """Estado do hub Copilot 3D: configurado, token presente e /health."""
-    return await _read_call(copilot3d.status)
+    codigo, corpo = await asyncio.to_thread(copilot_api.hub_status)
+    return _send(corpo, codigo)
 
 
 @app.get("/api/copilot3d/snapshot")
@@ -1080,8 +1079,8 @@ async def copilot3d_snapshot() -> JSONResponse:
     Sem hub/token configurado ou com o hub fora do ar devolve 503 com o
     motivo no corpo JSON — a UI mostra a recusa em vez de inventar dados.
     """
-    resultado = await _read_call(copilot3d.snapshot)
-    return _send(resultado, 200 if resultado.get("ok") else 503)
+    codigo, corpo = await asyncio.to_thread(copilot_api.hub_snapshot)
+    return _send(corpo, codigo)
 
 
 @app.post("/api/copilot3d/comando")
@@ -1095,12 +1094,8 @@ async def copilot3d_comando(request: Request) -> JSONResponse:
         return _send({"ok": False, "invalid": True, "error": "corpo JSON invalido"}, 400)
     comando = corpo.get("comando", "")
     payload = corpo.get("payload", "")
-    resultado = await _read_call(copilot3d.enviar_comando, comando, payload)
-    if resultado.get("ok"):
-        return _send(resultado, 200)
-    if resultado.get("invalid"):
-        return _send(resultado, 400)
-    return _send(resultado, 503)
+    codigo, corpo = await asyncio.to_thread(copilot_api.hub_comando, corpo)
+    return _send(corpo, codigo)
 
 
 @app.get("/api/ea/achados")
