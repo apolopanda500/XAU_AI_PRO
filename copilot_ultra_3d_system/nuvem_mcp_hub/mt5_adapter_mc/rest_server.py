@@ -17,6 +17,29 @@ from pydantic import BaseModel
 
 from . import auto_operator, learning_loop, mt5_core
 
+import logging
+
+log = logging.getLogger("mt5_adapter.rest")
+
+
+def _erro_400(rotulo: str, erro: Exception) -> HTTPException:
+    """HTTP 400 SEM `str(exc)` na resposta (py/stack-trace-exposure).
+
+    O cliente recebe um rotulo FIXO e, quando existir, o `motivo` AUTORADO pelo
+    adaptador — texto que o proprio codigo escreveu ("source vazio",
+    "source tem de ser .mq5/.mqh/.mq4"). O detalhe completo da excecao, que
+    pode carregar caminho, URL interna ou fragmento de consulta, vai para o
+    LOG do servidor, nunca para a rede.
+    """
+    log.warning("%s recusado: %s", rotulo, erro, exc_info=True)
+    motivo = getattr(erro, "motivo", None)
+    autorado = motivo if isinstance(motivo, str) and motivo else None
+    if autorado:
+        detalhe = f"{rotulo}: {autorado}"
+    else:
+        detalhe = f"{rotulo}: recusado pelo adaptador (detalhe no log do servidor)"
+    return HTTPException(status_code=400, detail=detalhe)
+
 BASE = Path(__file__).resolve().parent
 TOKEN_FILE = BASE / "token.local"
 
@@ -113,21 +136,21 @@ def order(o: OrderIn):
     try:
         return mt5_core.order_send(o.symbol, o.side, o.volume, o.sl, o.tp, o.comment, armed=o.armed)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _erro_400("pedido", e) from e
 
 @app.post("/close", dependencies=[Depends(auth)])
 def close(c: CloseIn):
     try:
         return mt5_core.position_close(c.ticket, c.comment, armed=c.armed)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _erro_400("pedido", e) from e
 
 @app.post("/order/delete", dependencies=[Depends(auth)])
 def order_delete(d: DeleteIn):
     try:
         return mt5_core.order_delete(d.ticket, armed=d.armed)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _erro_400("pedido", e) from e
 
 # ---------------- piloto automatico + aprendizado ----------------
 
@@ -158,7 +181,7 @@ def autopilot_tick():
     try:
         return auto_operator.OPERADOR.run_once()
     except Exception as e:
-        raise HTTPException(400, str(e)) from e
+        raise _erro_400("pedido", e) from e
 
 
 @app.get("/learning/status", dependencies=[Depends(auth)])
@@ -172,7 +195,7 @@ def learning_cycle():
     try:
         return learning_loop.ciclo()
     except Exception as e:
-        raise HTTPException(400, str(e)) from e
+        raise _erro_400("pedido", e) from e
 
 
 @app.post("/compile", dependencies=[Depends(auth)])
@@ -180,11 +203,11 @@ def compile_ep(c: CompileIn):
     try:
         return mt5_core.compile_mq5(c.source)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _erro_400("pedido", e) from e
 
 @app.post("/deploy", dependencies=[Depends(auth)])
 def deploy_ep(d: DeployIn):
     try:
         return mt5_core.deploy_ex5(d.ex5, d.dest_relative)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _erro_400("pedido", e) from e

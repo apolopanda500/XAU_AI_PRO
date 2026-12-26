@@ -354,7 +354,7 @@ def testar_codigo_sandbox(codigo_python: str) -> str:
             return f"SUCESSO (Exit 0):\n{res.stdout[:2500]}"
         return f"ERRO DE EXECUCAO (Exit {res.returncode}):\n{res.stderr[:2500]}"
     except Exception:
-        return f"EXCECAO: {traceback.format_exc()[:1500]}"
+        log.error("excecao interna: %s", traceback.format_exc()); return "EXCECAO: falha interna (detalhe no log do servidor)"
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
@@ -513,7 +513,7 @@ Memorias: {mem_txt}"""
     if texto:
         return {"resposta": texto}
     # Devolve o erro exato no JSON em vez de estourar 500 no app
-    return {"resposta": f"Erro no motor Gemini: {erro}"}
+    log.warning("gemini: %s", erro); return {"resposta": "Erro no motor Gemini: falha na chamada (detalhe no log do hub)"}
 
 
 @app.post("/neural/auto-heal")
@@ -542,9 +542,9 @@ valide na sandbox Python e confirme que a correcao compila antes de commitar.
         )
         if texto:
             return {"status": "HEALED_IN_REAL_TIME", "acao_tomada": texto}
-        return {"status": "HEAL_FAILED", "erro": erro}
+        log.warning("auto-heal sem texto: %s", erro); return {"status": "HEAL_FAILED", "erro": "falha interna (detalhe no log do hub)"}
     except Exception as e:
-        return {"status": "HEAL_FAILED", "erro": f"{type(e).__name__}: {e}"}
+        log.exception("auto-heal falhou"); return {"status": "HEAL_FAILED", "erro": "falha interna (detalhe no log do hub)"}
 
 
 @app.post("/mt5/clear")
@@ -941,7 +941,12 @@ def kill_switch(x_token: str = Header(None)):
     # 2) Dispara fechamento emergencial em todas as outras corretoras (CCXT/Alpaca/Webhook);
     #    MT5 nao entra aqui para evitar CLOSE_ALLs duplicados na fila do EA.
     detalhe = mbr.fechar_todas_corretoras_emergencia(fila_mt5_ref=None)
-    return {"status": "EMERGENCY_STOP_ACTIVE", "detalhe_corretoras": detalhe}
+    # O `detalhe` vem do roteador e carrega texto de excecao de cada corretora
+    # (py/stack-trace-exposure se voltar na resposta). Vai para o LOG; a
+    # resposta diz que o fechamento foi disparado, sem citar o erro interno.
+    log.warning("kill-switch: %s", detalhe)
+    return {"status": "EMERGENCY_STOP_ACTIVE",
+            "detalhe_corretoras": "fechamento disparado em todas as corretoras (detalhe no log do hub)"}
 
 
 @app.post("/emergency/reset")
@@ -1552,6 +1557,23 @@ from pathlib import Path as _PqcPath
 _PQC_VAULT_DIR = _PqcPath(os.getenv("COPILOT_VAULT_DIR", "/tmp/copilot_cloud_vault"))
 _PQC_VAULT_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def _arquivo_cofre(user_id: str) -> _PqcPath:
+    """Arquivo do cofre do backup PQC, sempre DENTRO de `_PQC_VAULT_DIR`.
+
+    `user_id` vem do corpo/rota do pedido HTTP. O filtro alfanumerico ja barrava
+    `..` e `/`, mas a garantia ficava implicita; aqui ela e VERIFICADA no
+    caminho resolvido. Se sair da pasta do cofre, e RECUSA COM MOTIVO
+    (py/path-injection).
+    """
+    base = _PQC_VAULT_DIR.resolve()
+    alvo = (base / f"{user_id}.json").resolve()
+    try:
+        alvo.relative_to(base)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Identificador invalido.") from None
+    return alvo
+
 class PqcCloudBackupPayload(BaseModel):
     user_id: str
     apelido: str = "Piloto"
@@ -1563,7 +1585,7 @@ async def salvar_pqc_backup(payload: PqcCloudBackupPayload):
     if len(payload.user_id) < 8 or not payload.encrypted_blob:
         raise HTTPException(status_code=400, detail="Identificador ou pacote invalido.")
     safe_id = "".join(c for c in payload.user_id if c.isalnum())[:64]
-    destino = _PQC_VAULT_DIR / f"{safe_id}.json"
+    destino = _arquivo_cofre(safe_id)
     registro = {
         "user_id": safe_id,
         "apelido": (payload.apelido or "Piloto")[:40],
@@ -1576,7 +1598,7 @@ async def salvar_pqc_backup(payload: PqcCloudBackupPayload):
 @app.get("/v7/pqc-backup/{user_id}")
 async def restaurar_pqc_backup(user_id: str):
     safe_id = "".join(c for c in user_id if c.isalnum())[:64]
-    destino = _PQC_VAULT_DIR / f"{safe_id}.json"
+    destino = _arquivo_cofre(safe_id)
     if not destino.exists():
         raise HTTPException(status_code=404, detail="Nenhum progresso encontrado na nuvem.")
     return json.loads(destino.read_text(encoding="utf-8"))

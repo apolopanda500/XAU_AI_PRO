@@ -26,6 +26,17 @@ ARMED = os.environ.get("MT5_ADAPTER_ARM", "0") == "1"
 
 
 class AdapterError(Exception):
+    """Recusa com motivo. `motivo` e texto AUTORADO pelo adaptador.
+
+    Existe para o `rest_server` poder responder a recusa COM MOTIVO
+    ("source vazio", "source tem de ser .mq5/.mqh/.mq4") sem colocar
+    `str(exc)` na resposta — que e o que o code scanning marca como
+    `py/stack-trace-exposure`.
+    """
+
+    def __init__(self, motivo: str = "recusado"):
+        super().__init__(motivo)
+        self.motivo = str(motivo)
     pass
 
 
@@ -302,9 +313,39 @@ EXPERTS_DIR = os.environ.get("MT5_ADAPTER_EXPERTS_DIR",
     r"C:\Users\Micro\AppData\Roaming\MetaQuotes\Terminal\D0E8209F77C8CF37AD8BF550E51FF075\MQL5\Experts")
 
 
+MQL5_ROOT = os.environ.get(
+    "MT5_ADAPTER_MQL5_ROOT", str(Path(EXPERTS_DIR).parent))
+
+
+def _caminho_dentro(base, candidato, rotulo):
+    """Resolve `candidato` e RECUSA se sair de `base` (py/path-injection).
+
+    O adaptador recebe caminho de um cliente HTTP: sem esta guarda, `/compile`
+    compila qualquer `.mq5` do disco (e o MetaEditor grava o `.log` ao lado) e
+    `/deploy` escreve qualquer `.ex5` em qualquer pasta. Caminho vazio, com
+    `..` ou absoluto fora da arvore e RECUSA COM MOTIVO — nunca um padrao,
+    que e a mesma regra do AGENTS.md para simbolo vazio.
+    """
+    base_r = Path(os.path.realpath(str(base)))
+    bruto = str(candidato or "").strip()
+    if not bruto:
+        raise AdapterError(f"{rotulo} vazio")
+    if os.path.isabs(bruto):
+        alvo = Path(bruto).resolve()
+    else:
+        alvo = (base_r / bruto).resolve()
+    try:
+        if os.path.commonpath([str(base_r), str(alvo)]) != str(base_r):
+            raise AdapterError(f"{rotulo} fora da arvore permitida: {bruto}")
+        alvo.relative_to(base_r)
+    except ValueError:
+        raise AdapterError(f"{rotulo} fora da arvore permitida: {bruto}") from None
+    return alvo
+
+
 def compile_mq5(source: str):
     import subprocess
-    src = Path(source)
+    src = _caminho_dentro(MQL5_ROOT, source, "source")
     if not src.exists():
         raise AdapterError(f"ficheiro nao existe: {source}")
     if src.suffix.lower() not in (".mq5", ".mqh", ".mq4"):
@@ -322,10 +363,10 @@ def compile_mq5(source: str):
 
 def deploy_ex5(ex5: str, dest_relative: str = ""):
     import shutil
-    src = Path(ex5)
+    src = _caminho_dentro(MQL5_ROOT, ex5, ".ex5")
     if not src.exists() or src.suffix.lower() != ".ex5":
         raise AdapterError(f".ex5 invalido: {ex5}")
-    dest_dir = Path(EXPERTS_DIR) / dest_relative
+    dest_dir = _caminho_dentro(EXPERTS_DIR, dest_relative or ".", "dest_relative")
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / src.name
     shutil.copy2(src, dest)
