@@ -7,6 +7,7 @@ ou env MT5_ADAPTER_TOKEN). Execução de ordens exige ARM=1 ou armed=true.
 Arranque:
   python -m uvicorn mt5_adapter.rest_server:app --host 127.0.0.1 --port 9870
 """
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta
@@ -16,6 +17,13 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 from . import auto_operator, learning_loop, mt5_core
+
+log = logging.getLogger(__name__)
+
+
+def _http_400(contexto: str, exc: Exception) -> HTTPException:
+    log.warning("mt5_adapter erro em %s: %s", contexto, exc)
+    return HTTPException(400, "Falha na operação solicitada.")
 
 BASE = Path(__file__).resolve().parent
 TOKEN_FILE = BASE / "token.local"
@@ -113,21 +121,21 @@ def order(o: OrderIn):
     try:
         return mt5_core.order_send(o.symbol, o.side, o.volume, o.sl, o.tp, o.comment, armed=o.armed)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _http_400("order_send", e) from e
 
 @app.post("/close", dependencies=[Depends(auth)])
 def close(c: CloseIn):
     try:
         return mt5_core.position_close(c.ticket, c.comment, armed=c.armed)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _http_400("position_close", e) from e
 
 @app.post("/order/delete", dependencies=[Depends(auth)])
 def order_delete(d: DeleteIn):
     try:
         return mt5_core.order_delete(d.ticket, armed=d.armed)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _http_400("order_delete", e) from e
 
 # ---------------- piloto automatico + aprendizado ----------------
 
@@ -158,7 +166,7 @@ def autopilot_tick():
     try:
         return auto_operator.OPERADOR.run_once()
     except Exception as e:
-        raise HTTPException(400, str(e)) from e
+        raise _http_400("autopilot_tick", e) from e
 
 
 @app.get("/learning/status", dependencies=[Depends(auth)])
@@ -172,7 +180,7 @@ def learning_cycle():
     try:
         return learning_loop.ciclo()
     except Exception as e:
-        raise HTTPException(400, str(e)) from e
+        raise _http_400("learning_cycle", e) from e
 
 
 @app.post("/compile", dependencies=[Depends(auth)])
@@ -180,11 +188,11 @@ def compile_ep(c: CompileIn):
     try:
         return mt5_core.compile_mq5(c.source)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _http_400("compile", e) from e
 
 @app.post("/deploy", dependencies=[Depends(auth)])
 def deploy_ep(d: DeployIn):
     try:
         return mt5_core.deploy_ex5(d.ex5, d.dest_relative)
     except mt5_core.AdapterError as e:
-        raise HTTPException(400, str(e)) from e
+        raise _http_400("deploy", e) from e
