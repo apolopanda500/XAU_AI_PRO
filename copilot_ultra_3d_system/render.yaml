@@ -1,0 +1,39 @@
+# Blueprint do Render (deploy 1 clique do Cloud MCP Hub).
+# Dashboard: New > Blueprint > selecione este repositorio.
+# Plano: free (sem cartao). O servico dorme apos 15 min sem trafego;
+# use um ping externo em /health para mante-lo acordado.
+services:
+  - type: web
+    name: copilot-ultra-3d-hub
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: nuvem_mcp_hub
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      # Segredos: preencher no painel do Render (sync: false = nao versionado).
+      - key: COPILOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      # Opcionais (corretoras)
+      - key: BINANCE_API_KEY
+        sync: false
+      - key: BINANCE_API_SECRET
+        sync: false
+      - key: ALPACA_API_KEY
+        sync: false
+      - key: ALPACA_API_SECRET
+        sync: false
+      # Configuracao nao secreta
+      - key: GITHUB_REPO
+        value: apolopanda500/copilot-ultra-3d-system
+      - key: MAX_ORDENS_MINUTO
+        value: "6"
+      - key: MAX_ORDENS_MINUTO_ULTRA
+        value: "30"

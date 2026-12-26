@@ -1,0 +1,16 @@
+name: Daily Free AI Catalog & Health Sync
+
+on:
+  schedule:
+    - cron: '0 9 * * *' # 09:00 UTC / 06:00 BRT
+  workflow_dispatch:
+
+jobs:
+  sync-daily-models:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Atualizar Catálogo Diário de Modelos Gratuitos no Hub
+        run: |
+          curl -fsS "https://copilot-ultra-3d-hub.onrender.com/ai/free-catalog?forcar=true" | head -c 500
+          echo ""
+          curl -fsS "https://copilot-ultra-3d-hub.onrender.com/health"

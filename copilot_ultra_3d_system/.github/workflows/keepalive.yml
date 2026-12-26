@@ -1,0 +1,29 @@
+name: Keepalive 24/7 (Render Free Tier)
+
+on:
+  schedule:
+    # Ping a cada 14 min (Render dorme apos 15 min sem tráfego)
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping do Hub para manter acordado 24/7
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            --max-time 30 \
+            "${{ secrets.CLOUD_HUB_URL }}/health" || echo "000")
+          echo "HTTP status do /health: $STATUS"
+          # Tambem pinga o endpoint de IA gratuita para manter quente
+          STATUS2=$(curl -s -o /dev/null -w "%{http_code}" \
+            --max-time 30 \
+            -H "x-token: ${{ secrets.CLOUD_HUB_TOKEN }}" \
+            "${{ secrets.CLOUD_HUB_URL }}/ai/health" || echo "000")
+          echo "HTTP status do /ai/health: $STATUS2"
+          if [ "$STATUS" = "200" ]; then
+            echo "Hub online e acordado."
+          else
+            echo "AVISO: Hub respondeu $STATUS - pode estar dormindo ou offline."
+          fi

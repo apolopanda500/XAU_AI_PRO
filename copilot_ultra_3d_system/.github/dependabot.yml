@@ -1,0 +1,42 @@
+# ============================================================================
+# PROJETO: Copilot Ultra 3D System (Configuração Automática Dependabot)
+# DESENVOLVEDOR & AUTOR: Henrique De Carvalho
+# ============================================================================
+
+version: 2
+updates:
+  # 1. Monitora e atualiza pacotes Python do Servidor Nuvem MCP (FastAPI, Gemini, Groq)
+  - package-ecosystem: "pip"
+    directory: "/nuvem_mcp_hub"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "python-mcp"
+
+  # 2. Monitora e atualiza bibliotecas Android & Kotlin (SceneView, OkHttp, AndroidX)
+  - package-ecosystem: "gradle"
+    directory: "/android-mascot-app"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "America/Sao_Paulo"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "android-kotlin"
+
+  # 3. Monitora e atualiza as Actions do workflow de compilação (CI/CD)
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "ci-cd"
