@@ -74,7 +74,9 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 keyring==25.7.0
 kiwisolver==1.5.1
-lightgbm==4.7.0
+# lightgbm removido em 2026-12-26: nenhum .py do repositorio o importa e a 4.7.0
+# (ultima publicada) segue vulneravel a CVE-2026-92786 / GHSA-fhjh-xqqj-cjf5,
+# sem versao corrigida. Ver Docs/SEGURANCA_DEPENDABOT_20261225.md.
 litellm==1.114.2
 litellm-enterprise==0.1.97
 litellm-proxy-extras==0.4.129
@@ -95,7 +97,10 @@ narwhals==2.31.0
 numpy==2.4.6
 oauthlib==4.0.1
 openai==3.74.1
-orjson==3.13.0
+# orjson removido em 2026-12-26: nenhum .py do repositorio o importa e a 3.13.0
+# (ultima publicada) segue vulneravel a GHSA-x24x-6cph-g679 (critico),
+# GHSA-gxwc-9pfr-x84p, GHSA-8w9h-qcf8-jg86 e GHSA-xx49-6mph-j9xm, todos sem
+# versao corrigida. Ver Docs/SEGURANCA_DEPENDABOT_20261225.md.
 packaging==26.4
 pandas==3.1.2
 pbs-installer==2026.12.15

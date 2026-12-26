@@ -37,6 +37,19 @@ IGNORAR_DIRS = {
 }
 
 
+# O `pytest.ini` fixa `--basetemp=.pytest-tmp-basetemp` DENTRO da raiz do
+# repositorio. MEDIDO em 26/12/2026: um teste de prova negativa grava ali um
+# `.py` de proposito invalido (`quebrado.py`), e esta varredura tentava
+# `ast.parse` nele — a trava morria com `IndentationError` em vez de medir.
+# Pular o diretorio temporario do pytest nao afrouxa a regra: nenhum codigo de
+# produto mora em `.pytest-tmp-*`.
+PREFIXOS_IGNORADOS = (".pytest-tmp",)
+
+
+def ignorar_parte(parte: str) -> bool:
+    return parte in IGNORAR_DIRS or parte.startswith(PREFIXOS_IGNORADOS)
+
+
 def linhas_ativas(texto: str) -> list[str]:
     """Devolve apenas as linhas que o resolvedor realmente le.
 
@@ -54,7 +67,7 @@ def linhas_ativas(texto: str) -> list[str]:
 def arquivos_python() -> list[pathlib.Path]:
     encontrados = []
     for caminho in RAIZ.rglob("*.py"):
-        if any(parte in IGNORAR_DIRS for parte in caminho.parts):
+        if any(ignorar_parte(parte) for parte in caminho.parts):
             continue
         encontrados.append(caminho)
     return encontrados
