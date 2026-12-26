@@ -1,0 +1,217 @@
+/* MOBILE CLEAN SLATE 10/10 — override final para celular */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { width: 100%; max-width: 100%; overflow-x: hidden; }
+img, svg, canvas, video { max-width: 100%; }
+.mobile-subnav-bar::-webkit-scrollbar { display: none; }
+
+@media (max-width: 768px) {
+  html, body {
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: hidden !important;
+  }
+
+  body, #root, .app, .app-shell, .main-layout, .content, main {
+    min-width: 0 !important;
+    max-width: 100vw !important;
+  }
+  #root, .app-shell, .main-layout {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow: visible !important;
+  }
+
+  .app-topbar, header[class*="topbar"] {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 900 !important;
+    min-height: 44px !important;
+    padding: 6px 8px !important;
+    gap: 6px !important;
+    background: #070b14 !important;
+  }
+
+  .content, main {
+    padding: 10px 8px calc(80px + env(safe-area-inset-bottom, 0px)) 8px !important;
+    overflow-x: hidden !important;
+    gap: 10px !important;
+  }
+
+  /* Cards/painéis */
+  .panel-box, .card-surface, .card, .glass-card, section, article, .account-card, .stat-card {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    padding: 12px !important;
+    margin: 0 0 10px 0 !important;
+    border-radius: 12px !important;
+    overflow: hidden;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
+
+  /* Linhas/form rows */
+  .setting-row, .account-row, .form-row, .row-item, .field-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+  }
+
+  /* Grids */
+  .kpi-grid, .metrics-grid, .stats-grid, .cards-grid, .summary-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  /* Tipografia */
+  h1, .page-title { font-size: 18px !important; line-height: 1.2 !important; margin: 0 0 8px 0 !important; }
+  h2, .section-title { font-size: 15px !important; line-height: 1.25 !important; margin: 0 0 8px 0 !important; }
+  h3, .card-title, .panel-title { font-size: 13px !important; line-height: 1.25 !important; }
+  p, li { font-size: 12px !important; line-height: 1.45 !important; }
+  small, .muted, .hint, .subtle, .text-muted { font-size: 11px !important; line-height: 1.35 !important; }
+
+  /* Botões: confortáveis, sem esmagar */
+  button, .btn, [role="button"] {
+    min-height: 36px !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 8px 12px !important;
+    font-size: 12px !important;
+    line-height: 1.2 !important;
+    border-radius: 8px !important;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
+  .mobile-bottom-nav button, .mobile-subnav-bar button {
+    min-height: 30px !important;
+    white-space: nowrap !important;
+    padding: 6px 10px !important;
+  }
+  .btn-group, .action-row, .toolbar-actions, .actions, .button-row, .btn-row, .controls, .header-row {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+    align-items: center !important;
+  }
+
+  /* Inputs */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    min-height: 38px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    font-size: 13px !important;
+    padding: 8px 10px !important;
+    border-radius: 8px !important;
+  }
+  input[type="checkbox"], input[type="radio"] { width: 16px !important; height: 16px !important; min-height: 16px !important; }
+
+  /* TABELAS: scroll horizontal, sem quebrar letra por letra */
+  .table-wrap, .table-container, .table-scroll, .table-responsive, .overflow-auto, .overflow-x-auto {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  table {
+    width: max-content !important;
+    min-width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: auto !important;
+  }
+  thead th {
+    padding: 10px 10px !important;
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    text-align: left !important;
+    vertical-align: middle !important;
+  }
+  tbody td {
+    padding: 10px 10px !important;
+    font-size: 12px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    vertical-align: middle !important;
+  }
+  /* permite quebra só onde explicitamente pedido */
+  td.wrap, th.wrap, .cell-wrap { white-space: normal !important; word-break: break-word !important; }
+
+  /* Preço/números */
+  .kpi-number, .price-cell, .lot-value, .pnl-value, .mono {
+    white-space: nowrap;
+  }
+  pre { white-space: pre-wrap !important; word-break: break-word !important; }
+
+  /* Charts */
+  .chart-container, [data-chart-wrapper="true"], .market-chart-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  /* Modais */
+  .modal, .dialog, [role="dialog"] {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - 16px) !important;
+    overflow: auto !important;
+  }
+
+  hr { margin: 8px 0 !important; }
+}
+
+/* MODO HORIZONTAL MOBILE (LANDSCAPE) */
+@media (max-width: 932px) and (orientation: landscape) {
+  .app-topbar, header[class*="topbar"] { min-height: 36px !important; padding: 4px 10px !important; }
+  .mobile-subnav-bar { top: 36px !important; padding: 4px 10px !important; }
+  .mobile-bottom-nav { height: 46px !important; }
+  .content, main { padding: 8px 10px 56px 10px !important; }
+  .kpi-grid, .metrics-grid, .stats-grid, .cards-grid, .summary-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+  .chart-container, [data-chart-wrapper="true"], .market-chart-wrap {
+    min-height: 68dvh !important;
+  }
+}
+
+/* TELA CHEIA SOBERANA DO GRÁFICO (PC + ANDROID VERTICAL/HORIZONTAL) */
+body.xau-chart-fullscreen-active .app-topbar,
+body.xau-chart-fullscreen-active .mobile-subnav-bar,
+body.xau-chart-fullscreen-active .mobile-bottom-nav {
+  display: none !important;
+}
+.xau-chart-fullscreen-box {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  z-index: 9999 !important;
+  margin: 0 !important;
+  padding: 6px !important;
+  border-radius: 0 !important;
+  background: #050810 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: auto !important;
+}
+.xau-chart-fullscreen-box .market-chart-wrap,
+.xau-chart-fullscreen-box [data-chart-canvas-area="true"] {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-height: 60dvh !important;
+}

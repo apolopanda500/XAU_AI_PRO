@@ -1,4 +1,4 @@
-﻿// Operacao automatica.
+// Operacao automatica.
 //
 // O QUE ESTE PAINEL FAZ
 // =====================
@@ -643,7 +643,7 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
 
       {(estado?.decisoes?.length ?? 0) > 0 && (
         <div className="table-scroll auto-engine-decisoes">
-          <table className="tbl compact-table dense-grid">
+          <div className="table-scroll-wrapper"><table className="tbl compact-table dense-grid">
             <thead>
               <tr>
                 <th>Quando</th>
@@ -683,7 +683,7 @@ const [limites, setLimites] = useState<Limites>({ ...ZERO });
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
     </section>

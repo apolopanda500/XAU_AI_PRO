@@ -539,7 +539,7 @@ export default function ConnectionSettings() {
         {status}
       </p>
       <div className="table-scroll">
-        <table className="tbl compact-table tabela-conexoes">
+        <div className="table-scroll-wrapper"><table className="tbl compact-table tabela-conexoes">
           <thead>
             <tr>
               <th>Conexão</th>
@@ -698,7 +698,7 @@ export default function ConnectionSettings() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   );
