@@ -846,13 +846,16 @@ export default function PriceChart({
   const alternarTelaCheia = useCallback(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const entrando = !telaCheia;
-    setTelaCheia(entrando);
-    document.body.classList.toggle('xau-chart-fullscreen-active', entrando);
-    if (entrando) {
+    const nativoAtivo = !!document.fullscreenElement;
+    const ativo = nativoAtivo || telaCheia;
+    if (ativo) {
+      setTelaCheia(false);
+      document.body.classList.remove('xau-chart-fullscreen-active');
+      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+    } else {
+      setTelaCheia(true);
+      document.body.classList.add('xau-chart-fullscreen-active');
       void el.requestFullscreen?.().catch(() => undefined);
-    } else if (document.fullscreenElement) {
-      void document.exitFullscreen?.().catch(() => undefined);
     }
     window.setTimeout(() => {
       const c = containerRef.current;
@@ -868,7 +871,6 @@ export default function PriceChart({
   useEffect(() => {
     const aoMudar = () => {
       const ativoNativo = document.fullscreenElement === wrapRef.current;
-      // Se saiu do fullscreen nativo mas nosso estado CSS continua, mantém CSS (fallback webview).
       if (!ativoNativo && document.fullscreenElement) return;
       if (!document.fullscreenElement && !telaCheia) {
         document.body.classList.remove('xau-chart-fullscreen-active');
@@ -880,21 +882,35 @@ export default function PriceChart({
         if (width > 0 && height > 0) chart.resize(width, height);
       }
     };
-    const aoEsc = (e: KeyboardEvent) => {
+    const aoTecla = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && telaCheia) {
         setTelaCheia(false);
         document.body.classList.remove('xau-chart-fullscreen-active');
         if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+        return;
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        const alvo = e.target as HTMLElement | null;
+        const tag = (alvo?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || alvo?.isContentEditable) return;
+        e.preventDefault();
+        // F entra em tela cheia; Esc sai (compatível com o contrato do menu).
+        if (telaCheia || document.fullscreenElement) {
+          const el = wrapRef.current;
+          if (el && !document.fullscreenElement) void el.requestFullscreen?.().catch(() => undefined);
+          return;
+        }
+        alternarTelaCheia();
       }
     };
     document.addEventListener('fullscreenchange', aoMudar);
-    window.addEventListener('keydown', aoEsc);
+    window.addEventListener('keydown', aoTecla);
     return () => {
       document.removeEventListener('fullscreenchange', aoMudar);
-      window.removeEventListener('keydown', aoEsc);
+      window.removeEventListener('keydown', aoTecla);
       document.body.classList.remove('xau-chart-fullscreen-active');
     };
-  }, [telaCheia]);
+  }, [telaCheia, alternarTelaCheia]);
   const [loadedCandles, setLoadedCandles] = useState<MarketCandle[]>([]);
   const [loadedError, setLoadedError] = useState('');
   /*

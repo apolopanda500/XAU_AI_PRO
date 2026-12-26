@@ -248,13 +248,13 @@ describe('RobotTabs — a ordem que o dono pediu', () => {
       */
       const { container } = render(<RobotTabs />);
       const filhos = Array.from(container.querySelectorAll('.robo > *'));
-      // O primeiro e a nav de sub-abas, o segundo e o conteúdo da sub-aba ativa
-      // (Operação), e o terceiro e o slot do gráfico (sempre visível).
-      expect(filhos).toHaveLength(3);
+      // Estrutura atual: nav, seção Operação, Copilot 3D, slot do gráfico.
+      expect(filhos).toHaveLength(4);
       expect(filhos[0].classList.contains('robo-sub-abas')).toBe(true);
       expect(filhos[1].getAttribute('aria-label')).toBe('Operação automática');
-      expect(filhos[2].classList.contains('robo-grafico-slot')).toBe(true);
-      expect(filhos[2].querySelector('[data-testid="painel-grafico"]')).not.toBeNull();
+      expect((filhos[2].textContent ?? '')).toContain('COPILOTO 3D');
+      expect(filhos[3].classList.contains('robo-grafico-slot')).toBe(true);
+      expect(filhos[3].querySelector('[data-testid="painel-grafico"]')).not.toBeNull();
     });
 
     it('PROVA NEGATIVA: o cabecalho "ROBÔ" nao volta para a pagina', () => {
