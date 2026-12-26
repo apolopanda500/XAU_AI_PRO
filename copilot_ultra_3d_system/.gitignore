@@ -1,0 +1,41 @@
+# Segredos e Ambientes Virtuais
+.env
+*.db
+*.sqlite
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+local.properties
+
+# Android Studio / Gradle
+android-mascot-app/.gradle/
+android-mascot-app/build/
+android-mascot-app/app/build/
+android-mascot-app/.idea/
+android-mascot-app/local.properties
+*.iml
+
+# Logs e temporarios
+*.log
+.env.test
+*.jks
+*.pfx
+*.keystore
+/*.bat
+/*.txt
+
+nuvem_mcp_hub/err.txt
+nuvem_mcp_hub/out.txt
+
+# Assinaturas Android e Segredos Locais (Nunca versionar)
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.p12
+build_error.log
+
+
+# Compilados MQL5 (nunca versionar)
+*.ex5

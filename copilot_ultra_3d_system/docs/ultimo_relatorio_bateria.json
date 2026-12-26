@@ -1,0 +1,70 @@
+{
+  "timestamp": "2026-11-14T02:52:49.080330Z",
+  "total": 15,
+  "passed": 15,
+  "failed": 0,
+  "cases": [
+    {
+      "name": "SMA basica",
+      "ok": true
+    },
+    {
+      "name": "RSI alta >50",
+      "ok": true
+    },
+    {
+      "name": "RSI baixa <50",
+      "ok": true
+    },
+    {
+      "name": "Size pos",
+      "ok": true
+    },
+    {
+      "name": "Ad fechar seguro",
+      "ok": true
+    },
+    {
+      "name": "Ad X seguro",
+      "ok": true
+    },
+    {
+      "name": "Ad instalar bloqueado",
+      "ok": true
+    },
+    {
+      "name": "Ad continue bloqueado",
+      "ok": true
+    },
+    {
+      "name": "Idle 9min nao passeia",
+      "ok": true
+    },
+    {
+      "name": "Idle 10min passeia",
+      "ok": true
+    },
+    {
+      "name": "Vozes 4",
+      "ok": true
+    },
+    {
+      "name": "Tamanhos 3 ordenados",
+      "ok": true
+    },
+    {
+      "name": "Simulacao mercado 80/80",
+      "ok": true
+    },
+    {
+      "name": "Simulacao anuncios 200/200",
+      "ok": true
+    },
+    {
+      "name": "Simulacao ociosidade 50/50",
+      "ok": true
+    }
+  ]
+}
+C:\Users\Micro\copilot-ultra-3d-system\scripts\bateria_simulacao.py:65: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  "timestamp": datetime.datetime.utcnow().isoformat()+"Z",

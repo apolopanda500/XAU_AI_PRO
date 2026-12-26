@@ -1,0 +1,14 @@
+{
+  "_nota": "Plano de entradas do piloto automatico (conta DEMO). So e' usado quando a tela do celular fica 10 min sem toque humano e o copiloto esta armado. O volume e' pequeno de proposito e o MAX_LOT/MAX_POSICOESlimitam tudo.",
+  "max_posicoes": 2,
+  "abrir": [
+    {
+      "symbol": "EURUSD",
+      "side": "BUY",
+      "volume": 0.01,
+      "sl": 1.10450,
+      "tp": 1.10750,
+      "comment": "copilot auto"
+    }
+  ]
+}

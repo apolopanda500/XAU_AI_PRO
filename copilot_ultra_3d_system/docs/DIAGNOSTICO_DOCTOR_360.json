@@ -1,0 +1,39 @@
+{
+  "resumo": {
+    "aprovados": 7,
+    "avisos": 0,
+    "falhas_criticas": 0
+  },
+  "falhas": [],
+  "avisos": [],
+  "aprovados": [
+    {
+      "categoria": "Layout Overlay",
+      "titulo": "Medicao previa da bolha presente no MascotOverlayService.kt"
+    },
+    {
+      "categoria": "Hub Python",
+      "titulo": "Sintaxe de cloud_copilot_hub.py 100% integrante"
+    },
+    {
+      "categoria": "Janelas Overlay",
+      "titulo": "0 janela(s) ativa(s) detectada(s) no WindowManager"
+    },
+    {
+      "categoria": "Estabilidade Runtime",
+      "titulo": "Zero crashes ou ANRs nos ultimos 400 eventos do sistema"
+    },
+    {
+      "categoria": "Memoria RAM",
+      "titulo": "Consumo saudavel: 125.7 MB"
+    },
+    {
+      "categoria": "Resiliencia 24/7",
+      "titulo": "App sobreviveu ao arraste e oscilacao de rede sem reiniciar (PID 22583)"
+    },
+    {
+      "categoria": "Hub Render",
+      "titulo": "Online e saudavel (HTTP 200 em 326ms)"
+    }
+  ]
+}

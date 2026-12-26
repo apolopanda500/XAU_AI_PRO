@@ -92,7 +92,7 @@ def treinar_classes_mt5(timeframes: list[str], bars_per_symbol: int = 1500) -> d
                 df["Symbol"] = sym
                 df = df.sort_values("Time").reset_index(drop=True)
 
-                # ATR(14) exigido por build_features
+                # Indicadores exigidos por build_features
                 prev_close = df["Close"].shift(1)
                 tr = pd.concat([
                     (df["High"] - df["Low"]).abs(),
@@ -100,6 +100,23 @@ def treinar_classes_mt5(timeframes: list[str], bars_per_symbol: int = 1500) -> d
                     (df["Low"] - prev_close).abs(),
                 ], axis=1).max(axis=1)
                 df["ATR"] = tr.rolling(14, min_periods=1).mean()
+                delta = df["Close"].astype(float).diff()
+                gain = delta.clip(lower=0).rolling(14, min_periods=1).mean()
+                loss = (-delta.clip(upper=0)).rolling(14, min_periods=1).mean()
+                rs = gain / loss.replace(0, np.nan)
+                df["RSI"] = (100 - (100 / (1 + rs))).fillna(50.0)
+                up_move = df["High"].diff()
+                down_move = -df["Low"].diff()
+                plus_dm = np.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
+                minus_dm = np.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
+                atr = tr.rolling(14, min_periods=1).mean()
+                plus_di = 100 * pd.Series(plus_dm, index=df.index).rolling(14, min_periods=1).mean() / atr.replace(0, np.nan)
+                minus_di = 100 * pd.Series(minus_dm, index=df.index).rolling(14, min_periods=1).mean() / atr.replace(0, np.nan)
+                dx = (100 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np.nan)).fillna(0.0)
+                df["ADX"] = dx.rolling(14, min_periods=1).mean().fillna(0.0)
+                if "Spread" not in df.columns:
+                    df["Spread"] = 0.0
+                df["Spread"] = pd.to_numeric(df["Spread"], errors="coerce").fillna(0.0)
 
                 feat_df = build_features(df, dropna=True).reset_index(drop=True)
                 fwd_ret = feat_df["Close"].shift(-6) / feat_df["Close"] - 1.0

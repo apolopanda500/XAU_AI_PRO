@@ -1,0 +1,23 @@
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:167:29 Type reference expected
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:167:38 Type reference expected
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:175:33 Type reference expected
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:175:42 Type reference expected
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:95:75 Operator '==' cannot be applied to 'SkinTier' and 'Boolean'
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:123:75 Operator '==' cannot be applied to 'SkinTier' and 'Boolean'
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:155:71 Operator '==' cannot be applied to 'SkinTier' and 'Boolean'
+e: file:///C:/Users/Micro/copilot-ultra-3d-system/android-mascot-app/app/src/main/java/com/seuprojeto/copilot/MascotRpgEngine.kt:162:51 Unresolved reference: coerceLessThan
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileReleaseKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 8s

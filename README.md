@@ -31,6 +31,10 @@ MESA  -> você -> monta a ordem                          -> opera   (gráfico)
 Não existe confirmação por ordem. A decisão é da IA ou do dono, conforme o
 caminho escolhido; a responsabilidade de operar é sempre do dono.
 
+
+## Módulo integrado: Copilot Ultra 3D System
+
+O projeto **Copilot Ultra 3D System** foi incorporado neste repositório em copilot_ultra_3d_system/ (app Android mascote 3D + hub MCP + adapter MT5 + docs/scripts). Veja Docs/INTEGRACAO_COPILOT_ULTRA_3D.md.
 ## Componentes
 
 | Pasta | Responsabilidade |

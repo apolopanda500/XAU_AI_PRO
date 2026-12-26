@@ -1,0 +1,74 @@
+{
+  "timestamp_br": "27/11/2026 22:19:18",
+  "dispositivo": "R9XY1016R6V",
+  "app_release_debuggable_assumido": false,
+  "verdades_comprovadas": [
+    "Aba Terminal localizada e aberta.",
+    "Zero crashes AndroidRuntime."
+  ],
+  "falhas_ou_mentiras_detectadas": [
+    "Arquivo prova_pc/resposta_celular.txt nao encontrado no celular: ls: files/copilot_workspace/prova_pc: No such file or directory",
+    "Nao digitou comando no campo."
+  ],
+  "comandos_testados": [
+    {
+      "comando": "pwd",
+      "digitado_e_enviado": false,
+      "amostra_tela_apos": [
+        "Copilot",
+        "● Online",
+        "⚡ Sessão 'Principal' iniciada.\n[22:17:20] $ /sys\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2556/5590MB livre\nHeap: 11/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:20 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 320mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[22:17:38] $ diagnostico completo do sistema\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[DIAG] Diagnóstico local: [DIAGNÓSTICO LOCAL — sem LLM]\n\n[LOCAL] Sistema\nCPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n\n[LOCAL] Modelos e APIs grátis\nModelo ativo: Pollinations-Coder (Grátis) · contexto 0%\n- OpenRouter (:free): sem chave\n- Groq (Llama 3.3 70B): sem chave\n- Gemini 2.5 Flash: sem chave\n- Pollinations (zero-key): pronto (sem chave)\nFallback: 1 retry automático por provedor\n\n[LOCAL] Processos\nNenhum sub-processo em execucao.\n[22:18:01] $ /models\n[MODELS] Roteador Gratuito 2026: Modelo: Pollinations-Coder (Grátis)\nContexto: 0% (0/128000)\nProvedores: OpenRouter(:free), Groq, Gemini 2.5 Flash, Pollinations zero-key\n[22:18:50] $ simule sl tp\n[MERCADO] Análise BTCUSD: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.\n[CHART] Análise aplicada: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.",
+        "Núcleo",
+        "Arena",
+        "Terminal",
+        "Mercado",
+        "Ajustes"
+      ]
+    },
+    {
+      "comando": "/sys",
+      "digitado_e_enviado": false,
+      "amostra_tela_apos": [
+        "Copilot",
+        "● Online",
+        "⚡ Sessão 'Principal' iniciada.\n[22:17:20] $ /sys\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2556/5590MB livre\nHeap: 11/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:20 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 320mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[22:17:38] $ diagnostico completo do sistema\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[DIAG] Diagnóstico local: [DIAGNÓSTICO LOCAL — sem LLM]\n\n[LOCAL] Sistema\nCPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n\n[LOCAL] Modelos e APIs grátis\nModelo ativo: Pollinations-Coder (Grátis) · contexto 0%\n- OpenRouter (:free): sem chave\n- Groq (Llama 3.3 70B): sem chave\n- Gemini 2.5 Flash: sem chave\n- Pollinations (zero-key): pronto (sem chave)\nFallback: 1 retry automático por provedor\n\n[LOCAL] Processos\nNenhum sub-processo em execucao.\n[22:18:01] $ /models\n[MODELS] Roteador Gratuito 2026: Modelo: Pollinations-Coder (Grátis)\nContexto: 0% (0/128000)\nProvedores: OpenRouter(:free), Groq, Gemini 2.5 Flash, Pollinations zero-key\n[22:18:50] $ simule sl tp\n[MERCADO] Análise BTCUSD: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.\n[CHART] Análise aplicada: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.",
+        "Núcleo",
+        "Arena",
+        "Terminal",
+        "Mercado",
+        "Ajustes"
+      ]
+    },
+    {
+      "comando": "whoami",
+      "digitado_e_enviado": false,
+      "amostra_tela_apos": [
+        "Copilot",
+        "● Online",
+        "⚡ Sessão 'Principal' iniciada.\n[22:17:20] $ /sys\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2556/5590MB livre\nHeap: 11/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:20 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 320mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[22:17:38] $ diagnostico completo do sistema\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[DIAG] Diagnóstico local: [DIAGNÓSTICO LOCAL — sem LLM]\n\n[LOCAL] Sistema\nCPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n\n[LOCAL] Modelos e APIs grátis\nModelo ativo: Pollinations-Coder (Grátis) · contexto 0%\n- OpenRouter (:free): sem chave\n- Groq (Llama 3.3 70B): sem chave\n- Gemini 2.5 Flash: sem chave\n- Pollinations (zero-key): pronto (sem chave)\nFallback: 1 retry automático por provedor\n\n[LOCAL] Processos\nNenhum sub-processo em execucao.\n[22:18:01] $ /models\n[MODELS] Roteador Gratuito 2026: Modelo: Pollinations-Coder (Grátis)\nContexto: 0% (0/128000)\nProvedores: OpenRouter(:free), Groq, Gemini 2.5 Flash, Pollinations zero-key\n[22:18:50] $ simule sl tp\n[MERCADO] Análise BTCUSD: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.\n[CHART] Análise aplicada: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.",
+        "Núcleo",
+        "Arena",
+        "Terminal",
+        "Mercado",
+        "Ajustes"
+      ]
+    },
+    {
+      "comando": "/help",
+      "digitado_e_enviado": false,
+      "amostra_tela_apos": [
+        "Copilot",
+        "● Online",
+        "⚡ Sessão 'Principal' iniciada.\n[22:17:20] $ /sys\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2556/5590MB livre\nHeap: 11/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:20 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 320mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[22:17:38] $ diagnostico completo do sistema\n[SYS] Telemetria: CPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n[DIAG] Diagnóstico local: [DIAGNÓSTICO LOCAL — sem LLM]\n\n[LOCAL] Sistema\nCPU: 65% (8c) • RAM app: 128MB • RAM sys: 2554/5590MB livre\nHeap: 14/256MB • Storage: 93GB livre / 108GB • Thermal: 44C • Rede: Wi-Fi\nUptime: 3140min • Android 15 (SDK 35) • SM-A057M\nAlma: COMPANHEIRO • 🕒 27/11/2026 22:17:38 BRT (RJ) · Sexta-feira (Noite) | Semana 48, Dia 331 de 2026 (Década de 2020). Faltam 1h 42m para encerrar o dia (Dia #1 juntos).\nBateria: 100% · Temp: 32.0°C · Consumo: 248mA (~0,0%/h) · Perfil: Desempenho (120 FPS)\nModelo: Pollinations-Coder (Grátis) · Contexto: 0%\n\n[LOCAL] Modelos e APIs grátis\nModelo ativo: Pollinations-Coder (Grátis) · contexto 0%\n- OpenRouter (:free): sem chave\n- Groq (Llama 3.3 70B): sem chave\n- Gemini 2.5 Flash: sem chave\n- Pollinations (zero-key): pronto (sem chave)\nFallback: 1 retry automático por provedor\n\n[LOCAL] Processos\nNenhum sub-processo em execucao.\n[22:18:01] $ /models\n[MODELS] Roteador Gratuito 2026: Modelo: Pollinations-Coder (Grátis)\nContexto: 0% (0/128000)\nProvedores: OpenRouter(:free), Groq, Gemini 2.5 Flash, Pollinations zero-key\n[22:18:50] $ simule sl tp\n[MERCADO] Análise BTCUSD: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.\n[CHART] Análise aplicada: BTCUSD 1d: último 60,124.98 (-1.70%), tendência de baixa. Setup desenhado no gráfico: entrada 60,124.98 · SL 60,305.36 · TP 59,764.23. Simulação visual, sem ordem real.",
+        "Núcleo",
+        "Arena",
+        "Terminal",
+        "Mercado",
+        "Ajustes"
+      ]
+    }
+  ],
+  "evidencia_arquivo_celular": "ls: files/copilot_workspace/prova_pc: No such file or directory",
+  "runas_ok": true,
+  "veredito_final": "DIVERGENCIAS_ENCONTRADAS"
+}
