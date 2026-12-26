@@ -1566,13 +1566,16 @@ def _arquivo_cofre(user_id: str) -> _PqcPath:
     caminho resolvido. Se sair da pasta do cofre, e RECUSA COM MOTIVO
     (py/path-injection).
     """
-    base = _PQC_VAULT_DIR.resolve()
-    alvo = (base / f"{user_id}.json").resolve()
-    try:
-        alvo.relative_to(base)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Identificador invalido.") from None
-    return alvo
+    base = os.path.realpath(str(_PQC_VAULT_DIR))
+    # Identificador e RECUSA, nao filtrado: `"".join(alnum)` transformava
+    # "a/b" e "ab" no MESMO arquivo, em silencio.
+    if not isinstance(user_id, str) or not user_id.isalnum() or not (8 <= len(user_id) <= 64):
+        raise HTTPException(status_code=400, detail="Identificador invalido.")
+    # Mesmo padrao do _caminho_dentro: normaliza e compara com startswith.
+    alvo = os.path.realpath(os.path.join(base, user_id + ".json"))
+    if not alvo.startswith(base + os.sep):
+        raise HTTPException(status_code=400, detail="Identificador invalido.")
+    return _PqcPath(alvo)
 
 class PqcCloudBackupPayload(BaseModel):
     user_id: str

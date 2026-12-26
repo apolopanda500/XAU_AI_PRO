@@ -22,7 +22,7 @@ import logging
 log = logging.getLogger("mt5_adapter.rest")
 
 
-def _erro_400(rotulo: str, erro: Exception) -> HTTPException:
+def _erro_400(rotulo: str, motivo: "str | None" = None) -> HTTPException:
     """HTTP 400 SEM `str(exc)` na resposta (py/stack-trace-exposure).
 
     O cliente recebe um rotulo FIXO e, quando existir, o `motivo` AUTORADO pelo
@@ -31,8 +31,8 @@ def _erro_400(rotulo: str, erro: Exception) -> HTTPException:
     pode carregar caminho, URL interna ou fragmento de consulta, vai para o
     LOG do servidor, nunca para a rede.
     """
-    log.warning("%s recusado: %s", rotulo, erro, exc_info=True)
-    motivo = getattr(erro, "motivo", None)
+    log.warning("%s recusado (motivo autorado=%s)", rotulo, motivo)
+    # Nada derivado da EXCECAO entra na resposta: `motivo` chega como str.
     autorado = motivo if isinstance(motivo, str) and motivo else None
     if autorado:
         detalhe = f"{rotulo}: {autorado}"
@@ -136,21 +136,21 @@ def order(o: OrderIn):
     try:
         return mt5_core.order_send(o.symbol, o.side, o.volume, o.sl, o.tp, o.comment, armed=o.armed)
     except mt5_core.AdapterError as e:
-        raise _erro_400("pedido", e) from e
+        raise _erro_400("pedido", getattr(e, "motivo", None)) from e
 
 @app.post("/close", dependencies=[Depends(auth)])
 def close(c: CloseIn):
     try:
         return mt5_core.position_close(c.ticket, c.comment, armed=c.armed)
     except mt5_core.AdapterError as e:
-        raise _erro_400("pedido", e) from e
+        raise _erro_400("pedido", getattr(e, "motivo", None)) from e
 
 @app.post("/order/delete", dependencies=[Depends(auth)])
 def order_delete(d: DeleteIn):
     try:
         return mt5_core.order_delete(d.ticket, armed=d.armed)
     except mt5_core.AdapterError as e:
-        raise _erro_400("pedido", e) from e
+        raise _erro_400("pedido", getattr(e, "motivo", None)) from e
 
 # ---------------- piloto automatico + aprendizado ----------------
 
@@ -181,7 +181,7 @@ def autopilot_tick():
     try:
         return auto_operator.OPERADOR.run_once()
     except Exception as e:
-        raise _erro_400("pedido", e) from e
+        log.exception("autopiloto: falha interna (detalhe so aqui)"); raise _erro_400("autopiloto") from None
 
 
 @app.get("/learning/status", dependencies=[Depends(auth)])
@@ -194,8 +194,8 @@ def learning_cycle():
     """Um ciclo de melhoria (ler -> aprender -> gravar -> IA -> corrigir)."""
     try:
         return learning_loop.ciclo()
-    except Exception as e:
-        raise _erro_400("pedido", e) from e
+    except Exception:
+        log.exception("aprendizado: falha interna (detalhe so aqui)"); raise _erro_400("aprendizado") from None
 
 
 @app.post("/compile", dependencies=[Depends(auth)])
@@ -203,11 +203,11 @@ def compile_ep(c: CompileIn):
     try:
         return mt5_core.compile_mq5(c.source)
     except mt5_core.AdapterError as e:
-        raise _erro_400("pedido", e) from e
+        raise _erro_400("pedido", getattr(e, "motivo", None)) from e
 
 @app.post("/deploy", dependencies=[Depends(auth)])
 def deploy_ep(d: DeployIn):
     try:
         return mt5_core.deploy_ex5(d.ex5, d.dest_relative)
     except mt5_core.AdapterError as e:
-        raise _erro_400("pedido", e) from e
+        raise _erro_400("pedido", getattr(e, "motivo", None)) from e

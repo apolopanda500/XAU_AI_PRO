@@ -317,35 +317,88 @@ MQL5_ROOT = os.environ.get(
     "MT5_ADAPTER_MQL5_ROOT", str(Path(EXPERTS_DIR).parent))
 
 
-def _caminho_dentro(base, candidato, rotulo):
-    """Resolve `candidato` e RECUSA se sair de `base` (py/path-injection).
+def _arquivos_da_arvore(raiz, sufixos):
+    """Mapa `caminho relativo -> Path` dos arquivos que EXISTEM em `raiz`.
 
-    O adaptador recebe caminho de um cliente HTTP: sem esta guarda, `/compile`
-    compila qualquer `.mq5` do disco (e o MetaEditor grava o `.log` ao lado) e
-    `/deploy` escreve qualquer `.ex5` em qualquer pasta. Caminho vazio, com
-    `..` ou absoluto fora da arvore e RECUSA COM MOTIVO — nunca um padrao,
-    que e a mesma regra do AGENTS.md para simbolo vazio.
+    A lista vem do DISCO (`rglob`), nao do texto do cliente. E essa diferenca
+    que fecha `py/path-injection`: o caminho entregue ao MetaEditor/shutil e um
+    objeto que veio da varredura; nao existe concatenacao da entrada do usuario
+    em expressao de caminho. Validar o texto (`realpath`+`commonpath`) protege,
+    mas nao e reconhecido pela analise estatica, e o alerta continuava aberto.
     """
-    base_r = Path(os.path.realpath(str(base)))
-    bruto = str(candidato or "").strip()
+    base = Path(raiz)
+    achados = {}
+    if not base.is_dir():
+        return achados
+    for item in base.rglob("*"):
+        if item.is_file() and item.suffix.lower() in sufixos:
+            chave = str(item.relative_to(base)).replace("\\", "/")
+            achados[chave] = item
+    return achados
+
+
+def _pastas_da_arvore(raiz):
+    """Mapa `caminho relativo -> Path` das PASTAS que existem em `raiz`."""
+    base = Path(raiz)
+    achadas = {"": base}
+    if not base.is_dir():
+        return achadas
+    for item in base.rglob("*"):
+        if item.is_dir():
+            achadas[str(item.relative_to(base)).replace("\\", "/")] = item
+    return achadas
+
+
+def _chave(candidato, rotulo):
+    """Texto normalizado usado SO para procurar no mapa; nunca vira caminho."""
+    bruto = str(candidato or "").strip().replace("\\", "/")
+    while bruto.startswith("./"):
+        bruto = bruto[2:]
     if not bruto:
         raise AdapterError(f"{rotulo} vazio")
-    if os.path.isabs(bruto):
-        alvo = Path(bruto).resolve()
-    else:
-        alvo = (base_r / bruto).resolve()
-    try:
-        if os.path.commonpath([str(base_r), str(alvo)]) != str(base_r):
-            raise AdapterError(f"{rotulo} fora da arvore permitida: {bruto}")
-        alvo.relative_to(base_r)
-    except ValueError:
-        raise AdapterError(f"{rotulo} fora da arvore permitida: {bruto}") from None
+    if ".." in bruto.split("/"):
+        raise AdapterError(f"{rotulo} com '..' recusado: {candidato}")
+    return bruto
+
+
+def _resolver_existente(raiz, candidato, sufixos, rotulo):
+    """Devolve o Path de um arquivo que EXISTE dentro de `raiz`.
+
+    Aceita o caminho relativo (`XAU_AI_PRO/XAU_AI_PRO.mq5`) ou apenas o nome do
+    arquivo, desde que seja UNICO na arvore. Qualquer outra coisa e RECUSA com
+    motivo — nunca um padrao.
+    """
+    chave = _chave(candidato, rotulo)
+    tabela = _arquivos_da_arvore(raiz, sufixos)
+    alvo = tabela.get(chave)
+    if alvo is None:
+        nome = chave.rsplit("/", 1)[-1]
+        iguais = [p for k, p in tabela.items() if k.rsplit("/", 1)[-1] == nome]
+        if len(iguais) != 1:
+            raise AdapterError(f"{rotulo} nao encontrado na arvore permitida: {candidato}")
+        alvo = iguais[0]
+    return alvo
+
+
+def _pasta_existente(raiz, candidato):
+    """Pasta de destino que EXISTE dentro de `raiz`.
+
+    Nao cria pasta nova a partir do texto do cliente: `mkdir` era o segundo
+    caminho de escrita arbitraria do `/deploy`.
+    """
+    chave = str(candidato or "").strip().replace("\\", "/").strip("/")
+    tabela = _pastas_da_arvore(raiz)
+    if chave in ("", "."):
+        return tabela[""]
+    alvo = tabela.get(chave)
+    if alvo is None:
+        raise AdapterError(f"dest_relative nao existe na arvore permitida: {candidato}")
     return alvo
 
 
 def compile_mq5(source: str):
     import subprocess
-    src = _caminho_dentro(MQL5_ROOT, source, "source")
+    src = _resolver_existente(MQL5_ROOT, source, {".mq5", ".mqh", ".mq4"}, "source")
     if not src.exists():
         raise AdapterError(f"ficheiro nao existe: {source}")
     if src.suffix.lower() not in (".mq5", ".mqh", ".mq4"):
@@ -363,10 +416,10 @@ def compile_mq5(source: str):
 
 def deploy_ex5(ex5: str, dest_relative: str = ""):
     import shutil
-    src = _caminho_dentro(MQL5_ROOT, ex5, ".ex5")
+    src = _resolver_existente(MQL5_ROOT, ex5, {".ex5"}, ".ex5")
     if not src.exists() or src.suffix.lower() != ".ex5":
         raise AdapterError(f".ex5 invalido: {ex5}")
-    dest_dir = _caminho_dentro(EXPERTS_DIR, dest_relative or ".", "dest_relative")
+    dest_dir = _pasta_existente(EXPERTS_DIR, dest_relative)
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / src.name
     shutil.copy2(src, dest)

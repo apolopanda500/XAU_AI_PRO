@@ -69,6 +69,7 @@ Resultado medido:
 | `pyproject.toml` | `lightgbm` removido de `[project].dependencies` e de `[tool.poetry.dependencies]` |
 | `requirements-ml.txt` | `lightgbm` removido |
 | `tests/test_dependencias_sem_correcao.py` | trava: reprova se o codigo voltar a importar `orjson`/`lightgbm` ou se qualquer manifesto voltar a declara-los |
+| `tests/test_pillow_sem_imagemath.py` | trava: reprova se qualquer `.py` importar ou usar `PIL.ImageMath` — a API dos dois avisos que restam |
 
 Sem uso medido, uma dependencia vulneravel e sem correcao e superficie de ataque
 gratuita. Remover e a unica correcao disponivel hoje; *fixar* nao e, porque nao
@@ -87,6 +88,18 @@ imagens abertas sao locais (icone, banner), nao payload de terceiro.
 
 Quando o Pillow publicar correcao, o bump e `pillow>=<versao corrigida>` no
 manifesto que o instala (hoje ele entra transitivamente via `matplotlib`).
+
+Re-medido em 26/12/2026, com duas fontes independentes: o
+`first_patched_version` continua **nulo** nos dois avisos, e
+`https://pypi.org/pypi/pillow/json` devolve `info.version == 13.0.0` — a **mesma**
+versao do pin. Nao existe bump possivel; "atualizar a dependencia" nao e uma
+acao disponivel, e por isso os dois alertas ficam abertos como risco aceito.
+
+A mitigacao deixou de ser texto: `tests/test_pillow_sem_imagemath.py` reprova se
+qualquer `.py` do repositorio importar ou usar `PIL.ImageMath` (o detector tem
+prova negativa nos dois sentidos: reconhece as tres formas de importar e ignora
+comentario/docstring que cite o nome). Se um dia for necessario usar `ImageMath`,
+a trava obriga a registrar a decisao aqui antes.
 
 ## 6. O que exige decisao do dono
 
