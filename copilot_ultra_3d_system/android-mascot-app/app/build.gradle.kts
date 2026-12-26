@@ -82,6 +82,13 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+configurations.all {
+    resolutionStrategy {
+        force("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
+        force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.0.21")
+    }
+}
+
 dependencies {
     // AndroidX generated per-package R classes: required by AndroidX Startup/Work at debug runtime.
     // Scope limited to debug so Release/CI JetifyTransform never receives generated R.jar.
@@ -112,7 +119,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.robolectric:robolectric:4.15.1")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation("org.json:json:20231013")
 
     // --- Teste instrumentado de smoke (regressao do crash da Arena) ---
