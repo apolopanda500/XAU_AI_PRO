@@ -81,8 +81,32 @@ jobs:
           # `tauri.windows.conf.json` declara `bridge/**/*`. Sem copiar o
           # gateway o Tauri falha com "glob pattern bridge/**/* path not found"
           # num checkout limpo (o bridge e artefato de build, ignorado pelo git).
-          Copy-Item 'dist/mt5-gateway/mt5-gateway.exe' -Destination $bridge -Force
-          Write-Host "Recurso empacotado: $bridge/mt5-gateway.exe"
+          #
+          # MEDIDO 26/12/2026 (run 52008800757, release v1.2.198): copiar SO o
+          # `mt5-gateway.exe` (3.676.631 B) produziu um instalador de 31.968.841 B
+          # sem `bridge/_internal` (python311.dll, base_library.zip): o
+          # PyInstaller onedir nao sobe sem a pasta irma e o app abre sem rota
+          # nenhuma, sem acusar defeito. O `build_app.bat:85` local sempre fez
+          # espelho da pasta inteira (robocopy /MIR); o workflow passa a fazer
+          # o mesmo.
+          if (Test-Path $bridge) { Remove-Item $bridge -Recurse -Force }
+          Copy-Item 'dist/mt5-gateway' -Destination $bridge -Recurse -Force
+          if (!(Test-Path "$bridge/_internal/python311.dll")) {
+            throw "bridge sem _internal: o gateway onedir nao sobe (instalador sem rota)"
+          }
+          $arquivos = (Get-ChildItem $bridge -Recurse -File).Count
+          Write-Host "Recurso empacotado: $bridge (pasta inteira, $arquivos arquivos)"
+
+          # Os modelos .pkl (~450 MB) NAO estao no git: num checkout limpo o
+          # PyInstaller empacota a pasta `Python/models` vazia. Aviso, nao
+          # falha: o instalador fica utilizavel com o bridge de
+          # `dist/compartilhar/app_<versao>/bridge_completo_*.zip` por cima.
+          $modelos = (Get-ChildItem "$bridge/_internal/Python/models" -Filter *.pkl -ErrorAction SilentlyContinue | Measure-Object).Count
+          if ($modelos -eq 0) {
+            Write-Warning "bridge sem .pkl: instalador sem modelos locais de IA (nao versionados no git)"
+          } else {
+            Write-Host "Modelos de IA empacotados: $modelos .pkl"
+          }
 
       - name: Instalar dependencias do frontend
         working-directory: frontend
