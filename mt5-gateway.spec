@@ -192,6 +192,16 @@ a = Analysis(
         'backend.copilot3d',
         'backend.copilot_data',
         'backend.copilot_executor',
+        # 26/12/2026 - `backend/copilot_api.py` nasceu para dar as MESMAS seis
+        # rotas ao `mt5_gateway` (http.server, porta 9001) e ao `fastapi_gateway`
+        # (FastAPI, 9003), porque as rotas existiam so no segundo e o app chama
+        # apiBase() = 9001. Precisa estar aqui pelo mesmo motivo que os tres
+        # vizinhos: `copilot`, `copilot3d` e `copilot_executor` sao importados
+        # DENTRO das funcoes (`from backend import copilot`), e o PyInstaller
+        # nao os encontra sozinho - sem esta linha o .exe responderia 500 nas
+        # rotas que o fonte declara (AGENTS.md 7: o artefato e o que o operador
+        # executa, nao o fonte).
+        'backend.copilot_api',
         'backend.backtest',
         'backend.broker_registry',
         'backend.asset_registry',
