@@ -37,6 +37,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable
 
 from backend import ea_map
@@ -601,6 +602,26 @@ MANIPULADORES: dict[str, Callable[[Contexto, str], str]] = {
 }
 
 
+def integracao_copilot_ultra_3d() -> dict[str, Any]:
+    """Status da fusao XAU AI PRO + Copilot Ultra 3D (modulo local)."""
+    raiz = Path(__file__).resolve().parents[1] / "copilot_ultra_3d_system"
+    modulos = {
+        "android_mascot_app": (raiz / "android-mascot-app").exists(),
+        "nuvem_mcp_hub": (raiz / "nuvem_mcp_hub").exists(),
+        "mt5_adapter_ea": (raiz / "mt5-adapter-ea").exists(),
+        "docs": (raiz / "docs").exists(),
+        "scripts": (raiz / "scripts").exists(),
+    }
+    return {
+        "presente": raiz.exists(),
+        "path": str(raiz),
+        "modulos": modulos,
+        "modulos_ativos": sum(1 for v in modulos.values() if v),
+        "modulos_total": len(modulos),
+        "modo": "EA+COPILOT+IA (ponte local, fail-closed)",
+    }
+
+
 # ------------------------------------------------------------------ publico
 
 
@@ -656,6 +677,7 @@ def contexto() -> dict[str, Any]:
         "intents": [nome for nome, _ in INTENTS] + ["geral"],
         "escreve_codigo": False,
         "previsao_mercado": False,
+        "copilot_ultra_3d": integracao_copilot_ultra_3d(),
         "nota": (
             "Copiloto de leitura e diagnostico. Le o codigo do projeto e os "
             "artefatos de runtime; nao compila, nao escreve MQL5 e nao preve "
