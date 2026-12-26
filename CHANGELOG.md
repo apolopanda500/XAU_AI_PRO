@@ -1,6 +1,26 @@
 
 # Changelog
 
+## [1.2.360] - 26/12/2026 - versao do produto acompanha o EA, seguranca do gateway e empacotamento
+
+### Corrigido
+- `Docs/version.json`, `VERSION` e os 7 manifestos (via `scripts/sync_version.py`)
+  passam a 1.2.360: o EA ja estava em `EA_VERSION_STRING "1.2.360"` e
+  `#property version "1.560"`, e `tests/test_versao_consistente.py` reprovava
+  porque o produto dizia 1.2.198 (2 falhas nos 3 workflows de push).
+- `Copilot3D/nuvem_mcp_hub/cloud_copilot_hub.py`: o cofre PQC deixou de usar
+  um arquivo por `user_id` (py/path-injection) e passou a SQLite com `user_id`
+  como chave; resposta de erro nao devolve mais `str(exc)`.
+- `mt5_adapter_mc/auto_operator.py`: `ler_estado_idle` nao devolve stderr bruto.
+- `backend/fastapi_gateway.py` + `backend/mt5_gateway.py`: as 6 rotas do
+  copiloto existem nos dois gateways (`/api/copilot/executar` ja era chamada).
+- `.github/workflows/release-desktop.yml`: o pacote Tauri espelha a pasta
+  `dist/mt5-gateway` inteira (`_internal` + modelos) em vez de copiar so o
+  `.exe`, com guarda que reprova o build sem `_internal/python311.dll`.
+- EA `XAU_AI_PRO` v1.2.360 (R31): o scanner de simbolos passa a filtrar o
+  universo por `SymbolAllowedToTrade()`; v1.2.359 (R30): a linha NEUTRO diz se
+  a regra nao pediu nada ou se a M15 zerou o pedido.
+
 ## [1.2.198] - 23/12/2026 - app: conta unica no seletor, grafico sem recorte e leitura em todas as resolucoes
 
 ### Corrigido
