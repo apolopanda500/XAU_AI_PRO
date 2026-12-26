@@ -82,13 +82,6 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-configurations.all {
-    resolutionStrategy {
-        force("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
-        force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.0.21")
-    }
-}
-
 dependencies {
     // AndroidX generated per-package R classes: required by AndroidX Startup/Work at debug runtime.
     // Scope limited to debug so Release/CI JetifyTransform never receives generated R.jar.
