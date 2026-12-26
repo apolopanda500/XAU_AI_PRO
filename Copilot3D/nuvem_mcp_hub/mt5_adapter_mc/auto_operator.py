@@ -90,7 +90,12 @@ def ler_estado_idle() -> dict:
         # conseguiu ler: segue para o parse
         r = type("R", (), {"stdout": r.stdout, "returncode": 0, "stderr": ""})()
         return _parsear_idle(r, ultimo_erro)
-    return {"ok": False, "motivo": "sem sinal do aparelho", "stderr": ultimo_erro}
+    # O texto de `stderr` e do erro do ADB fica SO no log: devolver isso na
+    # resposta e a exposicao que py/stack-trace-exposure mede, e nada no repo
+    # (backend ou frontend) consome esse campo.
+    if ultimo_erro:
+        _log("idle_erro", {"stderr": ultimo_erro})
+    return {"ok": False, "motivo": "sem sinal do aparelho"}
 
 
 def _parsear_idle(r, _erro: str) -> dict:
@@ -113,7 +118,8 @@ def _parsear_idle(r, _erro: str) -> dict:
             "objetivo": dados.get("objetivo", ""),
         }
     except Exception as e:
-        return {"ok": False, "motivo": f"adb falhou: {e}"}
+        _log("idle_erro", {"erro": str(e)})
+        return {"ok": False, "motivo": "adb falhou (detalhe no log)"}
 
 
 # ---------------- plano (entradas novas) ----------------
@@ -247,7 +253,8 @@ class AutoOperator:
         try:
             posicoes = mt5_core.positions() or []
         except Exception as e:
-            return [{"tipo": "erro", "erro": str(e)}]
+            _log("decidir_erro", {"erro": str(e)})
+            return [{"tipo": "erro", "erro": "falha ao ler posicoes (detalhe no log)"}]
 
         # 1) cortar perda
         for p in posicoes:
@@ -259,7 +266,8 @@ class AutoOperator:
                     acoes.append({"tipo": "fecha_perda", "ticket": p["ticket"],
                                    "symbol": p["symbol"], "profit": lucro, "r": r})
                 except Exception as e:
-                    acoes.append({"tipo": "erro", "ticket": p.get("ticket"), "erro": str(e)})
+                    _log("acao_erro", {"erro": str(e), "ticket": p.get("ticket")})
+                    acoes.append({"tipo": "erro", "ticket": p.get("ticket"), "erro": "falha na acao (detalhe no log)"})
 
         # 2) proteger lucro (SL no break-even)
         for p in posicoes:
@@ -282,7 +290,8 @@ class AutoOperator:
                                "ticket": p["ticket"], "symbol": p["symbol"],
                                "profit": lucro, "sl_novo": novo_sl, "r": r})
             except Exception as e:
-                acoes.append({"tipo": "erro", "ticket": p.get("ticket"), "erro": str(e)})
+                _log("acao_erro", {"erro": str(e), "ticket": p.get("ticket")})
+                acoes.append({"tipo": "erro", "ticket": p.get("ticket"), "erro": "falha na acao (detalhe no log)"})
 
         # 3) abrir novas (so com plano explicito e teto de posicoes)
         perda_dia = perda_do_dia()

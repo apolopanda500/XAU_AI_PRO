@@ -1552,30 +1552,42 @@ def consultar_escudo_mt5():
     return ESCUDO_NOTICIAS_MT5
 
 
-# --- pqc-backup persistente (Zero-Knowledge, por arquivo) ---
+# --- pqc-backup persistente (Zero-Knowledge, por registro) ---
+# O backup NAO e mais um arquivo cujo NOME sai do corpo do pedido HTTP.
+# Uma expressao de caminho montada a partir de entrada de requisicao e
+# exatamente o que py/path-injection mede, e normalizar o nome
+# (`basename`/`normpath`/`startswith`) nao e reconhecido como saneador: o
+# alerta continuava aberto. Aqui o `user_id` e a CHAVE de um registro em
+# SQLite e o valor vai como parametro de consulta, entao nao existe caminho
+# derivado de entrada em lugar nenhum. Escrita e leitura ficam atomicas.
+import sqlite3 as _sqlite3
+
 from pathlib import Path as _PqcPath
+
 _PQC_VAULT_DIR = _PqcPath(os.getenv("COPILOT_VAULT_DIR", "/tmp/copilot_cloud_vault"))
 _PQC_VAULT_DIR.mkdir(parents=True, exist_ok=True)
+_PQC_DB = str(_PQC_VAULT_DIR / "cofre.sqlite3")
 
 
-def _arquivo_cofre(user_id: str) -> _PqcPath:
-    """Arquivo do cofre do backup PQC, sempre DENTRO de `_PQC_VAULT_DIR`.
+def _cofre_conexao() -> "_sqlite3.Connection":
+    """Conexao do cofre, criando a tabela na primeira vez."""
+    con = _sqlite3.connect(_PQC_DB, timeout=10)
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS backups ("
+        " user_id TEXT PRIMARY KEY,"
+        " apelido TEXT NOT NULL,"
+        " encrypted_blob TEXT NOT NULL,"
+        " timestamp INTEGER NOT NULL)"
+    )
+    return con
 
-    `user_id` vem do corpo/rota do pedido HTTP. Ele e RECUSADO (nao filtrado)
-    quando nao for alfanumerico de 8 a 64 caracteres, e o NOME passa por
-    `os.path.basename`, que reduz a um componente unico: depois dele nao existe
-    separador de pasta nem `..` possivel. `basename` e a normalizacao que a
-    analise estatica reconhece; `realpath`+`startswith` protegia, mas nao era
-    modelado, e o alerta de py/path-injection continuava aberto.
-    """
+
+def _id_cofre(user_id: str) -> str:
+    """Identificador do cofre: RECUSADO se nao for alfanumerico de 8 a 64."""
     if not isinstance(user_id, str) or not user_id.isalnum() or not (8 <= len(user_id) <= 64):
         raise HTTPException(status_code=400, detail="Identificador invalido.")
-    base = os.path.realpath(str(_PQC_VAULT_DIR))
-    nome = os.path.basename(user_id + ".json")
-    alvo = os.path.join(base, nome)
-    if not alvo.startswith(base + os.sep):
-        raise HTTPException(status_code=400, detail="Identificador invalido.")
-    return _PqcPath(alvo)
+    return user_id
+
 
 class PqcCloudBackupPayload(BaseModel):
     user_id: str
@@ -1587,21 +1599,43 @@ class PqcCloudBackupPayload(BaseModel):
 async def salvar_pqc_backup(payload: PqcCloudBackupPayload):
     if len(payload.user_id) < 8 or not payload.encrypted_blob:
         raise HTTPException(status_code=400, detail="Identificador ou pacote invalido.")
-    safe_id = "".join(c for c in payload.user_id if c.isalnum())[:64]
-    destino = _arquivo_cofre(safe_id)
+    safe_id = _id_cofre("".join(c for c in payload.user_id if c.isalnum())[:64])
     registro = {
         "user_id": safe_id,
         "apelido": (payload.apelido or "Piloto")[:40],
         "encrypted_blob": payload.encrypted_blob,
         "timestamp": payload.timestamp or int(time.time() * 1000),
     }
-    destino.write_text(json.dumps(registro, ensure_ascii=False), encoding="utf-8")
+    con = _cofre_conexao()
+    try:
+        con.execute(
+            "INSERT INTO backups (user_id, apelido, encrypted_blob, timestamp)"
+            " VALUES (?, ?, ?, ?)"
+            " ON CONFLICT(user_id) DO UPDATE SET"
+            " apelido=excluded.apelido,"
+            " encrypted_blob=excluded.encrypted_blob,"
+            " timestamp=excluded.timestamp",
+            (registro["user_id"], registro["apelido"],
+             registro["encrypted_blob"], registro["timestamp"]),
+        )
+        con.commit()
+    finally:
+        con.close()
     return {"ok": True, "user_id": safe_id, "salvo_em": registro["timestamp"]}
 
 @app.get("/v7/pqc-backup/{user_id}")
 async def restaurar_pqc_backup(user_id: str):
-    safe_id = "".join(c for c in user_id if c.isalnum())[:64]
-    destino = _arquivo_cofre(safe_id)
-    if not destino.exists():
+    safe_id = _id_cofre("".join(c for c in user_id if c.isalnum())[:64])
+    con = _cofre_conexao()
+    try:
+        linha = con.execute(
+            "SELECT user_id, apelido, encrypted_blob, timestamp"
+            " FROM backups WHERE user_id = ?",
+            (safe_id,),
+        ).fetchone()
+    finally:
+        con.close()
+    if linha is None:
         raise HTTPException(status_code=404, detail="Nenhum progresso encontrado na nuvem.")
-    return json.loads(destino.read_text(encoding="utf-8"))
+    return {"user_id": linha[0], "apelido": linha[1],
+            "encrypted_blob": linha[2], "timestamp": linha[3]}

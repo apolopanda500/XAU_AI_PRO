@@ -24,6 +24,10 @@ from pathlib import Path
 
 from . import ai_brain, mt5_core
 
+import logging
+
+log = logging.getLogger("copilot.learning")
+
 BASE = Path(__file__).resolve().parent
 MEMORY_FILE = Path(os.environ.get("AUTO_MEMORY_FILE", str(BASE / "memory.jsonl")))
 PERFIL_FILE = Path(os.environ.get("AUTO_PERFIL_FILE", str(BASE / "perfil_setups.json")))
@@ -205,16 +209,19 @@ def ciclo(usar_ia: bool = True, armed: bool | None = None) -> dict:
     try:
         conta = mt5_core.account() or {}
     except Exception as e:
-        relatorio["erro_conta"] = str(e)
+        log.warning("ciclo: falha ao ler a conta", exc_info=True)
+        relatorio["erro_conta"] = "falha ao ler a conta (detalhe no log)"
     try:
         posicoes = mt5_core.positions() or []
     except Exception as e:
-        relatorio["erro_posicoes"] = str(e)
+        log.warning("ciclo: falha ao ler as posicoes", exc_info=True)
+        relatorio["erro_posicoes"] = "falha ao ler as posicoes (detalhe no log)"
     try:
         desde = datetime.now() - timedelta(days=JANELA_DEALS_DIAS)
         deals = mt5_core.history_deals(desde, datetime.now()) or []
     except Exception as e:
-        relatorio["erro_deals"] = str(e)
+        log.warning("ciclo: falha ao ler os deals", exc_info=True)
+        relatorio["erro_deals"] = "falha ao ler os deals (detalhe no log)"
 
     pnl_dia = sum(float(d.get("profit", 0) or 0) for d in deals
                    if _hoje(d.get("time")))
