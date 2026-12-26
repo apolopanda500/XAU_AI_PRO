@@ -14,6 +14,7 @@ export const DeveloperAndBrandCard: React.FC<DeveloperAndBrandCardProps> = ({
     { label: "FAIL-CLOSED", color: "#f59e0b", desc: "Bloqueio automatico sem token ou risco" },
     { label: "ZERO-CUSTODIA", color: "#38bdf8", desc: "Capital 100% na sua corretora" },
     { label: "MULTI-ATIVO", color: "#a855f7", desc: "Agnostico a pares, metais e indices" },
+    { label: "EA+COPILOT+IA", color: "#22d3ee", desc: "Integracao do modulo Copilot 3D no ecossistema" },
   ];
 
   return (
