@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copiloto do XAU AI PRO — painel de conversa dentro da aba de IA.
  *
  * Nao substitui o painel de inferencia: os dois convivem. O painel de
@@ -378,7 +378,7 @@ export default function CopilotPanel() {
               achado, com gravidade, arquivo:linha e o "por que importa"
               condensado. */}
           <div className="table-scroll copilot-achados-scroll">
-            <table className="tbl compact-table copilot-achados-table">
+            <div className="table-scroll-wrapper"><table className="tbl compact-table copilot-achados-table">
               <caption className="sr-only">Achados da auditoria do EA</caption>
               <thead>
                 <tr>
@@ -410,7 +410,7 @@ export default function CopilotPanel() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             {achados.length === 0 && <div className="placeholder">Nenhum achado neste filtro.</div>}
           </div>
         </div>

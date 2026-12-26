@@ -38,7 +38,7 @@ export default function ConnectedDevicesPanel() {
       </div>
       {devices.length > 0 && (
         <div className="table-scroll">
-          <table className="tbl compact-table">
+          <div className="table-scroll-wrapper"><table className="tbl compact-table">
             <thead>
               <tr>
                 <th>Dispositivo</th>
@@ -71,7 +71,7 @@ export default function ConnectedDevicesPanel() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       )}
       {!devices.length && (

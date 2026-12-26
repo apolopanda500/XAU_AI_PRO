@@ -666,7 +666,7 @@ const flutuanteDoMt5 = account?.profit;
       </div>
 
       <div className="table-scroll">
-        <table className="tbl compact-table positions-table mt5-table">
+        <div className="table-scroll-wrapper"><table className="tbl compact-table positions-table mt5-table">
           <thead>
             <tr>
               <th>Ticket</th>
@@ -720,7 +720,7 @@ const flutuanteDoMt5 = account?.profit;
               </tr>
             )}
           </tbody>
-        </table>
+        </table></div>
       </div>
       <div className="btn-row mt-footer-actions">
         <button
@@ -735,7 +735,7 @@ const flutuanteDoMt5 = account?.profit;
       </div>
 
       <div className="table-scroll">
-        <table className="tbl compact-table mt-events">
+        <div className="table-scroll-wrapper"><table className="tbl compact-table mt-events">
           <thead>
             <tr>
               <th>Hora</th>
@@ -765,7 +765,7 @@ const flutuanteDoMt5 = account?.profit;
               </tr>
             )}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   );

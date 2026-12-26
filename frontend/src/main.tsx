@@ -7,7 +7,6 @@ import { isMobileRuntime, sessionToken, apiBase } from './lib/api';
 import { definirBaseLocal, definirPortaWs, portaPadraoGateway } from './lib/portas';
 import { installGatewayAuth, installRemoteGatewayAuth, isTauri } from './lib/tauri';
 import { GATEWAY_BUILD } from './version';
-import './theme/mobile_fit_10_10.css';
 /*
   `App` NAO E IMPORTADO AQUI (09/10/2026)
   =========================================
@@ -310,3 +309,6 @@ void bootstrap().catch((erro: unknown) => {
     root.append(titulo, detalhe, endereco);
   }
 });
+
+
+import './theme/mobile_clean_slate.css';
