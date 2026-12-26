@@ -157,7 +157,7 @@ tbody td { height: 36px !important; padding: 0 12px !important; font-size: 12.5p
   .panel-box, .card-surface, [class*="account"], [class*="config"] { padding: 10px !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; min-width: 0 !important; overflow-wrap: break-word !important; word-break: break-word !important; }
   .panel-box > div, .setting-row, .account-row, .cfg-row, .info-row { flex-wrap: wrap !important; gap: 6px !important; min-width: 0 !important; }
   .table-scroll-wrapper, .table-wrap, .table-scroll { display: block !important; width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
-  thead th, tbody td { height: 30px !important; padding: 4px 8px !important; font-size: 10.5px !important; white-space: nowrap !important; }
+  thead th, tbody td { padding: 4px 8px !important; font-size: 10.5px !important; white-space: nowrap !important; }
   .kpi-grid { gap: 8px !important; }
   .panel-box { border-radius: 8px !important; }
 }
