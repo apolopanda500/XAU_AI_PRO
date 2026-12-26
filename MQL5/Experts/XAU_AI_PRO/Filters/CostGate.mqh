@@ -336,8 +336,24 @@ bool CostGateCheck(const string symbol,
    bool bloqueiaRisco = (MaxCostPctOfRisk > 0.0 && riscoUsd > 0.0 && pctRisco > MaxCostPctOfRisk);
    bool bloqueiaEV    = (ev < evMin);
 
-   // Com EV medido a decisao e o EV; sem EV a percentagem continua a decidir.
-   bool bloqueia = (usaEV ? bloqueiaEV : (bloqueiaAlvo || bloqueiaRisco));
+   // v1.2.360 (26/12/2026) - O EV NAO PODE SUSPENDER OS TECTOS PERCENTUAIS.
+   // MEDIDO em 26/12/2026 na conta 1302510369, com o terminal vivo: BTCUSD com
+   // spread de 30.00 USD (3000 pts, lido em get_marketwatch_symbols) contra
+   // alvo de 8000 pts, isto e custo de 37.5% do alvo, PASSOU num
+   // MaxCostPctOfTarget=20. A causa estava nesta linha:
+   //     bloqueia = (usaEV ? bloqueiaEV : (bloqueiaAlvo || bloqueiaRisco));
+   // Com EnableCostEVGate=true e MinCostEVUsd=0 (o default vivo nas tres
+   // instancias) `usaEV` e verdadeiro sempre que a probabilidade e medivel, e
+   // nesse ramo os DOIS tectos configurados pelo operador nunca eram lidos -
+   // ficavam reduzidos a `ev < 0`, uma conta que o proprio EA alimenta com a
+   // probabilidade que ele mesmo estima. O portao media uma coisa e dizia
+   // outra: a percentagem aparecia no journal, mas nao decidia.
+   //
+   // Direcao UNICA do patch: o EV ACRESCENTA um veto e nunca substitui os
+   // outros. A entrada so passa se passar nos tres. Nada e afrouxado - so
+   // transforma entrada aceita em recusada, e apenas quando o custo ja excedia
+   // o tecto escrito pelo operador.
+   bool bloqueia = (bloqueiaAlvo || bloqueiaRisco || (usaEV && bloqueiaEV));
 
    string evTxt = (evMedido
                    ? StringFormat("EV=%.3f US$ (p=%.3f, alvo %.2f, risco %.2f, custo %.2f)",
@@ -348,7 +364,7 @@ bool CostGateCheck(const string symbol,
    {
       double alvoMin = CostMinViableTargetPoints(symbol, volume);
 
-      if(usaEV)
+      if(usaEV && bloqueiaEV && !bloqueiaAlvo && !bloqueiaRisco)
          reason = StringFormat("EV %.3f US$ < minimo %.3f US$ | %s | custo %.2f US$ = %.1f%% do alvo (%.2f US$)",
                                ev, evMin, evTxt, custo, pctAlvo, alvoUsd);
       else
@@ -365,9 +381,22 @@ bool CostGateCheck(const string symbol,
       // v1.2.54 (31/10/2026) - P1.31: este bloqueio e reavaliado a cada passagem
       // e o texto muda a cada tick (custo, percentagem e alvo sao numeros), logo
       // nao pode ser chave de portao. A chave passa a ser o MODO de bloqueio.
-      string modoBloq = (usaEV ? "EV"
-                              : (bloqueiaAlvo && bloqueiaRisco ? "ALVO+RISCO"
-                                                               : (bloqueiaRisco ? "RISCO" : "ALVO")));
+      // v1.2.360: o modo passa a nomear TODOS os tectos que reprovaram, e nao
+      // apenas o primeiro encontrado - ler "ALVO" quando o custo tambem
+      // estourou o RISCO escondia metade do motivo.
+      string modoBloq = "";
+
+      if(bloqueiaAlvo)
+         modoBloq += "ALVO";
+
+      if(bloqueiaRisco)
+         modoBloq += (modoBloq == "" ? "" : "+") + "RISCO";
+
+      if(usaEV && bloqueiaEV)
+         modoBloq += (modoBloq == "" ? "" : "+") + "EV";
+
+      if(modoBloq == "")
+         modoBloq = "CUSTO";
 
       if(DiagGateAllow(symbol, "COST_BLOCK", modoBloq, 14400))
          Print("[COST] BLOQUEADO | ", symbol, " | ", reason,

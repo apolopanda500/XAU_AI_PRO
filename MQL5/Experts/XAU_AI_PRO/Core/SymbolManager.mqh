@@ -369,6 +369,24 @@ bool InitSymbolManager()
    int    excluidos      = 0;
    string listaExcluidos = "";
 
+   // v1.2.360 (26/12/2026) - R31: O UNIVERSO VISITAVA SIMBOLO QUE A ALLOWLIST
+   // JA RECUSA. MEDIDO em 23/12/2026 no journal da conta 1302510369, grafico
+   // GOLD: dez linhas "[RISK] SIMBOLO FORA DA LISTA | XRPUSD |
+   // permitidos=BTCUSD,ETHUSD | nenhuma ordem enviada" entre 16:14:14 e
+   // 23:00:14 - cada uma o fim de uma visita do scanner a um simbolo que o
+   // ExecutionEngine recusa sempre, e uma delas com GOLD. Visita que nao pode
+   // virar ordem gasta tick, ATR, ADX e leitura de sinal para terminar em
+   // recusa, e ainda enche o journal. O universo passa a ser filtrado pela
+   // MESMA funcao que decide a execucao (SymbolAllowedToTrade), e o numero
+   // sai na linha [SYMS] para a divergencia nunca mais ficar muda.
+   // DIRECAO: SO RESTRINGE o que e VISITADO. Nenhum limite, lote, alvo,
+   // SL/TP, spread, RR, piso/confianca de IA, EdgeGate, MTF, allowlist ou
+   // regra de entrada/saida foi tocado - a execucao continua a recusar
+   // exactamente o mesmo que antes, e o simbolo do grafico continua a entrar
+   // na lista para a instancia poder relatar o proprio estado.
+   int    foraAllowlist      = 0;
+   string listaForaAllowlist = "";
+
    for(int i = 0; i < count; i++)
    {
       string symbol = ResolveBrokerSymbol(temp[i]);
@@ -382,6 +400,17 @@ bool InitSymbolManager()
             listaExcluidos += ",";
          listaExcluidos += symbol;
          excluidos++;
+         continue;
+      }
+
+      // v1.2.360: simbolo que a allowlist recusa nao e visitado (custo sem
+      // desfecho: o ExecutionEngine recusaria a ordem no fim da visita).
+      if(!SymbolAllowedToTrade(symbol))
+      {
+         if(listaForaAllowlist != "")
+            listaForaAllowlist += ",";
+         listaForaAllowlist += symbol;
+         foraAllowlist++;
          continue;
       }
 
@@ -431,6 +460,15 @@ bool InitSymbolManager()
                listaExcluidos += ",";
             listaExcluidos += mwSymbol;
             excluidos++;
+            continue;
+         }
+
+         if(!SymbolAllowedToTrade(mwSymbol))
+         {
+            if(listaForaAllowlist != "")
+               listaForaAllowlist += ",";
+            listaForaAllowlist += mwSymbol;
+            foraAllowlist++;
             continue;
          }
 
@@ -486,7 +524,7 @@ bool InitSymbolManager()
    if(AccountLogGatePodeImprimir("syms_universo", 86400))
       Print("[SYMS] UNIVERSO | marketwatch=", totalMW, " | deSymbols=", count,
             " | adicionadosDoMarketWatch=", mwAdicionados,
-            " | excluidos=", excluidos, (listaExcluidos != "" ? (" (" + listaExcluidos + ")") : ""),
+            " | foraAllowlist=", foraAllowlist, (listaForaAllowlist != "" ? (" (" + listaForaAllowlist + ")") : ""), " | excluidos=", excluidos, (listaExcluidos != "" ? (" (" + listaExcluidos + ")") : ""),
             " | grafico=", selfResolved, (graficoAdicionado ? " (adicionado)" : ""),
             " | ativos=", ArraySize(ActiveSymbols), " | origem=",
             (SymbolsFromMarketWatch ? "Symbols+MarketWatch+grafico" : "Symbols+grafico"));

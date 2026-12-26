@@ -80,7 +80,7 @@ static bool   evInitialized = false;
 // porque este literal e local e ficou para tras no bump anterior. A linha
 // SYSTEM_START e a que rotula o build no ficheiro que o Python agrega: com
 // ela atrasada, a agregacao do dia atribui os eventos ao build antigo.
-#define EV_VERSION_STRING "1.2.359"
+#define EV_VERSION_STRING "1.2.360"
 
 // F4: estatisticas locais de escrita desta instancia
 int g_ev_written = 0;      // total de eventos gravados (esta instancia)

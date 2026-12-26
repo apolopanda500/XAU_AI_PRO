@@ -602,6 +602,17 @@ input double EffectiveRiskWarnFactor = 1.5;
 // 0 = desliga. Ver a nota completa em ExecuteTrade (bloco SEM STOP).
 input double SpreadVsEmergencyRMaxPct = 50.0;  // spread maximo em % do stop do vigia sem stop
 
+// v1.2.360 (26/12/2026) - PISO DE SL EM MULTIPLOS DO SPREAD.
+// O guarda R10 recusava so quando o spread corrente era MAIOR OU IGUAL ao SL,
+// isto e um piso de 1,00x. MEDIDO em 26/12/2026 na conta 1302510369: BTCUSD
+// com spread de 30.00 USD (3000 pontos, lido do terminal) e SL de 3200 a 3600
+// pontos dava 1,07x a 1,20x - o stop ficava dentro do ruido bid/ask e o preco
+// nem precisava de ir contra: a oscilacao normal do spread fechava a posicao.
+// Os oito trades desse cluster (19 e 20/12) fecharam TODOS em stop.
+// Default 2.0: o SL precisa de valer o dobro do spread para a entrada existir.
+// 1.0 devolve exactamente o comportamento anterior, sem recompilar nada.
+input double MinSlSpreadMultiplier = 2.0;  // piso do SL em multiplos do spread (1.0 = so o guarda R10)
+
 bool ExecuteTrade(string symbol,int signal)
 {
    if(symbol=="")
@@ -1536,12 +1547,20 @@ bool ExecuteTrade(string symbol,int signal)
       double spreadSlPts = ((askSlGate > bidSlGate && bidSlGate > 0.0)
                             ? (askSlGate - bidSlGate) / point : 0.0);
 
-      if(spreadSlPts > 0.0 && spreadSlPts >= slPontos)
+      // v1.2.360 (26/12/2026): o piso deixa de ser 1,00x o spread e passa a ser
+      // `MinSlSpreadMultiplier` x spread. A direcao e unica - so transforma
+      // entrada aceita em recusada, e nunca alarga o SL nem mexe no lote (o
+      // risco ja dimensionado continua o mesmo; o que muda e que a entrada que
+      // nasceria morta nao chega a existir).
+      double multiplicadorPiso = (MinSlSpreadMultiplier > 0.0 ? MinSlSpreadMultiplier : 1.0);
+      double pisoSlPts         = spreadSlPts * multiplicadorPiso;
+
+      if(spreadSlPts > 0.0 && pisoSlPts >= slPontos)
         {
          if(DiagGateAllow(symbol, "SL_DENTRO_DO_SPREAD",
-                          DoubleToString(spreadSlPts, 0), 3600))
-            PrintFormat("[RISK] ENTRADA RECUSADA | %s | spread %.0f pts >= SL %.0f pts | o SL nasceria DENTRO do spread e o servidor recusa com Invalid stops | alargar o SL mudaria o risco ja dimensionado (lote %.3f) | cruzar o spread custa %.2f USD por lote", 
-                        symbol, spreadSlPts, slPontos, lot,
+                          DoubleToString(multiplicadorPiso, 1), 3600))
+            PrintFormat("[RISK] ENTRADA RECUSADA | %s | SL %.0f pts < piso %.0f pts (%.1fx o spread de %.0f pts) | o stop nasceria dentro do ruido bid/ask e o preco nao precisaria de ir contra | alargar o SL mudaria o risco ja dimensionado (lote %.3f) | cruzar o spread custa %.2f USD por lote", 
+                        symbol, slPontos, pisoSlPts, multiplicadorPiso, spreadSlPts, lot,
                         ((spreadSlPts * point) > 0.0
                          ? (spreadSlPts * point) * SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_VALUE) / (SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE) > 0.0 ? SymbolInfoDouble(symbol, SYMBOL_TRADE_TICK_SIZE) : point)
                          : 0.0));
