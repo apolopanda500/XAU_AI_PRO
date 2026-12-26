@@ -16,7 +16,7 @@
 */
 import '../theme/indicadores.css';
 
-export type IndicadorId = 'ema' | 'sma' | 'bollinger' | 'vwap' | 'rsi' | 'macd' | 'stoch';
+export type IndicadorId = 'ema' | 'sma' | 'bollinger' | 'vwap' | 'vwapBands' | 'liquidityRadar' | 'rsi' | 'macd' | 'stoch';
 
 export type EstadoIndicadores = Record<IndicadorId, boolean>;
 
@@ -51,6 +51,18 @@ const ITENS: Item[] = [
     nome: 'VWAP',
     params: 'volume',
     mede: 'preço médio ponderado pelo volume, no gráfico',
+  },
+  {
+    id: 'vwapBands',
+    nome: 'VWAP ±σ',
+    params: '±1σ / ±2σ',
+    mede: 'bandas institucionais de desvio padrão da VWAP, no gráfico',
+  },
+  {
+    id: 'liquidityRadar',
+    nome: 'Radar Liquidez',
+    params: 'POC + stops',
+    mede: 'POC de volume e zonas de varredura de liquidez, no gráfico',
   },
   {
     id: 'rsi',

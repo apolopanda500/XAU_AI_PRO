@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GraficoIndicador } from './GraficoIndicador';
 import { bollingerValores, smaValores, vwapValores } from '../../lib/indicadores';
+import { computeVwapBands, detectLiquidityRadarZones } from '../../utils/institutionalIndicators';
 import MenuGrafico, { type AcaoDoMenu } from './MenuGrafico';
 import PainelIndicadores, { type IndicadorId } from '../PainelIndicadores';
 import '../../theme/market.css';
@@ -196,6 +197,8 @@ export type EstadoGrafico = {
   sma?: boolean;
   bollinger?: boolean;
   vwap?: boolean;
+  vwapBands?: boolean;
+  liquidityRadar?: boolean;
 };
 
 export function emaValores(fechamentos: number[], periodo: number): Array<number | null> {
@@ -809,7 +812,7 @@ export default function PriceChart({
     estado proprio porque nao vem do pai (nao ha prop para eles) e sao
     recalculados dos candles EXIBIDOS, como os demais.
   */
-  const [extras, setExtras] = useState({ sma: false, bollinger: false, vwap: false });
+  const [extras, setExtras] = useState({ sma: false, bollinger: false, vwap: false, vwapBands: false, liquidityRadar: false });
   /*
     TELA CHEIA (23/10/2026)
     -----------------------
@@ -2036,27 +2039,16 @@ useEffect(() => {
       calcular nao e zero, e ligar os pontos por cima inventaria valor.
     */
     const fechasOverlay = displayCandles.map((c) => c.close);
-    const desenharOverlay = (
+    const desenharPontos = (
       id: string,
       cor: string,
-      valores: Array<number | null>,
+      pontos: Array<{ time: UTCTimestamp; value: number }>,
       largura: 1 | 2 = 1,
     ) => {
-      const pontos = displayCandles
-        .map((c, i) =>
-          valores[i] === null || valores[i] === undefined
-            ? null
-            : { time: c.time as UTCTimestamp, value: valores[i] as number },
-        )
-        .filter((ponto): ponto is { time: UTCTimestamp; value: number } => ponto !== null);
       const existente = overlaysRef.current[id];
       if (!pontos.length) {
         if (existente) {
-          try {
-            chartRef.current?.removeSeries(existente);
-          } catch {
-            /* ja removida */
-          }
+          try { chartRef.current?.removeSeries(existente); } catch { /* ja removida */ }
           delete overlaysRef.current[id];
         }
         return;
@@ -2076,6 +2068,21 @@ useEffect(() => {
       serie.setData(pontos);
       overlaysRef.current[id] = serie;
     };
+    const desenharOverlay = (
+      id: string,
+      cor: string,
+      valores: Array<number | null>,
+      largura: 1 | 2 = 1,
+    ) => {
+      const pontos = displayCandles
+        .map((c, i) =>
+          valores[i] === null || valores[i] === undefined
+            ? null
+            : { time: c.time as UTCTimestamp, value: valores[i] as number },
+        )
+        .filter((ponto): ponto is { time: UTCTimestamp; value: number } => ponto !== null);
+      desenharPontos(id, cor, pontos, largura);
+    };
     const boll = bollingerValores(fechasOverlay, 20, 2);
     if (extras.sma) desenharOverlay('sma20', '#3b82f6', smaValores(fechasOverlay, 20));
     if (extras.bollinger) {
@@ -2084,6 +2091,26 @@ useEffect(() => {
       desenharOverlay('boll-med', '#a78bfa', boll.media);
     }
     if (extras.vwap) desenharOverlay('vwap', '#f59e0b', vwapValores(displayCandles));
+    if (extras.vwapBands) {
+      const bandas = computeVwapBands(displayCandles as any);
+      const toPts = (key: 'upper1'|'lower1'|'upper2'|'lower2') => bandas
+        .map((b: any) => (Number.isFinite(b[key]) ? { time: b.time as UTCTimestamp, value: b[key] as number } : null))
+        .filter((p: any): p is { time: UTCTimestamp; value: number } => p !== null);
+      desenharPontos('vwap-u1', 'rgba(245,158,11,.45)', toPts('upper1'), 1);
+      desenharPontos('vwap-l1', 'rgba(245,158,11,.45)', toPts('lower1'), 1);
+      desenharPontos('vwap-u2', 'rgba(245,158,11,.25)', toPts('upper2'), 1);
+      desenharPontos('vwap-l2', 'rgba(245,158,11,.25)', toPts('lower2'), 1);
+    }
+    if (extras.liquidityRadar) {
+      const dig = displayCandles.length ? Math.max(2, ((String(displayCandles[0].close).split('.')[1] || '').length || 2)) : 2;
+      const zonas = detectLiquidityRadarZones(displayCandles as any, dig);
+      const tempos = displayCandles.map((c) => ({ time: (c.time as UTCTimestamp) }));
+      zonas.forEach((z, i) => {
+        const cor = z.type === 'POC_VOLUME' ? '#22d3ee' : z.type === 'RESISTANCE_LIQUIDITY' ? '#ef4444' : '#22c55e';
+        const pts = tempos.map((t) => ({ time: t.time, value: z.priceLevel }));
+        desenharPontos(`liq-${i}-${z.type}`, cor, pts, z.type === 'POC_VOLUME' ? 2 : 1);
+      });
+    }
     for (const id of Object.keys(overlaysRef.current)) {
       if (id.startsWith('sma20') && !extras.sma) {
         try { chartRef.current?.removeSeries(overlaysRef.current[id]); } catch { /* ja removida */ }
@@ -2094,6 +2121,14 @@ useEffect(() => {
         delete overlaysRef.current[id];
       }
       if (id === 'vwap' && !extras.vwap) {
+        try { chartRef.current?.removeSeries(overlaysRef.current[id]); } catch { /* ja removida */ }
+        delete overlaysRef.current[id];
+      }
+      if (id.startsWith('vwap-') && !extras.vwapBands) {
+        try { chartRef.current?.removeSeries(overlaysRef.current[id]); } catch { /* ja removida */ }
+        delete overlaysRef.current[id];
+      }
+      if (id.startsWith('liq-') && !extras.liquidityRadar) {
         try { chartRef.current?.removeSeries(overlaysRef.current[id]); } catch { /* ja removida */ }
         delete overlaysRef.current[id];
       }
@@ -2636,6 +2671,8 @@ useEffect(() => {
                 sma: Boolean(novo.atual.sma),
                 bollinger: Boolean(novo.atual.bollinger),
                 vwap: Boolean(novo.atual.vwap),
+                vwapBands: Boolean(novo.atual.vwapBands),
+                liquidityRadar: Boolean(novo.atual.liquidityRadar),
               });
               onIndicadoresChange?.(novo.atual);
               setPassos(novo.passos.length);
@@ -2666,6 +2703,8 @@ useEffect(() => {
                 sma: Boolean(novo.atual.sma),
                 bollinger: Boolean(novo.atual.bollinger),
                 vwap: Boolean(novo.atual.vwap),
+                vwapBands: Boolean(novo.atual.vwapBands),
+                liquidityRadar: Boolean(novo.atual.liquidityRadar),
               });
               onIndicadoresChange?.(novo.atual);
               setPassos(novo.passos.length);
@@ -2699,6 +2738,8 @@ useEffect(() => {
             sma: extras.sma,
             bollinger: extras.bollinger,
             vwap: extras.vwap,
+            vwapBands: extras.vwapBands,
+            liquidityRadar: extras.liquidityRadar,
             rsi: rsiExterno,
             macd: macdExterno,
             stoch: stochExterno,
@@ -2720,11 +2761,13 @@ useEffect(() => {
               setStoch(!stochExterno);
               return;
             }
-            const proximo = { ...extras, [id]: !extras[id] };
+            const chave = id as keyof typeof extras;
+            const proximo = { ...extras, [chave]: !extras[chave] };
             setExtras(proximo);
             // Entra no desfazer: um indicador que liga e nao desliga no
             // "desfazer" e controle que mente.
-            const rotulo = id === 'sma' ? 'SMA 20' : id === 'bollinger' ? 'Bollinger' : 'VWAP';
+            const rotulos: Record<string, string> = { sma: 'SMA 20', bollinger: 'Bollinger', vwap: 'VWAP', vwapBands: 'VWAP ±σ', liquidityRadar: 'Radar Liquidez' };
+            const rotulo = rotulos[id] ?? id;
             registrarPasso(
               {
                 tipo: tipoGrafico,
@@ -2734,7 +2777,7 @@ useEffect(() => {
                 ema: emaExterno,
                 ...proximo,
               },
-              proximo[id] ? `ligar ${rotulo}` : `desligar ${rotulo}`,
+              proximo[chave] ? `ligar ${rotulo}` : `desligar ${rotulo}`,
             );
           }}
         />

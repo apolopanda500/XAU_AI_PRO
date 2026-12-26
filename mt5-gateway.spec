@@ -190,6 +190,7 @@ a = Analysis(
         'backend.mt5_bridge',
         'backend.copilot',
         'backend.copilot_data',
+        'backend.copilot_executor',
         'backend.backtest',
         'backend.broker_registry',
         'backend.asset_registry',
