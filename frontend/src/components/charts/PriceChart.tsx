@@ -2971,7 +2971,7 @@ useEffect(() => {
         <details className="market-chart-data">
           <summary>Ver dados em tabela</summary>
           <div
-            className="table-scroll market-focus-scroll"
+            className="table-scroll table-scroll-wrapper market-focus-scroll"
             role="region"
             aria-label="Candles em formato tabular"
             tabIndex={0}

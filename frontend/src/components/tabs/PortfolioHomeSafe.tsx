@@ -162,7 +162,7 @@ export default function PortfolioHomeSafe() {
       </div>
       <div className="card compact-card">
         <h2>Contas e carteiras</h2>
-        <div className="table-scroll">
+        <div className="table-scroll table-scroll-wrapper">
           <table className="tbl compact-table">
             <thead>
               <tr>

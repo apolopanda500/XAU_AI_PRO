@@ -1,49 +1,72 @@
 /* ==========================================================================
-   MOBILE CLEAN SLATE 10/10 — TABELAS, LINHAS, ESPAÇOS E BOTÕES PERFEITOS
+   MOBILE CLEAN SLATE 10/10 — TABELAS, LINHAS, ESPAÇOS E BOTÕES CONFORTÁVEIS
+   (26/12/2026) — carregada por ÚLTIMO em `main.tsx`.
+
+   POR QUE EXISTE
+   --------------
+   MEDIDO: `mobile_fit_10_10.css` impunha 28px de altura em botão e em célula
+   (`height/min-height/max-height: 28px !important`) e `design_system_10_10.css`
+   impunha 30px — as duas com `!important`, no mesmo breakpoint. Quem perdia era
+   o rótulo do botão, esmagado, e o texto da tabela, quebrado no meio da palavra
+   por `overflow-wrap: anywhere` + `word-break: break-word`.
+
+   As regras conflitantes foram APAGADAS na origem (ver o comentário dentro de
+   cada folha antiga). Esta folha fixa o que sobrou:
+
+     1. botão com `min-height: 36px` e `height: auto` (rótulo inteiro);
+     2. espaçamento de 12px entre blocos;
+     3. linha de configuração/conta em COLUNA ÚNICA;
+     4. tabela com `white-space: nowrap` DENTRO de `.table-scroll-wrapper`
+        (a rolagem fica na caixa, nunca na célula).
+
+   O QUE ESTA FOLHA NÃO FAZ
+   ------------------------
+   NÃO define cor de fundo nem cor de texto. O app tem cinco temas
+   (dark, light, btc_dark, violet_dark, xau_dark): uma folha carregada por
+   último com `background: #050810 !important` apagaria o tema claro inteiro no
+   celular — seria a guerra de CSS de novo, com outro culpado. Aqui só entra
+   geometria: altura, espaçamento, alinhamento e quebra de linha.
    ========================================================================== */
 
 @media (max-width: 768px) {
-  /* 1. Base limpa — sem esmagamento */
+  /* 1. Escala de leitura — nada esmagado */
   html, body {
     font-size: 13px !important;
     line-height: 1.45 !important;
-    background: #050810 !important;
-    color: #f8fafc !important;
     overflow-x: hidden !important;
   }
 
   .content, main {
-    padding: 12px 10px 80px 10px !important;
     display: flex !important;
     flex-direction: column !important;
     gap: 12px !important;
+    padding: 12px 10px 80px 10px !important;
+    overflow-x: hidden !important;
   }
 
-  /* 2. Cards e blocos com respiro e linhas nítidas */
+  /* 2. Cards e blocos com respiro (cor vem do tema) */
   .panel-box, .card-surface, section {
     width: 100% !important;
     max-width: 100% !important;
+    min-width: 0 !important;
     padding: 12px !important;
     margin: 0 !important;
     border-radius: 12px !important;
-    background: #0b1120 !important;
-    border: 1px solid rgba(148, 163, 184, 0.18) !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
     word-break: normal !important;
     overflow-wrap: break-word !important;
   }
 
-  /* 3. Formulário/Configuração em 1 coluna no mobile */
-  .setting-row, .account-row, .form-row {
+  /* 3. Formulário/Configuração em UMA coluna no celular */
+  .setting-row, .account-row, .form-row, .cfg-row, .info-row {
     display: flex !important;
     flex-direction: column !important;
     align-items: stretch !important;
     gap: 6px !important;
     padding: 8px 0 !important;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.1) !important;
+    min-width: 0 !important;
   }
-  .setting-row:last-child, .account-row:last-child { border-bottom: none !important; }
 
   /* 4. Grade KPI: 2 colunas equilibradas */
   .kpi-grid {
@@ -52,7 +75,9 @@
     gap: 8px !important;
   }
 
-  /* 5. Botões com altura confortável (36px), texto inteiro */
+  /* 5. BOTÕES: 36px confortáveis, rótulo inteiro.
+     `height: auto` impede o rótulo de duas linhas de ser cortado pela altura
+     fixa antiga; `max-height: none` desfaz o teto de 28/30px que sobrava. */
   button:not(.mobile-bottom-nav button):not(.mobile-subnav-bar button):not([aria-label*="janela"]) {
     display: inline-flex !important;
     align-items: center !important;
@@ -86,22 +111,30 @@
     border-radius: 8px !important;
   }
 
-  /* 6. TABELAS DE TODAS AS PÁGINAS — fim das letras quebradas */
-  .table-scroll-wrapper, .table-wrap, table {
-    width: 100% !important;
-  }
-  .table-scroll-wrapper, .table-wrap {
+  /* 6. TABELAS DE TODAS AS PÁGINAS — fim das letras quebradas.
+     A rolagem horizontal mora na CAIXA (`.table-scroll-wrapper`, `.table-wrap`,
+     `.table-scroll`), nunca na célula. `min-width: 0` na tabela devolve o
+     controle do encaixe às folhas de leitura móvel; `nowrap` na célula
+     preserva a linha inteira. */
+  .table-scroll-wrapper,
+  .table-wrap,
+  .table-scroll {
     display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch !important;
-    border: 1px solid rgba(148, 163, 184, 0.16) !important;
-    border-radius: 8px !important;
   }
-  table { border-collapse: collapse !important; min-width: 100% !important; }
+
+  .table-scroll-wrapper table,
+  .table-wrap table,
+  .table-scroll table {
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+  }
 
   thead th {
-    background: #0f172a !important;
-    color: #94a3b8 !important;
     font-size: 11px !important;
     font-weight: 700 !important;
     text-transform: uppercase !important;
@@ -110,18 +143,14 @@
     height: auto !important;
     white-space: nowrap !important;
     word-break: normal !important;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.22) !important;
   }
 
   tbody td {
     padding: 10px 12px !important;
     height: auto !important;
     font-size: 12px !important;
-    color: #e2e8f0 !important;
     white-space: nowrap !important;
     word-break: normal !important;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.1) !important;
     vertical-align: middle !important;
   }
-  tbody tr:nth-child(even) { background: rgba(15, 23, 42, 0.45) !important; }
 }
