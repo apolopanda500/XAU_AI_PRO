@@ -1,0 +1,37 @@
+Copilot
+● Online
+COPILOT IDE
+● Pollinations-Coder (Grátis) · Contexto: 0% (0/128000) · main
+● Pronto • Auditoria ativa • Guardas ativas
+● Principal
++
+OUTPUT
+LOGS
+ARQUIVOS
+⚡ Sessão 'Principal' iniciada.
+[15:05:43] $ clima Campo Grande RJ
+[CLIMA] Open-Meteo · Rio de Janeiro · RJ: [API] Clima agora · Rio de Janeiro · RJ
+🌡️ 28°C (19–30°C) · Parcialmente nublado ⛅
+☔ Leve guarda-chuva (chuva 94%).
+Analisar
+Tendência
+SL/TP
+/sys
+/models
+Ajuda
+Clima
+→ Analisar BTC
+→ Clima RJ
+→ Salvar Progresso
+Comando ou prompt... ex: analise mercado, /help, /models
+Run
+Mascote
+Copiar
+Limpar
+GUARDAS
+Comando explícito para ações sensíveis. Ordens só no fluxo autorizado/auditável. Sem remoção de guardas de risco. Sem ocultar atividade. Sem falsificar histórico.
+Núcleo
+Arena
+Terminal
+Mercado
+Ajustes

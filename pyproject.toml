@@ -20,7 +20,10 @@ dependencies = [
     "scikit-learn>=1.4",
     "scipy>=1.11",
     "xgboost>=2.0",
-    "lightgbm>=4.0",
+    # lightgbm removido em 2026-12-25: nenhum .py do repositorio importa a
+    # biblioteca (o catalogo so exibe o rotulo "LGBMClassifier"), e a 4.7.0,
+    # ultima publicada, segue vulneravel a CVE-2026-92786 / GHSA-fhjh-xqqj-cjf5
+    # sem versao corrigida. Ver Docs/SEGURANCA_DEPENDABOT_20261225.md.
     "catboost>=1.2",
     "matplotlib>=3.8",
     "plotly>=5.20",
@@ -49,7 +52,8 @@ numpy = ">=1.26"
 scikit-learn = ">=1.4"
 scipy = ">=1.11"
 xgboost = ">=2.0"
-lightgbm = ">=4.0"
+# lightgbm removido em 2026-12-25 (sem import no codigo; CVE-2026-92786 sem
+# versao corrigida publicada).
 catboost = ">=1.2"
 matplotlib = ">=3.8"
 plotly = ">=5.20"

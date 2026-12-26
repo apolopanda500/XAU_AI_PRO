@@ -47,7 +47,7 @@ O QUE ESTE MODULO NAO FAZ
    com ela; mudar a lista global quebraria a inferencia ao vivo. O v3 e
    OPT-IN e convive com o v2.
  - Nao escreve a predicao sozinho. `montar_prediction_v3` monta o JSON que o
-   EA le (`Data\prediction_<SYMBOL>.json`), mas quem escreve e
+   EA le (`Data\\prediction_<SYMBOL>.json`), mas quem escreve e
    `scripts/treinar_ia.py --escrever-prediction`. O caminho gateway/in-processo
    continua no contrato de 25 features do v2: migrar gateway + registry para o
    v3 e trabalho coordenado, nao efeito colateral de treinar.

@@ -17,6 +17,8 @@ import RobotTabs from './components/RobotTabs';
 import HistoryTab from './components/tabs/HistoryTab';
 import SystemHealth from './components/SystemHealthOnly';
 import { DeveloperAndBrandCard } from './components/DeveloperAndBrandCard';
+import { CommandTerminalTab } from './components/CommandTerminalTab';
+import { SecurityVaultPanel } from './components/SecurityVaultPanel';
 import MobileBottomNav from './components/MobileBottomNav';
 import SettingsCore from './components/SettingsCore';
 import ExitAppButton from './components/ExitAppButton';
@@ -44,6 +46,8 @@ function renderActiveTab(tab: TabType): ReactNode {
         <>
           <DeveloperAndBrandCard />
           <SystemHealth />
+          <SecurityVaultPanel />
+          <CommandTerminalTab activeSymbol={useAppStore.getState().selectedSymbol || ''} activeTimeframe={''} />
         </>
       );
     case 'settings':

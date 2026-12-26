@@ -1,0 +1,84 @@
+{
+  "mcpVersion": "1.0",
+  "systemName": "Copilot Ultra 3D System v4.0 Quantum & Multimodal",
+  "targetDevice": "R9XY1016R6V",
+  "packageName": "com.seuprojeto.copilot",
+  "capabilities": {
+    "autonomousDiscovery": true,
+    "chaosEngineering": true,
+    "visualAuditViaScreencap": true,
+    "uiHierarchyDump": true
+  },
+  "testBatteries": [
+    {
+      "id": "BAT_01_BOOT_OVERLAY_3D",
+      "category": "Core & 3D Filament",
+      "description": "Valida permissões críticas, inicialização do serviço 24/7 e renderização do corpo_completo.glb.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_01",
+      "expectedArtifacts": ["evidencias_mcp/bat01_overlay.png", "evidencias_mcp/bat01_ui.xml"]
+    },
+    {
+      "id": "BAT_02_SECRET_ULTRA_8TAPS",
+      "category": "Easter Egg & Shaders",
+      "description": "Dispara 8 toques temporizados (1.4s) no canto inferior esquerdo e audita transição para Ultra_SECRET.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_02",
+      "expectedArtifacts": ["evidencias_mcp/bat02_ultra.png"]
+    },
+    {
+      "id": "BAT_03_THERMAL_BATTERY_CHAOS",
+      "category": "AdaptiveThermalGovernor",
+      "description": "Simula queda de bateria (85% -> 35% -> 12%) e aquecimento (43.5°C) para validar escalonamento 60->30->15 FPS.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_03",
+      "expectedArtifacts": ["evidencias_mcp/bat03_thermal.png"]
+    },
+    {
+      "id": "BAT_04_NETWORK_FLAPPING_LLM",
+      "category": "HybridBrainEngine & Offline LLM",
+      "description": "Alterna rapidamente Online -> Modo Avião -> Online para testar fila de sincronização e LLM local MediaPipe.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_04",
+      "expectedArtifacts": ["evidencias_mcp/bat04_offline.png"]
+    },
+    {
+      "id": "BAT_05_DEEP_DOZE_SURVIVAL",
+      "category": "Supervisor24h & AutopilotEngine",
+      "description": "Força Deep Doze Mode e restrição de segundo plano para confirmar Auto-Revive do serviço.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_05",
+      "expectedArtifacts": ["evidencias_mcp/bat05_services.txt"]
+    },
+    {
+      "id": "BAT_06_SCREEN_VISION_OCR",
+      "category": "ScreenVisionAnalyzer (ML Kit)",
+      "description": "Abre aplicativo externo com textos/números e aciona leitura óptica local do mascote.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_06",
+      "expectedArtifacts": ["evidencias_mcp/bat06_vision.png"]
+    },
+    {
+      "id": "BAT_07_MIDNIGHT_RESET_SP",
+      "category": "MissionEngine & CicloVida",
+      "description": "Avança o relógio do sistema para 23:59:50 (America/Sao_Paulo) e valida reset automático às 00:00.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_07",
+      "expectedArtifacts": ["evidencias_mcp/bat07_midnight.png"]
+    },
+    {
+      "id": "BAT_08_AUDIO_FOCUS_FREE_MODE",
+      "category": "SmartAudioCopilotEngine",
+      "description": "Simula mídia tocando em segundo plano e verifica se o Modo Livre respeita o áudio externo.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_08",
+      "expectedArtifacts": ["evidencias_mcp/bat08_audio.txt"]
+    },
+    {
+      "id": "BAT_09_MEMORY_PRESSURE_STRESS",
+      "category": "Stability & Filament GC",
+      "description": "Envia trim-memory CRITICAL para testar resistência contra Low-Memory Killer sem vazamento 3D.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_09",
+      "expectedArtifacts": ["evidencias_mcp/bat09_meminfo.txt"]
+    },
+    {
+      "id": "BAT_10_TOUCH_PASSTHROUGH_AUDIT",
+      "category": "MascotOverlayService",
+      "description": "Dispara gestos de arraste no mascote e cliques fora dele para garantir que não bloqueia apps de fundo.",
+      "command": "./scripts/run_mcp_batteries.sh BAT_10",
+      "expectedArtifacts": ["evidencias_mcp/bat10_passthrough.png"]
+    }
+  ]
+}

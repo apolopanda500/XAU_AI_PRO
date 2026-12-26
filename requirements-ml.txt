@@ -11,7 +11,9 @@ scikit-learn
 scipy
 joblib
 xgboost
-lightgbm
+# lightgbm removido em 2026-12-25: nenhum modulo importa lightgbm e a 4.7.0
+# (ultima publicada) continua vulneravel a CVE-2026-92786, sem versao corrigida.
+# Ver Docs/SEGURANCA_DEPENDABOT_20261225.md.
 catboost
 
 # Visualization

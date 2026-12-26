@@ -1,0 +1,137 @@
+name: Build Android Mascot APK & Validate Hub
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate-hub-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias do Hub e validar importacao
+        run: |
+          pip install -r nuvem_mcp_hub/requirements.txt -r nuvem_mcp_hub/requirements-heavy.txt
+          python -c "import sys; sys.path.append('nuvem_mcp_hub'); import cloud_copilot_hub; print('HUB OK')"
+
+      - name: Rodar validadores Python do projeto (dicionarios / baterias de texto)
+        run: |
+          python scripts/validar_dicionarios.py
+
+  build-android-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: ./android-mascot-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Decodificar keystore (se configurado nos Secrets)
+        shell: bash
+        run: |
+          if [ -n "${{ secrets.RELEASE_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.RELEASE_KEYSTORE_B64 }}" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "keystore_ok=true" >> "$GITHUB_ENV"
+            echo "HC_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Keystore decodificado (Release oficial)."
+          else
+            echo "keystore_ok=false" >> "$GITHUB_ENV"
+            echo "Secrets de keystore ausentes - build Release usa o keystore debug como fallback."
+          fi
+
+      - name: Rodar testes unitarios JVM (Robolectric + JUnit)
+        shell: bash
+        run: gradle testReleaseUnitTest
+
+      - name: Compilar APK Release
+        shell: bash
+        env:
+          HC_KEYSTORE_PATH: ${{ env.HC_KEYSTORE_PATH }}
+          HC_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          HC_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          HC_CLOUD_HUB_TOKEN: ${{ secrets.CLOUD_HUB_TOKEN }}
+        run: gradle assembleRelease
+
+      - name: Publicar APK Release para download
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Copilot-Mascot-3D-Release
+          path: android-mascot-app/app/build/outputs/apk/release/app-release*.apk
+          retention-days: 1
+
+      - name: Preparar APK versionado para release
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: .
+        run: |
+          APK_SRC="android-mascot-app/app/build/outputs/apk/release/app-release.apk"
+          APK_DST="android-mascot-app/app/build/outputs/apk/release/Copilot-Ultra-3D-${{ github.ref_name }}.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" "$APK_DST"
+          echo "APK_RELEASE_PATH=$APK_DST" >> "$GITHUB_ENV"
+
+      - name: Publicar APK no GitHub Releases (quando houver tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.APK_RELEASE_PATH }}
+          fail_on_unmatched_files: true
+          overwrite_files: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A cada push na main, atualiza a release "latest" com o APK de nome fixo,
+      # para o botao do topo do README baixar direto (releases/latest/download/...).
+      - name: Preparar APK com nome fixo para download direto
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        shell: bash
+        run: |
+          APK_SRC="android-mascot-app/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" Copilot-Ultra-3D.apk
+
+      # Releases sao imutaveis: nao da para reusar a mesma tag nem trocar asset.
+      # Cada push cria uma release latest-<timestamp-sha> marcada como --latest
+      # (a URL /releases/latest/download/... resolve para ela) e apaga as anteriores.
+      - name: Publicar APK na release latest (download direto do README)
+        if: github.ref == 'refs/heads/main'
+        working-directory: .
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for old in $(gh release list -L 50 --json tagName --jq '.[] | select(.tagName | startswith("latest-")) | .tagName'); do
+            gh release delete "$old" --yes --cleanup-tag || true
+          done
+          NEW_TAG="latest-$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
+          gh release create "$NEW_TAG" Copilot-Ultra-3D.apk \
+            --title "Copilot Ultra 3D - Ultima Versao (APK Direto)" \
+            --notes "Download direto com 1 clique (Android): baixe o arquivo Copilot-Ultra-3D.apk abaixo e instale no celular.
+          - Commit: ${{ github.sha }}
+          - Versoes nomeadas: aba Releases (v13.0.0, v12.5.0, ...)" \
+            --latest

@@ -1,0 +1,70 @@
+{
+  "dispositivo": "R9XY1016R6V",
+  "sistema": "Copilot Ultra 3D System v4.0",
+  "total_baterias": 10,
+  "baterias_aprovadas": 10,
+  "status_geral": "APTO",
+  "resultados_detalhados": [
+    {
+      "bateria": "B1_EXPLORAR_ARENA_E_SKINS",
+      "antes": 21,
+      "depois": 21,
+      "sucesso": true
+    },
+    {
+      "bateria": "B2_TESTE_MODO_SECRETO_8TAPS",
+      "antes": 21,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B3_ESTRESSE_TERMICO_60_TO_15FPS",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B4_CEREBRO_OFFLINE_MODO_AVIAO",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B5_DEEP_DOZE_SURVIVAL",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B6_SCREEN_VISION_OCR",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B7_MIDNIGHT_RESET_SP",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B8_AUDIO_FOCUS_FREE_MODE",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B9_MEMORY_PRESSURE_STRESS",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    },
+    {
+      "bateria": "B10_TOUCH_PASSTHROUGH_AUDIT",
+      "antes": 5,
+      "depois": 5,
+      "sucesso": true
+    }
+  ],
+  "timestamp": 1794786694.7646494
+}
