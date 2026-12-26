@@ -68,6 +68,8 @@ import OperacaoAutomatica from './OperacaoAutomatica';
 import UniversalLiveTerminal from './UniversalLiveTerminal';
 import ListaModelos from './ListaModelos';
 import CopilotCommandBar from './CopilotCommandBar';
+import { Copilot3DStudio } from './Copilot3DStudio';
+import { useAppStore } from '../hooks/useAppStore';
 import '../theme/robo.css';
 
 function Secao({ nome, children }: { nome: string; children: React.ReactNode }) {
@@ -85,6 +87,7 @@ const SUB_ABAS: Array<{ id: SubAba; rotulo: string }> = [
 
 export default function RobotTabs() {
   const [subAba, setSubAba] = useState<SubAba>('operacao');
+  const selectedSymbol = useAppStore((s) => s.selectedSymbol || '');
 
   return (
     <main className="robo">
@@ -106,7 +109,7 @@ export default function RobotTabs() {
       {subAba === 'operacao' && (
         <Secao nome="Operação automática">
           <OperacaoAutomatica />
-          <CopilotCommandBar />
+          <Copilot3DStudio activeSymbol={selectedSymbol} activeTimeframe={""} aiSignal={"NEUTRAL"} eaActive={false} />
         </Secao>
       )}
 
