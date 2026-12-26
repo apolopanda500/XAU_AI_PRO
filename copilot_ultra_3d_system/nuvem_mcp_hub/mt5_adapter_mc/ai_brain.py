@@ -11,6 +11,7 @@ Usos:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import urllib.error
 import urllib.request
@@ -27,6 +28,8 @@ ENDPOINT = (
     + MODELO
     + ":generateContent?key="
 )
+
+log = logging.getLogger("copilot.ai")
 
 
 def chave() -> str:
@@ -102,11 +105,18 @@ def perguntar(pergunta: str, contexto: str = "", quer_json: bool = False) -> dic
             "erro": "",
         }
     except urllib.error.HTTPError as e:
+        # O corpo do erro do provedor fica SO no log. Devolver esse texto
+        # na resposta e exatamente o que py/stack-trace-exposure mede, e o
+        # campo `erro` chega ao cliente por /learning/cycle e /autopilot/*.
+        log.warning("gemini: HTTP %s (detalhe so aqui): %s", e.code,
+                    e.read().decode("utf-8", "replace")[:200])
         return {
             "ok": False,
             "texto": "",
             "json": None,
-            "erro": f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:200]}",
+            "erro": f"HTTP {e.code} (detalhe no log)",
         }
-    except Exception as e:
-        return {"ok": False, "texto": "", "json": None, "erro": str(e)}
+    except Exception:
+        log.exception("gemini: falha na chamada (detalhe so aqui)")
+        return {"ok": False, "texto": "", "json": None,
+                "erro": "falha na chamada da IA (detalhe no log)"}

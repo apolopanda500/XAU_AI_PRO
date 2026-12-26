@@ -89,7 +89,7 @@ def ler_estado_idle() -> dict:
             continue
         # conseguiu ler: segue para o parse
         r = type("R", (), {"stdout": r.stdout, "returncode": 0, "stderr": ""})()
-        return _parsear_idle(r, ultimo_erro)
+        return _parsear_idle(r)
     # O texto de `stderr` e do erro do ADB fica SO no log: devolver isso na
     # resposta e a exposicao que py/stack-trace-exposure mede, e nada no repo
     # (backend ou frontend) consome esse campo.
@@ -98,7 +98,7 @@ def ler_estado_idle() -> dict:
     return {"ok": False, "motivo": "sem sinal do aparelho"}
 
 
-def _parsear_idle(r, _erro: str) -> dict:
+def _parsear_idle(r) -> dict:
     try:
         dados = {}
         for linha in r.stdout.splitlines():
@@ -317,7 +317,10 @@ class AutoOperator:
                 acoes.append({"tipo": "abre", "symbol": e["symbol"], "side": e["side"],
                                "volume": volume, "r": r})
             except Exception as ex:
-                acoes.append({"tipo": "erro", "erro": str(ex)})
+                _log("abrir_erro", {"erro": str(ex),
+                                    "symbol": e.get("symbol")})
+                acoes.append({"tipo": "erro",
+                              "erro": "falha ao abrir (detalhe no log)"})
         return acoes
 
 
