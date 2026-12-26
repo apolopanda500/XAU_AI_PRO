@@ -91,7 +91,7 @@ export default function RobotTabs() {
 
   return (
     <main className="robo">
-      <nav className="robo-sub-abas" role="tablist" aria-label="Sub-abas do robô">
+      <nav className="robo-sub-abas mobile-subnav-bar" role="tablist" aria-label="Sub-abas do robô">
         {SUB_ABAS.map((aba) => (
           <button
             key={aba.id}

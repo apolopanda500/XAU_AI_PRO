@@ -191,6 +191,7 @@ a = Analysis(
         'backend.copilot',
         'backend.copilot3d',
         'backend.copilot_data',
+        'backend.copilot_executor',
         'backend.backtest',
         'backend.broker_registry',
         'backend.asset_registry',
