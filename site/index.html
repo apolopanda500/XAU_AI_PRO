@@ -101,6 +101,9 @@
       text-align: center; font-size: 12.5px; color: var(--muted);
     }
     footer a { color: var(--blue); text-decoration: none; }
+    .badges { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .badge { background: rgba(245, 158, 11, 0.12); color: var(--gold); padding: 0.25rem 0.7rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-ea { background: rgba(16, 185, 129, 0.12); color: var(--green); border-color: rgba(16, 185, 129, 0.3); }
   </style>
 </head>
 <body>
@@ -113,6 +116,10 @@
         <a href="https://github.com/apolopanda500" target="_blank" rel="noopener">GitHub</a>
         <a href="https://wa.me/5521983158911" target="_blank" rel="noopener" class="btn btn-green" style="padding: 6px 12px;">WhatsApp Direto</a>
       </nav>
+    </div>
+    <div class="badges">
+      <span class="badge">App <code>{{APP_VERSION}}</code></span>
+      <span class="badge badge-ea">EA MQL5 <code>1.2.360</code></span>
     </div>
   </header>
 
