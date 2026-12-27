@@ -40,6 +40,18 @@ export const DEVELOPER_PROFILE = {
       href: "https://apolopanda500.github.io/XAU_AI_PRO/",
     },
     {
+      id: "agensi_mt5",
+      label: "Skill Agensi (MT5 EA Audit)",
+      value: "MT5 EA Risk & Compile Audit",
+      href: "https://agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro",
+    },
+    {
+      id: "agensi_android",
+      label: "Skill Agensi (Android AI Audit)",
+      value: "Android AI Companion Audit",
+      href: "https://agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d",
+    },
+    {
       id: "email",
       label: "E-mail Tecnico",
       value: "rickjax1234@gmail.com",
