@@ -14,8 +14,8 @@
 <<<<<<< HEAD
 **Versão:** `1.2.360` · **Página:** <https://apolopanda500.github.io/XAU_AI_PRO/> · **Plataforma:** Windows
 =======
-[![Skill MT5 Audit](https://img.shields.io/badge/Agensi-MT5_EA_Risk_%26_Compile_Audit_%244.99-10b981?style=for-the-badge)](https://agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro)
-[![Skill Android Audit](https://img.shields.io/badge/Agensi-Android_AI_Companion_Audit_%244.99-38bdf8?style=for-the-badge)](https://agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d)
+[![Skill MT5 Audit](https://img.shields.io/badge/Agensi-MT5_EA_Risk_%26_Compile_Audit_%244.99-10b981?style=for-the-badge)](https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro)
+[![Skill Android Audit](https://img.shields.io/badge/Agensi-Android_AI_Companion_Audit_%244.99-38bdf8?style=for-the-badge)](https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d)
 [![Releases](https://img.shields.io/badge/GitHub-Releases_Oficiais-f59e0b?style=for-the-badge&logo=github)](https://github.com/apolopanda500/XAU_AI_PRO/releases)
 >>>>>>> 152e746 (docs: atualiza vitrine comercial, links Agensi e site 10/10)
 
@@ -45,8 +45,8 @@ Links oficiais: portal <https://apolopanda500.github.io/XAU_AI_PRO/> · GitHub <
 | Produto / Skill | Plataforma | O que entrega | Acesso / Aquisição |
 | :--- | :--- | :--- | :--- |
 | **XAU AI PRO (Desktop + Mobile)** | Windows (`.msi/.exe`) & Android (`.apk`) | Terminal multi-ativo *Local-First*, Supergráfico com VWAP/Liquidez, IA calibrada por classe, Cofre AES-256/GCM e ponte nativa MT5 (`< 5 ms`). | [Baixar Release Oficial](https://github.com/apolopanda500/XAU_AI_PRO/releases) |
-| **MT5 EA Risk & Compile Audit** | Claude Code, Cursor, Codex, Gemini, Copilot | Skill profissional que audita código `.mq5`/`.mqh`, trava de perda diária, stop obrigatório, *retcodes* e gateway *fail-closed* antes de ir para conta real. | [Adquirir na Agensi ($4.99)](https://agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro) |
-| **Android AI Companion Audit** | Claude Code, Cursor, Codex, Gemini, Copilot | Skill que audita privacidade de manifesto, permissões perigosas, assinatura Gradle v1/v2/v3, R8 e segurança de fallback offline para apps Android com IA. | [Adquirir na Agensi ($4.99)](https://agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d) |
+| **MT5 EA Risk & Compile Audit** | Claude Code, Cursor, Codex, Gemini, Copilot | Skill profissional que audita código `.mq5`/`.mqh`, trava de perda diária, stop obrigatório, *retcodes* e gateway *fail-closed* antes de ir para conta real. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro) |
+| **Android AI Companion Audit** | Claude Code, Cursor, Codex, Gemini, Copilot | Skill que audita privacidade de manifesto, permissões perigosas, assinatura Gradle v1/v2/v3, R8 e segurança de fallback offline para apps Android com IA. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d) |
 
 ---
 
@@ -187,5 +187,5 @@ Copyright 2026, Henrique de Carvalho (@apolopanda500). Todos os direitos reserva
 - **Portal Web:** https://apolopanda500.github.io/XAU_AI_PRO/
 - **E-mail:** rickjax1234@gmail.com
 - **WhatsApp / Telefone:** +55 (21) 98315-8911
-- **Skills Agensi:** [MT5 EA Risk & Compile Audit](https://agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro) · [Android AI Companion Audit](https://agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d)
+- **Skills Agensi:** [MT5 EA Risk & Compile Audit](https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro) · [Android AI Companion Audit](https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d)
 >>>>>>> efe15bfe (docs: atualiza vitrine comercial, links Agensi e site 10/10)
