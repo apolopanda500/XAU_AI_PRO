@@ -321,3 +321,6 @@ app/data/subscriptions.json
 /Scaffolds/
 /audit_xau_ai_pro.json
 gateway_autostart.log.1
+
+# Tester profiles (gerados localmente)
+Profiles/Tester/*.set
