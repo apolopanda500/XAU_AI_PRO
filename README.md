@@ -6,7 +6,7 @@
 [![Rust](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/rust.yml)
 [![Validação e Empacotamento](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/deploy.yml)
 
-**Versão:** `1.2.191` · **Página:** <https://apolopanda500.github.io/XAU_AI_PRO/> · **Plataforma:** Windows
+**Versão:** `1.2.360` · **Página:** <https://apolopanda500.github.io/XAU_AI_PRO/> · **Plataforma:** Windows
 
 Plataforma de operação para MetaTrader 5 e múltiplas corretoras: gateway local em
 Python, interface desktop em React/TypeScript (Tauri), núcleo em Rust, aplicação
@@ -15,6 +15,17 @@ legada em Tkinter e Expert Advisor em MQL5.
 > **Aviso de risco.** Trading envolve risco de perda. Nada aqui é promessa de
 > lucro. Valide qualquer estratégia primeiro em backtest e conta demo. O módulo
 > *Subgraph* é somente leitura e não envia ordens.
+
+## Vitrine Comercial
+
+| Produto | O que entrega | Acesso |
+| --- | --- | --- |
+| **XAU AI PRO** | Terminal institucional PC + Android, Supergráfico (VWAP + Radar de Liquidez), IA calibrada por classe, Copiloto 3D com voz pt-BR. | [Releases & Downloads](https://github.com/apolopanda500/XAU_AI_PRO/releases) |
+| **MT5 EA Risk & Compile Audit** | Skill de auditoria de robôs MQL5 (`.mq5`/`.mqh`) para stop loss obrigatório, `OrderSend`/retcode, risco diário e drawdown, gateway *fail-closed*. | [Comprar na Agensi ($4.99)](https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro) |
+| **Android AI Companion Audit** | Skill de auditoria de apps Android: manifest, permissões, assinatura APK, R8/ProGuard, segredos e IA offline. | [Comprar na Agensi ($4.99)](https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d) |
+| **Copilot Ultra 3D System** | Assistente 3D Android (online/offline), visão de tela, Hub MCP FastAPI e ponte MT5. | [Repositório](https://github.com/apolopanda500/copilot-ultra-3d-system) |
+
+Links oficiais: portal <https://apolopanda500.github.io/XAU_AI_PRO/> · GitHub <https://github.com/apolopanda500> · Contato <rickjax1234@gmail.com>.
 
 ---
 
