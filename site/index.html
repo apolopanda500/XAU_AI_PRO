@@ -3,225 +3,251 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark" />
-  <title>XAU AI PRO — Plataforma Quantitativa (PC & Android)</title>
+  <title>XAU AI PRO & Copilot Ultra 3D · Henrique de Carvalho (@apolopanda500)</title>
+  <meta name="description" content="Suíte institucional de automação MetaTrader 5, IA calibrada por classe, Copiloto 3D offline-first e auditoria de segurança por Henrique de Carvalho (@apolopanda500)." />
   <style>
     :root {
-      --bg: #070b14; --surface: #0f172a; --surface-hover: #1e293b;
-      --border: #1e293b; --gold: #f59e0b; --gold-hover: #d97706;
-      --text: #f8fafc; --muted: #94a3b8; --green: #10b981; --blue: #38bdf8;
+      --bg: #050810;
+      --surface: #0b1120;
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #f59e0b;
+      --green: #10b981;
+      --blue: #38bdf8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); line-height: 1.6; }
-    .container { max-width: 1160px; margin: 0 auto; padding: 1.5rem; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+    header {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(5, 8, 16, 0.92);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 0;
+    }
+    .nav-wrap { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .brand { font-weight: 900; font-size: 16px; letter-spacing: 0.03em; color: var(--text); text-decoration: none; }
+    .brand span { color: var(--gold); }
+    .nav-links { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 16px; border-radius: 8px; font-size: 13px; font-weight: 800;
+      text-decoration: none; transition: opacity 0.2s;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-gold { background: var(--gold); color: #050810; }
+    .btn-green { background: var(--green); color: #050810; }
+    .btn-blue { background: var(--blue); color: #050810; }
+    .btn-outline { border: 1px solid var(--border); color: var(--text); background: var(--surface); }
 
-    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 1.25rem; }
-    .brand { display: flex; align-items: center; gap: 0.75rem; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.02em; }
-    .badges { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-    .badge { background: rgba(245, 158, 11, 0.12); color: var(--gold); padding: 0.25rem 0.7rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; border: 1px solid rgba(245, 158, 11, 0.3); }
-    .badge-ea { background: rgba(16, 185, 129, 0.12); color: var(--green); border-color: rgba(16, 185, 129, 0.3); }
-    nav a { color: var(--muted); text-decoration: none; margin-left: 1.25rem; font-size: 0.95rem; font-weight: 500; transition: color 0.2s; }
-    nav a:hover { color: var(--gold); }
+    .hero { text-align: center; padding: 52px 0 36px; }
+    .pill {
+      display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4);
+      color: var(--gold); font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
+      margin-bottom: 14px;
+    }
+    .hero h1 { font-size: clamp(26px, 4.5vw, 42px); font-weight: 900; line-height: 1.15; margin-bottom: 14px; }
+    .hero p { color: var(--muted); max-width: 720px; margin: 0 auto 24px; font-size: 15.5px; }
+    .hero-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 
-    .hero { text-align: center; padding: 3.5rem 0 2.5rem; }
-    .hero h1 { font-size: clamp(2rem, 4vw, 3.1rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; margin-bottom: 1rem; }
-    .hero h1 span { color: var(--gold); }
-    .hero p { color: var(--muted); max-width: 740px; margin: 0 auto 2.25rem; font-size: 1.1rem; }
+    .seals {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px; margin: 28px 0 44px;
+    }
+    .seal-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 14px;
+    }
+    .seal-card strong { display: block; font-size: 12px; letter-spacing: 0.04em; margin-bottom: 3px; }
+    .seal-card span { font-size: 12px; color: var(--muted); }
 
-    .download-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.25rem; margin: 2rem 0 3rem; text-align: left; }
-    .dl-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.5rem; display: flex; flex-direction: column; justify-content: space-between; transition: border-color 0.2s, transform 0.2s; }
-    .dl-card:hover { border-color: var(--gold); transform: translateY(-2px); }
-    .dl-card h3 { font-size: 1.15rem; margin-bottom: 0.35rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-    .dl-meta { font-size: 0.82rem; color: var(--muted); margin-bottom: 1.25rem; min-height: 3.2em; }
-    .btn { display: block; text-align: center; background: var(--gold); color: #000; font-weight: 700; padding: 0.85rem 1.2rem; border-radius: 8px; text-decoration: none; transition: background 0.2s; }
-    .btn:hover { background: var(--gold-hover); }
-    .btn-secondary { background: var(--surface-hover); color: var(--text); border: 1px solid #334155; }
-    .btn-secondary:hover { background: #334155; }
+    .section-head { margin-bottom: 20px; }
+    .section-head h2 { font-size: 24px; font-weight: 800; }
+    .section-head p { color: var(--muted); font-size: 14px; }
 
-    .section-title { font-size: 1.5rem; font-weight: 700; margin: 3rem 0 1.25rem; border-left: 4px solid var(--gold); padding-left: 0.85rem; }
-    .arch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.25rem; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.35rem; }
-    .card h4 { color: var(--gold); margin-bottom: 0.5rem; font-size: 1.05rem; }
-    .card p { color: var(--muted); font-size: 0.92rem; }
+    .grid-products {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px; margin-bottom: 48px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .card-tag { font-size: 11px; font-weight: 800; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .card h3 { font-size: 18px; margin-bottom: 8px; }
+    .card p { font-size: 13.5px; color: #cbd5e1; margin-bottom: 16px; }
+    .card ul { list-style: none; margin-bottom: 18px; font-size: 12.5px; color: var(--muted); }
+    .card ul li { margin-bottom: 5px; }
+    .card-actions { display: flex; flex-direction: column; gap: 8px; }
 
-    .paths-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; margin-top: 2rem; }
-    .path-row { display: grid; grid-template-columns: 120px 1fr; gap: 1rem; padding: 0.85rem 0; border-bottom: 1px solid var(--border); }
-    .path-row:last-child { border-bottom: none; }
-    .path-tag { font-weight: 800; color: var(--blue); }
-
-    footer { margin-top: 4rem; padding-top: 2rem; border-top: 1px solid var(--border); text-align: center; color: var(--muted); font-size: 0.85rem; }
-    .risk-alert { background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); color: #fca5a5; padding: 1rem; border-radius: 10px; margin-bottom: 1.5rem; font-size: 0.88rem; text-align: left; }
+    .author-box {
+      background: linear-gradient(145deg, #0b1120 0%, #070b14 100%);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 14px; padding: 22px; margin-bottom: 40px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;
+    }
+    footer {
+      border-top: 1px solid var(--border); padding: 22px 0 36px;
+      text-align: center; font-size: 12.5px; color: var(--muted);
+    }
+    footer a { color: var(--blue); text-decoration: none; }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <span>XAU_AI_PRO</span>
-        <div class="badges">
-          <span class="badge">App <code>{{APP_VERSION}}</code></span>
-          <span class="badge badge-ea">EA MQL5 <code>1.2.360</code></span>
-        </div>
-      </div>
-      <nav>
-        <a href="#downloads">Downloads</a>
-        <a href="#arquitetura">Arquitetura</a>
-        <a href="status.html">Status &amp; Hashes</a>
-<a href="https://github.com/apolopanda500/XAU_AI_PRO" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/apolopanda500/XAU_AI_PRO/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/apolopanda500/XAU_AI_PRO/blob/main/SECURITY.md" target="_blank" rel="noopener">Segurança</a>
+  <header>
+    <div class="container nav-wrap">
+      <a href="#top" class="brand">XAU <span>AI PRO</span> · ECOSYSTEM</a>
+      <nav class="nav-links">
+        <a href="#produtos">Produtos &amp; Skills</a>
+        <a href="#arquitetura">Segurança</a>
+        <a href="https://github.com/apolopanda500" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://wa.me/5521983158911" target="_blank" rel="noopener" class="btn btn-green" style="padding: 6px 12px;">WhatsApp Direto</a>
       </nav>
-    </header>
+    </div>
+  </header>
 
+  <main id="top" class="container">
     <section class="hero">
-      <h1>Plataforma Quantitativa <span>Local-First &amp; Fail-Closed</span></h1>
-      <p>Ecossistema híbrido de execução para MetaTrader 5 e múltiplas corretoras. Combina Expert Advisor MQL5 modular, núcleo determinístico em Rust, gateway FastAPI e Trading Desk nativa para Windows e Android.</p>
-
-      <div id="downloads" class="download-grid">
-        <div class="dl-card">
-          <div>
-            <h3>Windows Desktop (PC) <span class="badge">x64</span></h3>
-            <p class="dl-meta" id="win-meta">Instalador NSIS + Gateway MT5 + Core Rust nativo (Windows 10/11).</p>
-          </div>
-          <a id="btn-win-exe" href="https://github.com/apolopanda500/XAU_AI_PRO/releases/latest" class="btn">Baixar Instalador PC (.exe)</a>
-        </div>
-
-        <div class="dl-card">
-          <div>
-            <h3>App Mobile (Android) <span class="badge badge-ea">APK</span></h3>
-            <p class="dl-meta" id="apk-meta">Monitoramento ao vivo e KillSwitch remoto via túnel privado.</p>
-          </div>
-          <a id="btn-android-apk" href="https://github.com/apolopanda500/XAU_AI_PRO/releases/latest" class="btn">Baixar App Android (.apk)</a>
-        </div>
-
-        <div class="dl-card">
-          <div>
-            <h3>Expert Advisor &amp; Código <span class="badge">MQL5</span></h3>
-            <p class="dl-meta">115 módulos MQL5, suites de testes, scripts de auditoria e documentação técnica.</p>
-          </div>
-          <a href="https://github.com/apolopanda500/XAU_AI_PRO" target="_blank" rel="noopener" class="btn btn-secondary">Acessar Repositório GitHub</a>
-        </div>
+      <div class="pill">HENRIQUE DE CARVALHO (@APOLOPANDA500) · ENGENHARIA QUANTITATIVA &amp; IA</div>
+      <h1>Automação MetaTrader 5, IA Calibrada &amp; Copiloto 3D Offline-First</h1>
+      <p>
+        Soluções profissionais para traders e desenvolvedores: execução local de baixa latência (&lt; 5 ms),
+        gráficos institucionais com VWAP e Radar de Liquidez, modelos validados por classe e auditoria automatizada de código.
+      </p>
+      <div class="hero-actions">
+        <a href="#produtos" class="btn btn-gold">Ver Produtos &amp; Skills</a>
+        <a href="https://github.com/apolopanda500/XAU_AI_PRO/releases" target="_blank" rel="noopener" class="btn btn-outline">Baixar Releases Oficiais</a>
+        <a href="https://wa.me/5521983158911" target="_blank" rel="noopener" class="btn btn-green">Falar com o Desenvolvedor</a>
       </div>
     </section>
 
-    <h2 class="section-title">Três Caminhos, Uma Conta</h2>
-    <div class="paths-box">
-      <div class="path-row">
-        <div class="path-tag">MOTOR</div>
-        <div>A inteligência artificial analisa o contexto, decide ativo, timeframe e limites e opera via gateway Python com idempotência obrigatória.</div>
+    <section id="arquitetura" class="seals">
+      <div class="seal-card">
+        <strong style="color: var(--green);">✓ 100% ZERO-CUSTÓDIA</strong>
+        <span>Capital, credenciais e chaves permanecem apenas na sua máquina e corretora.</span>
       </div>
-      <div class="path-row">
-        <div class="path-tag">EA (MT5)</div>
-        <div>115 módulos nativos em MQL5 executam sinais no MetaTrader 5 com trava de custo em USD (CostGate), escada de lucro e guarda dedicada para conta real.</div>
+      <div class="seal-card">
+        <strong style="color: var(--gold);">✓ ARQUITETURA FAIL-CLOSED</strong>
+        <span>Bloqueio automático sem token válido, stop obrigatório e limites diários ativos.</span>
       </div>
-      <div class="path-row">
-        <div class="path-tag">MESA</div>
-        <div>O operador monta e gerencia ordens diretamente pelo Trading Desk (PC ou Android) com validação prévia pelo Risk Gate e trilha completa de auditoria.</div>
+      <div class="seal-card">
+        <strong style="color: var(--blue);">✓ ZERO CÓDIGOS FIXOS</strong>
+        <span>Agnóstico a corretoras, pares de câmbio, metais, índices ou criptoativos.</span>
       </div>
+      <div class="seal-card">
+        <strong style="color: #a855f7;">✓ MULTIPLATAFORMA REAL</strong>
+        <span>Sincronização nativa entre PC Windows, MetaTrader 5 e Android.</span>
+      </div>
+    </section>
+
+    <section id="produtos">
+      <div class="section-head">
+        <h2>Vitrine Oficial de Produtos &amp; Skills</h2>
+        <p>Adquira nossas skills auditadas no Agensi Marketplace ou baixe os instaladores oficiais.</p>
+      </div>
+
+      <div class="grid-products">
+        <!-- Produto 1 -->
+        <article class="card" style="border-color: rgba(245, 158, 11, 0.4);">
+          <div>
+            <div class="card-tag" style="color: var(--gold);">WINDOWS &amp; ANDROID · SUITE COMPLETA</div>
+            <h3>XAU AI PRO</h3>
+            <p>Terminal institucional completo integrado ao MetaTrader 5 com IA por classe e Copiloto 3D.</p>
+            <ul>
+              <li>• Supergráfico com VWAP ±1σ/±2σ e Radar de Liquidez (POC)</li>
+              <li>• Modelos calibrados por classe + verificação SHA-256</li>
+              <li>• Copiloto 3D com voz pt-BR, Terminal &amp; Cofre AES-256/GCM</li>
+            </ul>
+          </div>
+          <div class="card-actions">
+            <a href="https://github.com/apolopanda500/XAU_AI_PRO/releases" target="_blank" rel="noopener" class="btn btn-gold">Baixar Versão Oficial</a>
+            <a href="https://wa.me/5521983158911" target="_blank" rel="noopener" class="btn btn-outline">Solicitar Licença / Suporte</a>
+          </div>
+        </article>
+
+        <!-- Produto 2 -->
+        <article class="card" style="border-color: rgba(16, 185, 129, 0.4);">
+          <div>
+            <div class="card-tag" style="color: var(--green);">AGENSI AI SKILL · US$ 4,99</div>
+            <h3>MT5 EA Risk &amp; Compile Audit</h3>
+            <p>Auditoria de segurança e risco de capital para Expert Advisors MQL5 antes da conta real.</p>
+            <ul>
+              <li>• Detecta falta de Stop Loss, falhas em OrderSend e retcodes</li>
+              <li>• Verifica trava de perda diária, drawdown e gateway fail-closed</li>
+              <li>• Compatível com Claude Code, Cursor, Codex CLI e Gemini</li>
+            </ul>
+          </div>
+          <div class="card-actions">
+            <a href="https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro" target="_blank" rel="noopener" class="btn btn-green">Comprar na Agensi ($4.99) ↗</a>
+          </div>
+        </article>
+
+        <!-- Produto 3 -->
+        <article class="card" style="border-color: rgba(56, 189, 248, 0.4);">
+          <div>
+            <div class="card-tag" style="color: var(--blue);">AGENSI AI SKILL · US$ 4,99</div>
+            <h3>Android AI Companion Audit</h3>
+            <p>Inspeção completa de privacidade, assinatura e segurança offline para apps Android com IA.</p>
+            <ul>
+              <li>• Audita AndroidManifest, permissões perigosas e allowBackup</li>
+              <li>• Verifica assinatura APK v1/v2/v3, R8/ProGuard e segredos</li>
+              <li>• Checklist Go/No-Go completo antes de publicar</li>
+            </ul>
+          </div>
+          <div class="card-actions">
+            <a href="https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d" target="_blank" rel="noopener" class="btn btn-blue">Comprar na Agensi ($4.99) ↗</a>
+          </div>
+        </article>
+
+        <!-- Produto 4 -->
+        <article class="card">
+          <div>
+            <div class="card-tag" style="color: #a855f7;">ANDROID · ASSISTENTE AUTÔNOMO 3D</div>
+            <h3>Copilot Ultra 3D System</h3>
+            <p>Assistente flutuante 3D para Android com IA híbrida online/offline, visão de tela e ponte MT5.</p>
+            <ul>
+              <li>• Renderização 3D nativa + voz pt-BR + modo offline resiliente</li>
+              <li>• Cofre PBKDF2 + AES-256/GCM Zero-Knowledge</li>
+              <li>• Integração em tempo real com Hub FastAPI e MetaTrader 5</li>
+            </ul>
+          </div>
+          <div class="card-actions">
+            <a href="https://github.com/apolopanda500/copilot-ultra-3d-system" target="_blank" rel="noopener" class="btn btn-outline">Ver Repositório &amp; Releases ↗</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="author-box">
+      <div>
+        <strong style="font-size: 16px; color: var(--gold);">Henrique de Carvalho (@apolopanda500)</strong>
+        <p style="font-size: 13px; color: var(--muted); margin-top: 4px;">
+          Rio de Janeiro, RJ — Brasil · Desenvolvimento de Sistemas Quantitativos, Robôs MQL5, Python FastAPI &amp; Apps Multiplataforma.
+        </p>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <a href="https://wa.me/5521983158911" target="_blank" rel="noopener" class="btn btn-green">WhatsApp: (21) 98315-8911</a>
+        <a href="mailto:rickjax1234@gmail.com" class="btn btn-outline">rickjax1234@gmail.com</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      © 2026 <strong>Henrique de Carvalho (@apolopanda500)</strong> · Todos os direitos reservados ·
+      <a href="https://github.com/apolopanda500" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://www.agensi.io" target="_blank" rel="noopener">Agensi Marketplace</a>
     </div>
-
-    <h2 id="arquitetura" class="section-title">Arquitetura de 5 Camadas</h2>
-    <div class="arch-grid">
-      <div class="card">
-        <h4>1. Execução Nativa MQL5</h4>
-        <p>Concorrência serializada (Padrão F4), eleição de instância mestre, controle de staleness fail-closed e proteção rígida para conta real.</p>
-      </div>
-      <div class="card">
-        <h4>2. Núcleo Rust (Core)</h4>
-        <p>Motor de alta velocidade com telemetria nativa sem overhead de WMI, segurança de memória e validação determinística de limites.</p>
-      </div>
-      <div class="card">
-        <h4>3. Gateway Python &amp; IA</h4>
-        <p>Servidor local-first fail-closed (HTTP 401 sem token), aprendizado contínuo com histórico real e catálogo interno de servidores MCP.</p>
-      </div>
-      <div class="card">
-        <h4>4. Trading Desk Tauri v2</h4>
-        <p>Interface leve em React/TypeScript em Windows (.exe/.msi) e Android (.apk), sem o peso do Electron.</p>
-      </div>
-    </div>
-
-    <h2 class="section-title">Vitrine Oficial de Produtos &amp; Skills</h2>
-    <div class="arch-grid">
-      <div class="card">
-        <h4>XAU AI PRO</h4>
-        <p>Terminal institucional PC + Android, Supergráfico (VWAP + Radar de Liquidez), IA calibrada por classe, Copiloto 3D com voz pt-BR.</p>
-        <p><a href="https://github.com/apolopanda500/XAU_AI_PRO/releases" target="_blank" rel="noopener" style="color: var(--blue);">Releases &amp; Downloads</a></p>
-      </div>
-      <div class="card">
-        <h4>MT5 EA Risk &amp; Compile Audit</h4>
-        <p>Skill de auditoria de robôs MQL5 (.mq5/.mqh) para stop loss obrigatório, OrderSend/retcode, risco diário e drawdown, gateway fail-closed.</p>
-        <p><a href="https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro" target="_blank" rel="noopener" style="color: var(--blue);">Comprar na Agensi ($4.99)</a></p>
-      </div>
-      <div class="card">
-        <h4>Android AI Companion Audit</h4>
-        <p>Skill de auditoria de apps Android: manifest, permissões, assinatura APK, R8/ProGuard, segredos e IA offline.</p>
-        <p><a href="https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d" target="_blank" rel="noopener" style="color: var(--blue);">Comprar na Agensi ($4.99)</a></p>
-      </div>
-      <div class="card">
-        <h4>Copilot Ultra 3D System</h4>
-        <p>Assistente 3D Android (online/offline), visão de tela, Hub MCP FastAPI e ponte MT5.</p>
-        <p><a href="https://github.com/apolopanda500/copilot-ultra-3d-system" target="_blank" rel="noopener" style="color: var(--blue);">Repositório</a></p>
-      </div>
-    </div>
-
-    <h2 class="section-title">Sobre o Desenvolvedor</h2>
-    <div class="card" id="desenvolvedor">
-      <h4>Henrique de Carvalho (@apolopanda500)</h4>
-      <p>Desenvolvedor Principal · Engenharia Quantitativa &amp; Sistemas · Rio de Janeiro, RJ — Brasil</p>
-      <p>
-        <a href="https://github.com/apolopanda500" target="_blank" rel="noopener" style="color: var(--blue);">GitHub Oficial</a> ·
-        <a href="https://github.com/apolopanda500/XAU_AI_PRO" target="_blank" rel="noopener" style="color: var(--blue);">Repositório Principal</a> ·
-        <a href="https://github.com/apolopanda500/XAU_AI_PRO/releases" target="_blank" rel="noopener" style="color: var(--blue);">Downloads &amp; Releases</a> ·
-        <a href="https://apolopanda500.github.io/XAU_AI_PRO/" target="_blank" rel="noopener" style="color: var(--blue);">Portal Web Oficial</a>
-      </p>
-      <p>
-        E-mail técnico: <a href="mailto:rickjax1234@gmail.com" style="color: var(--blue);">rickjax1234@gmail.com</a> ·
-        Contato direto: <a href="tel:+5521983158911" style="color: var(--blue);">(21) 98315-8911</a>
-      </p>
-    </div>
-    </footer>
-  </div>
-
-  <script>
-    // Busca os binários da última Release do GitHub (.exe / .msi / .apk) e
-    // aponta os botões para eles com o tamanho em MB. Se não houver release
-    // publicada ou o carregamento falhar, o fallback fica em /releases/latest.
-    (async function resolveLatestReleaseAssets() {
-      try {
-        const res = await fetch("https://api.github.com/repos/apolopanda500/XAU_AI_PRO/releases/latest");
-        if (!res.ok) return;
-        const release = await res.json();
-        const assets = release.assets || [];
-
-        const exeAsset = assets.find(a => a.name.endsWith("-setup.exe") || a.name.endsWith(".exe"));
-        const msiAsset = assets.find(a => a.name.endsWith("_x64_en-US.msi") || a.name.endsWith(".msi"));
-        const apkAsset = assets.find(a => a.name.endsWith(".apk"));
-
-        if (exeAsset) {
-          const mb = (exeAsset.size / (1024 * 1024)).toFixed(1);
-          const btnWin = document.getElementById("btn-win-exe");
-          btnWin.href = exeAsset.browser_download_url;
-          btnWin.textContent = `Baixar PC ${release.tag_name} (${mb} MB)`;
-          document.getElementById("win-meta").textContent = `Arquivo oficial: ${exeAsset.name} · Windows 10/11 (x64)`;
-        } else if (msiAsset) {
-          const mb = (msiAsset.size / (1024 * 1024)).toFixed(1);
-          const btnWin = document.getElementById("btn-win-exe");
-          btnWin.href = msiAsset.browser_download_url;
-          btnWin.textContent = `Baixar MSI ${release.tag_name} (${mb} MB)`;
-          document.getElementById("win-meta").textContent = `Arquivo oficial: ${msiAsset.name} · Windows 10/11 (x64)`;
-        }
-
-        if (apkAsset) {
-          const mb = (apkAsset.size / (1024 * 1024)).toFixed(1);
-          const btnApk = document.getElementById("btn-android-apk");
-          btnApk.href = apkAsset.browser_download_url;
-          btnApk.textContent = `Baixar APK ${release.tag_name} (${mb} MB)`;
-          document.getElementById("apk-meta").textContent = `Arquivo oficial: ${apkAsset.name} · Android 8.0+ (universal)`;
-        }
-      } catch (_) {
-        /* Sem releases publicadas: mantém o fallback "releases/latest". */
-      }
-    })();
-  </script>
+  </footer>
 </body>
 </html>
