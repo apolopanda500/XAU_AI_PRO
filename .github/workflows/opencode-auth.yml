@@ -6,6 +6,10 @@
 #
 # Disparo manual (workflow_dispatch). Para usar em outro workflow, copie o
 # bloco de permissao `id-token: write` e o step "Sign in to OpenCode".
+#
+# Depois do login, o job confirma que os provedores Cloudflare conectados ao
+# workspace (AI Gateway e Workers AI) estao visiveis para o XAU AI PRO e faz
+# um smoke test no Workers AI (modelo gratuito/allowance da conta).
 name: OpenCode Auth (OIDC)
 
 on:
@@ -19,6 +23,9 @@ jobs:
   verificar:
     name: Entrar como XAU AI PRO e verificar identidade
     runs-on: ubuntu-latest
+    env:
+      CONSOLE_MODELS_URL: https://opencode.ai/console/api/v1/models
+      WORKERS_AI_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     steps:
       - name: Sign in to OpenCode
         env:
@@ -50,3 +57,39 @@ jobs:
           curl -sSf https://opencode.ai/console/api/v2/me \
             --header "Authorization: Bearer $OPENCODE_API_KEY" \
             | jq '{workspace, credential: {kind: .credential.kind, service_account: .credential.service_account, key_prefix: .credential.key_prefix}, effective_role, permissions}'
+
+      - name: Verificar provedores Cloudflare no workspace
+        run: |
+          set -euo pipefail
+          models=$(curl -sSf "$CONSOLE_MODELS_URL" \
+            --header "Authorization: Bearer $OPENCODE_API_KEY")
+          echo "$models" | jq -r 'to_entries[] | "\(.key): \(.value.name) (\(.value.models | length) modelos)"'
+          for provider in console-cloudflare-ai-gateway console-cloudflare-workers-ai; do
+            echo "$models" | jq -e --arg p "$provider" 'has($p)' > /dev/null || {
+              echo "Provedor ausente no workspace: $provider" >&2
+              exit 1
+            }
+          done
+          # Salva a lista para o step seguinte sem repetir a chamada autenticada.
+          printf '%s' "$models" > "$RUNNER_TEMP/opencode-models.json"
+
+      - name: Smoke test Cloudflare Workers AI via Console
+        run: |
+          set -euo pipefail
+          base=$(jq -r --arg m "$WORKERS_AI_MODEL" \
+            '.["console-cloudflare-workers-ai"].models[$m].api["chat-completions"].base_url // empty' \
+            "$RUNNER_TEMP/opencode-models.json")
+          if [ -z "$base" ]; then
+            echo "Modelo $WORKERS_AI_MODEL nao esta disponivel para o XAU AI PRO" >&2
+            exit 1
+          fi
+          response=$(curl -sSf "$base/chat/completions" \
+            --header "Authorization: Bearer $OPENCODE_API_KEY" \
+            --header "Content-Type: application/json" \
+            --data "$(jq -n --arg m "$WORKERS_AI_MODEL" '{
+              model: $m,
+              messages: [{role: "user", content: "Responda apenas: ok"}],
+              max_tokens: 16
+            }')")
+          echo "$response" | jq '{model, content: .choices[0].message.content, finish: .choices[0].finish_reason}'
+          echo "$response" | jq -e '.choices[0].message.content != null' > /dev/null
