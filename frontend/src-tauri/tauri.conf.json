@@ -31,7 +31,7 @@
   },
   "productName": "XAU AI PRO",
   "mainBinaryName": "XAU AI PRO",
-  "version": "1.2.360",
+  "version": "1.2.361",
   "identifier": "com.xau-ai-pro.desktop",
   "plugins": {},
   "app": {
@@ -52,3 +52,4 @@
     ]
   }
 }
+

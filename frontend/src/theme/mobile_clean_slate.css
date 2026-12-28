@@ -1,156 +1,247 @@
-/* ==========================================================================
-   MOBILE CLEAN SLATE 10/10 — TABELAS, LINHAS, ESPAÇOS E BOTÕES CONFORTÁVEIS
-   (26/12/2026) — carregada por ÚLTIMO em `main.tsx`.
-
-   POR QUE EXISTE
-   --------------
-   MEDIDO: `mobile_fit_10_10.css` impunha 28px de altura em botão e em célula
-   (`height/min-height/max-height: 28px !important`) e `design_system_10_10.css`
-   impunha 30px — as duas com `!important`, no mesmo breakpoint. Quem perdia era
-   o rótulo do botão, esmagado, e o texto da tabela, quebrado no meio da palavra
-   por `overflow-wrap: anywhere` + `word-break: break-word`.
-
-   As regras conflitantes foram APAGADAS na origem (ver o comentário dentro de
-   cada folha antiga). Esta folha fixa o que sobrou:
-
-     1. botão com `min-height: 36px` e `height: auto` (rótulo inteiro);
-     2. espaçamento de 12px entre blocos;
-     3. linha de configuração/conta em COLUNA ÚNICA;
-     4. tabela com `white-space: nowrap` DENTRO de `.table-scroll-wrapper`
-        (a rolagem fica na caixa, nunca na célula).
-
-   O QUE ESTA FOLHA NÃO FAZ
-   ------------------------
-   NÃO define cor de fundo nem cor de texto. O app tem cinco temas
-   (dark, light, btc_dark, violet_dark, xau_dark): uma folha carregada por
-   último com `background: #050810 !important` apagaria o tema claro inteiro no
-   celular — seria a guerra de CSS de novo, com outro culpado. Aqui só entra
-   geometria: altura, espaçamento, alinhamento e quebra de linha.
-   ========================================================================== */
+/* MOBILE CLEAN SLATE 10/10 - override final para celular */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { width: 100%; max-width: 100%; overflow-x: hidden; }
+img, svg, canvas, video { max-width: 100%; }
+.mobile-subnav-bar::-webkit-scrollbar { display: none; }
 
 @media (max-width: 768px) {
-  /* 1. Escala de leitura — nada esmagado */
   html, body {
     font-size: 13px !important;
-    line-height: 1.45 !important;
+    line-height: 1.4 !important;
+    -webkit-text-size-adjust: 100%;
     overflow-x: hidden !important;
+  }
+
+  body, #root, .app, .app-shell, .main-layout, .content, main {
+    min-width: 0 !important;
+    max-width: 100vw !important;
+  }
+  #root, .app-shell, .main-layout {
+    height: auto !important;
+    min-height: 100dvh !important;
+    overflow: visible !important;
+  }
+
+  .app-topbar, header[class*="topbar"] {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 900 !important;
+    min-height: 44px !important;
+    padding: 6px 8px !important;
+    gap: 6px !important;
+    background: #070b14 !important;
   }
 
   .content, main {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 12px !important;
-    padding: 12px 10px 80px 10px !important;
+    padding: 10px 8px calc(80px + env(safe-area-inset-bottom, 0px)) 8px !important;
     overflow-x: hidden !important;
+    gap: 10px !important;
   }
 
-  /* 2. Cards e blocos com respiro (cor vem do tema) */
-  .panel-box, .card-surface, section {
+  /* Cards/painéis */
+  .panel-box, .card-surface, .card, .glass-card, section, article, .account-card, .stat-card {
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
-    padding: 12px !important;
-    margin: 0 !important;
-    border-radius: 12px !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
+    padding: 10px !important;
+    margin: 0 0 8px 0 !important;
+    border-radius: 10px !important;
+    overflow: hidden;
     word-break: normal !important;
     overflow-wrap: break-word !important;
   }
 
-  /* 3. Formulário/Configuração em UMA coluna no celular */
-  .setting-row, .account-row, .form-row, .cfg-row, .info-row {
+  /* Linhas/form rows */
+  .setting-row, .account-row, .form-row, .row-item, .field-row {
     display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
+    flex-wrap: wrap !important;
+    align-items: flex-start !important;
     gap: 6px !important;
-    padding: 8px 0 !important;
     min-width: 0 !important;
   }
 
-  /* 4. Grade KPI: 2 colunas equilibradas */
-  .kpi-grid {
+  /* Grids: nunca sobrepor */
+  .kpi-grid, .metrics-grid, .stats-grid, .cards-grid, .summary-grid,
+  .grid, [class*="grid-"] {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .kpi-grid, .metrics-grid, .stats-grid, .cards-grid, .summary-grid {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
+    width: 100% !important;
+  }
+  .kpi-grid > *, .metrics-grid > *, .stats-grid > *, .cards-grid > *, .summary-grid > *,
+  .grid > *, [class*="grid-"] > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
   }
 
-  /* 5. BOTÕES: 36px confortáveis, rótulo inteiro.
-     `height: auto` impede o rótulo de duas linhas de ser cortado pela altura
-     fixa antiga; `max-height: none` desfaz o teto de 28/30px que sobrava. */
-  button:not(.mobile-bottom-nav button):not(.mobile-subnav-bar button):not([aria-label*="janela"]) {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 6px !important;
-    min-height: 36px !important;
+  /* Tipografia compacta e legível */
+  h1, .page-title { font-size: 16px !important; line-height: 1.2 !important; margin: 0 0 6px 0 !important; }
+  h2, .section-title { font-size: 14px !important; line-height: 1.25 !important; margin: 0 0 6px 0 !important; }
+  h3, .card-title, .panel-title { font-size: 12px !important; line-height: 1.25 !important; }
+  p, li { font-size: 12px !important; line-height: 1.45 !important; }
+  small, .muted, .hint, .subtle, .text-muted { font-size: 11px !important; line-height: 1.35 !important; }
+
+  /* Botões: confortáveis, sem esmagar */
+  button, .btn, [role="button"] {
+    min-height: 34px !important;
     height: auto !important;
     max-height: none !important;
-    padding: 8px 12px !important;
+    padding: 6px 10px !important;
     font-size: 12px !important;
-    font-weight: 600 !important;
     line-height: 1.2 !important;
     border-radius: 8px !important;
-    white-space: nowrap !important;
+    white-space: normal !important;
     word-break: normal !important;
+    overflow-wrap: break-word !important;
   }
-
-  .btn-group, .action-row, .toolbar-actions {
+  .mobile-bottom-nav button, .mobile-subnav-bar button {
+    min-height: 30px !important;
+    white-space: nowrap !important;
+    padding: 6px 10px !important;
+  }
+  .btn-group, .action-row, .toolbar-actions, .actions, .button-row, .btn-row, .controls, .header-row {
     display: flex !important;
     flex-wrap: wrap !important;
-    gap: 8px !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+    align-items: center !important;
   }
 
-  input:not([type="checkbox"]):not([type="radio"]),
-  select {
+  /* Inputs */
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    min-height: 36px !important;
     width: 100% !important;
-    min-height: 38px !important;
-    height: 38px !important;
-    padding: 0 10px !important;
+    max-width: 100% !important;
     font-size: 13px !important;
+    padding: 8px 10px !important;
     border-radius: 8px !important;
   }
+  input[type="checkbox"], input[type="radio"] { width: 16px !important; height: 16px !important; min-height: 16px !important; }
 
-  /* 6. TABELAS DE TODAS AS PÁGINAS — fim das letras quebradas.
-     A rolagem horizontal mora na CAIXA (`.table-scroll-wrapper`, `.table-wrap`,
-     `.table-scroll`), nunca na célula. `min-width: 0` na tabela devolve o
-     controle do encaixe às folhas de leitura móvel; `nowrap` na célula
-     preserva a linha inteira. */
-  .table-scroll-wrapper,
-  .table-wrap,
-  .table-scroll {
+  /* TABELAS: scroll horizontal seguro (não conflita com card-layout portrait) */
+  .table-wrap, .table-container, .table-scroll, .table-responsive, .overflow-auto, .overflow-x-auto {
     display: block !important;
     width: 100% !important;
     max-width: 100% !important;
-    min-width: 0 !important;
     overflow-x: auto !important;
+    overflow-y: hidden !important;
     -webkit-overflow-scrolling: touch !important;
   }
-
-  .table-scroll-wrapper table,
-  .table-wrap table,
-  .table-scroll table {
+  /* Tabela padrão: largura fluida; o scroll fica no wrapper. */
+  table {
+    width: 100% !important;
     min-width: 0 !important;
+    max-width: 100% !important;
     border-collapse: collapse !important;
+    table-layout: auto !important;
   }
-
   thead th {
+    padding: 8px 8px !important;
     font-size: 11px !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.04em !important;
-    padding: 10px 12px !important;
-    height: auto !important;
+    line-height: 1.2 !important;
     white-space: nowrap !important;
     word-break: normal !important;
-  }
-
-  tbody td {
-    padding: 10px 12px !important;
-    height: auto !important;
-    font-size: 12px !important;
-    white-space: nowrap !important;
-    word-break: normal !important;
+    overflow-wrap: normal !important;
+    text-align: left !important;
     vertical-align: middle !important;
   }
+  tbody td {
+    padding: 8px 8px !important;
+    font-size: 12px !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+    vertical-align: middle !important;
+  }
+  /* permite quebra só onde explicitamente pedido */
+  td.wrap, th.wrap, .cell-wrap { white-space: normal !important; word-break: break-word !important; }
+
+  /* Preço/números */
+  .kpi-number, .price-cell, .lot-value, .pnl-value, .mono {
+    white-space: nowrap;
+  }
+  pre { white-space: pre-wrap !important; word-break: break-word !important; }
+
+  /* Charts */
+  .chart-container, [data-chart-wrapper="true"], .market-chart-wrap {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  /* Modais */
+  .modal, .dialog, [role="dialog"] {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - 16px) !important;
+    overflow: auto !important;
+  }
+
+  hr { margin: 8px 0 !important; }
+}
+
+/* Portrait estreito: respeita o layout em cartão do mobile-readability.css */
+@media (max-width: 700px) and (orientation: portrait) {
+  .table-wrap, .table-container, .table-scroll, .table-responsive, .overflow-auto, .overflow-x-auto {
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+  }
+  .table-wrap table, .table-container table, .table-scroll table, .table-responsive table, .overflow-auto table, .overflow-x-auto table,
+  table {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .table-wrap thead th, .table-container thead th, .table-scroll thead th, .table-responsive thead th, .overflow-auto thead th, .overflow-x-auto thead th,
+  .table-wrap tbody td, .table-container tbody td, .table-scroll tbody td, .table-responsive tbody td, .overflow-auto tbody td, .overflow-x-auto tbody td {
+    white-space: normal !important;
+  }
+}
+
+/* MODO HORIZONTAL MOBILE (LANDSCAPE) */
+@media (max-width: 932px) and (orientation: landscape) {
+  .app-topbar, header[class*="topbar"] { min-height: 36px !important; padding: 4px 10px !important; }
+  .mobile-subnav-bar { top: 36px !important; padding: 4px 10px !important; }
+  .mobile-bottom-nav { height: 46px !important; }
+  .content, main { padding: 8px 10px 56px 10px !important; }
+  .kpi-grid, .metrics-grid, .stats-grid, .cards-grid, .summary-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+  .chart-container, [data-chart-wrapper="true"], .market-chart-wrap {
+    min-height: 68dvh !important;
+  }
+}
+
+/* TELA CHEIA SOBERANA DO GRÁFICO (PC + ANDROID VERTICAL/HORIZONTAL) */
+body.xau-chart-fullscreen-active .app-topbar,
+body.xau-chart-fullscreen-active .mobile-subnav-bar,
+body.xau-chart-fullscreen-active .mobile-bottom-nav {
+  display: none !important;
+}
+.xau-chart-fullscreen-box {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  z-index: 9999 !important;
+  margin: 0 !important;
+  padding: 6px !important;
+  border-radius: 0 !important;
+  background: #050810 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: auto !important;
+}
+.xau-chart-fullscreen-box .market-chart-wrap,
+.xau-chart-fullscreen-box [data-chart-canvas-area="true"] {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-height: 60dvh !important;
 }
