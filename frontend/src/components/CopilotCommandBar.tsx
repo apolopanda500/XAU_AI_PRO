@@ -39,6 +39,22 @@ export default function CopilotCommandBar() {
         body: JSON.stringify({ comando: texto, confirm: forcarConfirmacao }),
       });
       const data = (await r.json().catch(() => ({}))) as ExecResult;
+
+      // Comandos de acao usam /executar. Perguntas livres caem no /perguntar (contexto vivo).
+      if (!forcarConfirmacao && (data.intent === 'DESCONHECIDO' || (!data.ok && !data.requires_confirmation))) {
+        const rp = await fetch(`${apiBase()}/api/copilot/perguntar`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ pergunta: texto }),
+        });
+        const dp = (await rp.json().catch(() => ({}))) as ExecResult;
+        if (dp && (dp.ok || dp.resposta)) {
+          setResultado({ ...dp, origem: 'perguntar', fallback_de: data.intent || 'executar' });
+          setConfirmar(false);
+          return;
+        }
+      }
+
       setResultado(data);
       setConfirmar(Boolean(data.requires_confirmation && !data.ok));
     } catch (e) {

@@ -1,156 +1,47 @@
-/* ==========================================================================
-   MOBILE CLEAN SLATE 10/10 — TABELAS, LINHAS, ESPAÇOS E BOTÕES CONFORTÁVEIS
-   (26/12/2026) — carregada por ÚLTIMO em `main.tsx`.
-
-   POR QUE EXISTE
-   --------------
-   MEDIDO: `mobile_fit_10_10.css` impunha 28px de altura em botão e em célula
-   (`height/min-height/max-height: 28px !important`) e `design_system_10_10.css`
-   impunha 30px — as duas com `!important`, no mesmo breakpoint. Quem perdia era
-   o rótulo do botão, esmagado, e o texto da tabela, quebrado no meio da palavra
-   por `overflow-wrap: anywhere` + `word-break: break-word`.
-
-   As regras conflitantes foram APAGADAS na origem (ver o comentário dentro de
-   cada folha antiga). Esta folha fixa o que sobrou:
-
-     1. botão com `min-height: 36px` e `height: auto` (rótulo inteiro);
-     2. espaçamento de 12px entre blocos;
-     3. linha de configuração/conta em COLUNA ÚNICA;
-     4. tabela com `white-space: nowrap` DENTRO de `.table-scroll-wrapper`
-        (a rolagem fica na caixa, nunca na célula).
-
-   O QUE ESTA FOLHA NÃO FAZ
-   ------------------------
-   NÃO define cor de fundo nem cor de texto. O app tem cinco temas
-   (dark, light, btc_dark, violet_dark, xau_dark): uma folha carregada por
-   último com `background: #050810 !important` apagaria o tema claro inteiro no
-   celular — seria a guerra de CSS de novo, com outro culpado. Aqui só entra
-   geometria: altura, espaçamento, alinhamento e quebra de linha.
-   ========================================================================== */
+/* MOBILE CLEAN SLATE 10/10 - override final para celular (compacto) */
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { width: 100%; max-width: 100%; overflow-x: hidden; }
+img, svg, canvas, video { max-width: 100%; }
+.mobile-subnav-bar::-webkit-scrollbar { display: none; }
 
 @media (max-width: 768px) {
-  /* 1. Escala de leitura — nada esmagado */
-  html, body {
-    font-size: 13px !important;
-    line-height: 1.45 !important;
-    overflow-x: hidden !important;
-  }
+  html, body { font-size: 12px !important; line-height: 1.35 !important; -webkit-text-size-adjust: 100%; overflow-x: hidden !important; }
+  body, #root, .app, .app-shell, .main-layout, .content, main { min-width: 0 !important; max-width: 100vw !important; }
+  #root, .app-shell, .main-layout { height: auto !important; min-height: 100dvh !important; overflow: visible !important; }
+  .app-topbar, header[class*="topbar"] { position: sticky !important; top: 0 !important; z-index: 900 !important; min-height: 40px !important; padding: 4px 8px !important; gap: 6px !important; background: #070b14 !important; }
+  .content, main { padding: 8px 6px calc(72px + env(safe-area-inset-bottom, 0px)) 6px !important; overflow-x: hidden !important; gap: 8px !important; }
+  .panel-box, .card-surface, .card, .glass-card, section, article, .account-card, .stat-card { width: 100% !important; max-width: 100% !important; min-width: 0 !important; padding: 8px !important; margin: 0 0 8px 0 !important; border-radius: 10px !important; overflow: hidden; word-break: normal !important; overflow-wrap: break-word !important; }
+  .setting-row, .account-row, .form-row, .row-item, .field-row { display: flex !important; flex-wrap: wrap !important; align-items: flex-start !important; gap: 6px !important; min-width: 0 !important; }
+  .setting-row > *, .account-row > *, .form-row > *, .row-item > *, .field-row > * { min-width: 0 !important; max-width: 100% !important; }
 
-  .content, main {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 12px !important;
-    padding: 12px 10px 80px 10px !important;
-    overflow-x: hidden !important;
-  }
+  h1 { font-size: 1.25rem !important; line-height: 1.2 !important; margin: 0 0 6px !important; }
+  h2 { font-size: 1.1rem !important; line-height: 1.2 !important; margin: 0 0 6px !important; }
+  h3, h4, .section-title, .card-title { font-size: 0.98rem !important; line-height: 1.25 !important; margin: 0 0 4px !important; }
+  p, span, label, div { line-height: 1.35; }
+  small, .muted, .hint, .sub { font-size: 0.85rem !important; line-height: 1.3 !important; }
 
-  /* 2. Cards e blocos com respiro (cor vem do tema) */
-  .panel-box, .card-surface, section {
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    padding: 12px !important;
-    margin: 0 !important;
-    border-radius: 12px !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-    word-break: normal !important;
-    overflow-wrap: break-word !important;
-  }
+  button, .btn, input[type="button"], input[type="submit"], a.btn { min-height: 32px !important; height: auto !important; max-height: none !important; padding: 6px 10px !important; font-size: 0.85rem !important; line-height: 1.2 !important; white-space: normal !important; word-break: normal !important; width: auto !important; max-width: 100% !important; }
+  .btn-sm, .btn-xs, .chip, .badge, .pill { min-height: 26px !important; padding: 4px 8px !important; font-size: 0.78rem !important; }
+  input, select, textarea { min-height: 34px !important; height: auto !important; max-height: none !important; padding: 6px 8px !important; font-size: 0.9rem !important; line-height: 1.25 !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
+  label { font-size: 0.85rem !important; margin-bottom: 2px !important; display: block; }
 
-  /* 3. Formulário/Configuração em UMA coluna no celular */
-  .setting-row, .account-row, .form-row, .cfg-row, .info-row {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: stretch !important;
-    gap: 6px !important;
-    padding: 8px 0 !important;
-    min-width: 0 !important;
-  }
+  .table-scroll-wrapper, .table-wrap, .table-container { width: 100% !important; max-width: 100% !important; overflow-x: auto !important; overflow-y: hidden !important; -webkit-overflow-scrolling: touch; display: block !important; padding-bottom: 2px; }
+  table { width: max-content !important; min-width: 100% !important; border-collapse: collapse !important; font-size: 0.8rem !important; }
+  th, td { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; padding: 6px 8px !important; line-height: 1.25 !important; vertical-align: middle !important; }
+  th { font-size: 0.75rem !important; }
 
-  /* 4. Grade KPI: 2 colunas equilibradas */
-  .kpi-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-  }
+  .grid, .cards-grid, .stats-grid, .dashboard-grid, .config-grid { display: grid !important; grid-template-columns: 1fr !important; gap: 8px !important; }
+  .row, .flex-row, .toolbar, .actions, .button-row, .header-actions { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; min-width: 0 !important; }
+  .sidebar, nav.sidebar { width: 100% !important; min-width: 0 !important; max-width: 100vw !important; height: auto !important; border-right: none !important; border-top: 1px solid rgba(255,255,255,0.08) !important; }
+  .chart-panel, .chart-box, .recharts-responsive-container, .tv-lightweight-charts { width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
+  .value, .metric-value, .price, .balance, .amount { font-size: clamp(0.95rem, 3.5vw, 1.2rem) !important; line-height: 1.2 !important; word-break: break-word !important; }
+  li { margin-bottom: 4px !important; }
+  ul, ol { padding-left: 16px !important; }
+}
 
-  /* 5. BOTÕES: 36px confortáveis, rótulo inteiro.
-     `height: auto` impede o rótulo de duas linhas de ser cortado pela altura
-     fixa antiga; `max-height: none` desfaz o teto de 28/30px que sobrava. */
-  button:not(.mobile-bottom-nav button):not(.mobile-subnav-bar button):not([aria-label*="janela"]) {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 6px !important;
-    min-height: 36px !important;
-    height: auto !important;
-    max-height: none !important;
-    padding: 8px 12px !important;
-    font-size: 12px !important;
-    font-weight: 600 !important;
-    line-height: 1.2 !important;
-    border-radius: 8px !important;
-    white-space: nowrap !important;
-    word-break: normal !important;
-  }
-
-  .btn-group, .action-row, .toolbar-actions {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-  }
-
-  input:not([type="checkbox"]):not([type="radio"]),
-  select {
-    width: 100% !important;
-    min-height: 38px !important;
-    height: 38px !important;
-    padding: 0 10px !important;
-    font-size: 13px !important;
-    border-radius: 8px !important;
-  }
-
-  /* 6. TABELAS DE TODAS AS PÁGINAS — fim das letras quebradas.
-     A rolagem horizontal mora na CAIXA (`.table-scroll-wrapper`, `.table-wrap`,
-     `.table-scroll`), nunca na célula. `min-width: 0` na tabela devolve o
-     controle do encaixe às folhas de leitura móvel; `nowrap` na célula
-     preserva a linha inteira. */
-  .table-scroll-wrapper,
-  .table-wrap,
-  .table-scroll {
-    display: block !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    overflow-x: auto !important;
-    -webkit-overflow-scrolling: touch !important;
-  }
-
-  .table-scroll-wrapper table,
-  .table-wrap table,
-  .table-scroll table {
-    min-width: 0 !important;
-    border-collapse: collapse !important;
-  }
-
-  thead th {
-    font-size: 11px !important;
-    font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.04em !important;
-    padding: 10px 12px !important;
-    height: auto !important;
-    white-space: nowrap !important;
-    word-break: normal !important;
-  }
-
-  tbody td {
-    padding: 10px 12px !important;
-    height: auto !important;
-    font-size: 12px !important;
-    white-space: nowrap !important;
-    word-break: normal !important;
-    vertical-align: middle !important;
-  }
+@media (max-width: 420px) {
+  html, body { font-size: 11px !important; }
+  .content, main { padding-left: 4px !important; padding-right: 4px !important; }
+  th, td { padding: 5px 6px !important; font-size: 0.76rem !important; }
+  button, .btn { padding: 5px 8px !important; font-size: 0.8rem !important; }
 }
