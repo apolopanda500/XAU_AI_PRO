@@ -1,0 +1,124 @@
+# OpenCode PR Review (GitHub Actions OIDC)
+#
+# Em todo Pull Request (e manualmente), autentica via OIDC como o service
+# account "XAU AI PRO" (zero segredos no repo), pega o diff do PR e roda-o
+# pelo modelo Cloudflare Workers AI (@cf/meta/llama-3.3-70b-instruct-fp8-fast)
+# pedindo: regras fail-closed, zero hardcode (símbolos/tickers/corretooras/
+# segredos) e segurança (vazamento de segredos em logs, falta de rate limit,
+# tratamento de exceções). O resumo vai no comentário do PR.
+#
+# continue-on-error: true porque a cota gratuita da conta pode oscilar.
+name: OpenCode PR Review (OIDC)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    name: Revisão de PR por IA (diff + fail-closed / zero hardcode)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      CONSOLE_MODELS_URL: https://opencode.ai/console/api/v1/models
+      WORKERS_AI_MODEL: "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Sign in to OpenCode
+        env:
+          AUDIENCE: https://opencode.ai/console
+          CLIENT_ID: sk_811109d7-15e0-4a02-a9a7-fbb6b2d08c84
+        run: |
+          set -euo pipefail
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          if [ -z "$oidc" ] || [ "$oidc" = "null" ]; then
+            echo "Falha ao obter token OIDC do GitHub Actions" >&2
+            exit 1
+          fi
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id="$CLIENT_ID" \
+            -d subject_token="$oidc" | jq -r .access_token)
+          if [ -z "$token" ] || [ "$token" = "null" ]; then
+            echo "Falha ao trocar o token OIDC por chave OpenCode" >&2
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+
+      - name: Obter diff do PR (ou último commit)
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            gh pr diff "${{ github.event.pull_request.number }}" > /tmp/pr.diff || true
+          else
+            git diff HEAD~1 > /tmp/pr.diff || true
+          fi
+          echo "diff_path=/tmp/pr.diff" >> "$GITHUB_OUTPUT"
+          echo "diff_bytes=$(wc -c < /tmp/pr.diff 2>/dev/null || echo 0)"
+
+      - name: Listar provedores Cloudflare no workspace
+        run: |
+          set -euo pipefail
+          models=$(curl -sSf "$CONSOLE_MODELS_URL" \
+            --header "Authorization: Bearer $OPENCODE_API_KEY")
+          printf '%s' "$models" > "$RUNNER_TEMP/opencode-models.json"
+          echo "$models" | jq -r 'to_entries[] | "\(.key): \(.value.name) (\(.value.models | length) modelos)"'
+
+      - name: Resolver endpoint do modelo Workers AI
+        run: |
+          set -euo pipefail
+          base=$(jq -r --arg m "$WORKERS_AI_MODEL" \
+            '.["console-cloudflare-workers-ai"].models[$m].api["chat-completions"].base_url // empty' \
+            "$RUNNER_TEMP/opencode-models.json")
+          if [ -z "$base" ]; then
+            echo "Modelo $WORKERS_AI_MODEL nao esta disponivel para o workspace" >&2
+            exit 1
+          fi
+          echo "BASE=$base" >> "$GITHUB_ENV"
+
+      - name: Rodar auditoria no modelo (diff)
+        run: |
+          set -euo pipefail
+          prompt="Revisei o diff abaixo de um Pull Request. Verifique: (1) regras fail-closed (nenhuma rota ou permissao sem comportamento fail-closed), (2) zero hardcode de tickers/simbolos/corretooras/segredos em codigo, (3) seguranca: vazamento de segredos em logs, falta de rate limit e tratamento inadequado de excecoes. Responda no formato: GO / GO WITH FIXES / NO-GO + tabela de achados com severidade, arquivo:linha e impacto. Se nao houver achados, responda GO.
+
+          \`\`\`diff
+          $(cat /tmp/pr.diff 2>/dev/null || echo "(sem diff)")
+          \`\`\`"
+          payload=$(jq -n --arg prompt "$prompt" --arg m "$WORKERS_AI_MODEL" '{
+            model: $m,
+            messages: [{ role: "user", content: $prompt }],
+            max_tokens: 4096
+          }')
+          response=$(curl -sSf "$BASE/chat/completions" \
+            --header "Authorization: Bearer $OPENCODE_API_KEY" \
+            --header "Content-Type: application/json" \
+            --data "$payload")
+          echo "$response" | jq -r '.choices[0].message.content' > "$RUNNER_TEMP/audit.md"
+
+      - name: Postar resumo do audit como comentario no PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Revisão por IA (OIDC) — resumo do diff"
+            if [ -f "$RUNNER_TEMP/audit.md" ]; then
+              cat "$RUNNER_TEMP/audit.md"
+            else
+              echo "Auditoria não gerada (cota ou modelo indisponível)."
+            fi
+          } > /tmp/pr_comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file /tmp/pr_comment.md

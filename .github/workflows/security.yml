@@ -16,6 +16,7 @@ permissions:
   actions: read
   contents: read
   packages: read
+  id-token: write
 
 concurrency:
   group: security-${{ github.ref }}
@@ -27,6 +28,20 @@ jobs:
     name: "Dependency Audit"
     runs-on: ubuntu-latest
     steps:
+      - name: Sign in to OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=${{ secrets.OPENCODE_CLIENT_ID }} \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
       - name: "Checkout repository"
         uses: actions/checkout@v7
 
@@ -84,7 +99,22 @@ jobs:
       security-events: write
       actions: read
       contents: read
+      id-token: write
     steps:
+      - name: Sign in to OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=${{ secrets.OPENCODE_CLIENT_ID }} \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
       - name: "Checkout repository"
         uses: actions/checkout@v7
         with:
@@ -122,6 +152,20 @@ jobs:
     name: "Environment Files Check"
     runs-on: ubuntu-latest
     steps:
+      - name: Sign in to OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=${{ secrets.OPENCODE_CLIENT_ID }} \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
       - name: "Checkout repository"
         uses: actions/checkout@v7
 
@@ -140,6 +184,20 @@ jobs:
     name: "GitHub Actions Permissions Check"
     runs-on: ubuntu-latest
     steps:
+      - name: Sign in to OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=${{ secrets.OPENCODE_CLIENT_ID }} \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
       - name: "Checkout repository"
         uses: actions/checkout@v7
         with:
@@ -175,6 +233,20 @@ jobs:
     name: "Code Patterns Security Check"
     runs-on: ubuntu-latest
     steps:
+      - name: Sign in to OpenCode
+        shell: bash
+        env:
+          AUDIENCE: https://opencode.ai/console
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id=${{ secrets.OPENCODE_CLIENT_ID }} \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
       - name: "Checkout repository"
         uses: actions/checkout@v7
 
