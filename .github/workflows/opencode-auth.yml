@@ -30,7 +30,7 @@ jobs:
       - name: Sign in to OpenCode
         env:
           AUDIENCE: https://opencode.ai/console
-          CLIENT_ID: sk_811109d7-15e0-4a02-a9a7-fbb6b2d08c84
+          CLIENT_ID: ${{ secrets.OPENCODE_CLIENT_ID }}
         run: |
           set -euo pipefail
           oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -93,3 +93,4 @@ jobs:
             }')")
           echo "$response" | jq '{model, content: .choices[0].message.content, finish: .choices[0].finish_reason}'
           echo "$response" | jq -e '.choices[0].message.content != null' > /dev/null
+

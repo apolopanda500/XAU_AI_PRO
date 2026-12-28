@@ -49,7 +49,7 @@ jobs:
       - name: Sign in to OpenCode
         env:
           AUDIENCE: https://opencode.ai/console
-          CLIENT_ID: sk_811109d7-15e0-4a02-a9a7-fbb6b2d08c84
+          CLIENT_ID: ${{ secrets.OPENCODE_CLIENT_ID }}
         run: |
           set -euo pipefail
           oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -228,3 +228,4 @@ jobs:
             exit 0
           fi
           gh pr comment "$PR_NUMBER" --body-file review.md --edit-last --create-if-none
+
