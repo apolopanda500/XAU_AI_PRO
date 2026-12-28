@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -74,3 +75,4 @@ jobs:
         run: |
           xvfb-run -a python -m pytest -q tests
   # Docker removido do projeto (2026-10): sem Dockerfile, sem bloco morto aqui.
+

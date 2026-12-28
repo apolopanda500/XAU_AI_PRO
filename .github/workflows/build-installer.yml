@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -63,6 +64,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -154,3 +156,4 @@ jobs:
           gh release upload $tag $setup --clobber
           if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar release' }
           Write-Host "Setup anexado ao release $tag"
+

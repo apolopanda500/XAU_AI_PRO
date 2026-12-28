@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -51,6 +52,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -84,6 +86,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -169,3 +172,4 @@ jobs:
           if (!(Test-Path 'dist/mt5-gateway/mt5-gateway.exe')) { throw 'Gateway não foi gerado' }
           python scripts/medir_artefato_gateway.py
           if ($LASTEXITCODE -ne 0) { throw "Medição do artefato reprovou (exit $LASTEXITCODE)" }
+

@@ -23,6 +23,7 @@ jobs:
 
     steps:
     - name: Sign in to OpenCode
+      continue-on-error: true
       shell: bash
       env:
         AUDIENCE: https://opencode.ai/console
@@ -41,3 +42,4 @@ jobs:
       run: cargo build --verbose
     - name: Run tests
       run: cargo test --verbose
+

@@ -42,6 +42,7 @@ jobs:
       package-name: ${{ steps.package.outputs.name }}
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -91,3 +92,4 @@ jobs:
           name: pkg-${{ steps.package.outputs.name }}
           path: dist/*.zip
           retention-days: 30
+

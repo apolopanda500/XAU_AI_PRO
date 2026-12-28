@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Sign in to OpenCode
+        continue-on-error: true
         shell: bash
         env:
           AUDIENCE: https://opencode.ai/console
@@ -130,3 +131,4 @@ jobs:
           BODY="Ciclo de manutenção **verde** no run $GITHUB_RUN_NUMBER (branch \`${{ github.ref_name }}\`, commit \`$(git rev-parse --short HEAD)\`). Logs: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID - fechada automaticamente pelo workflow."
           gh issue comment "$EXISTING" --body "$BODY"
           gh issue close "$EXISTING" --reason completed
+
