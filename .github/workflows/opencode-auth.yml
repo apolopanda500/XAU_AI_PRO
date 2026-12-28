@@ -1,0 +1,52 @@
+# OpenCode Auth (GitHub Actions OIDC)
+#
+# Permite que um job do GitHub Actions entre no OpenCode Console como o
+# service account "XAU AI PRO" sem guardar segredo de longa duracao no repo.
+# O token OIDC do GitHub e trocado por uma chave de API valida por 1 hora.
+#
+# Disparo manual (workflow_dispatch). Para usar em outro workflow, copie o
+# bloco de permissao `id-token: write` e o step "Sign in to OpenCode".
+name: OpenCode Auth (OIDC)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verificar:
+    name: Entrar como XAU AI PRO e verificar identidade
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sign in to OpenCode
+        env:
+          AUDIENCE: https://opencode.ai/console
+          CLIENT_ID: sk_811109d7-15e0-4a02-a9a7-fbb6b2d08c84
+        run: |
+          set -euo pipefail
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          if [ -z "$oidc" ] || [ "$oidc" = "null" ]; then
+            echo "Falha ao obter token OIDC do GitHub Actions" >&2
+            exit 1
+          fi
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id="$CLIENT_ID" \
+            -d subject_token="$oidc" | jq -r .access_token)
+          if [ -z "$token" ] || [ "$token" = "null" ]; then
+            echo "Falha ao trocar o token OIDC por chave OpenCode" >&2
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+
+      - name: Verificar identidade no OpenCode
+        run: |
+          set -euo pipefail
+          curl -sSf https://opencode.ai/console/api/v2/me \
+            --header "Authorization: Bearer $OPENCODE_API_KEY" \
+            | jq '{workspace, credential: {kind: .credential.kind, service_account: .credential.service_account, key_prefix: .credential.key_prefix}, effective_role, permissions}'
