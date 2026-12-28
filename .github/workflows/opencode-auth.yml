@@ -39,13 +39,17 @@ jobs:
             echo "Falha ao obter token OIDC do GitHub Actions" >&2
             exit 1
           fi
-          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+          resp=$(curl -sS -w "\n%{http_code}" https://opencode.ai/console/auth/oauth/token \
             -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
             -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
             -d client_id="$CLIENT_ID" \
-            -d subject_token="$oidc" | jq -r .access_token)
+            -d subject_token="$oidc")
+          http_code=$(echo "$resp" | tail -n1)
+          body=$(echo "$resp" | sed '$d')
+          token=$(echo "$body" | jq -r '.access_token // empty' 2>/dev/null || true)
           if [ -z "$token" ] || [ "$token" = "null" ]; then
-            echo "Falha ao trocar o token OIDC por chave OpenCode" >&2
+            echo "Falha ao trocar o token OIDC por chave OpenCode (HTTP $http_code)" >&2
+            echo "Resposta: $body" >&2
             exit 1
           fi
           echo "::add-mask::$token"
