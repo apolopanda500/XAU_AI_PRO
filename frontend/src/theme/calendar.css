@@ -1077,7 +1077,7 @@
   }
 
   .cal-dia {
-    min-width: 70px;
+    min-width: 92px;
     padding: 4px 6px;
     gap: 1px;
   }
@@ -1085,8 +1085,8 @@
   .cal-dia-relato,
   .cal-dia-nome,
   .cal-dia-cont {
-    font-size: 9px;
-    max-width: 70px;
+    font-size: 10px;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -1,47 +1,78 @@
-/* MOBILE CLEAN SLATE 10/10 - override final para celular (compacto) */
+/* MOBILE CLEAN SLATE - camada final para celular (reescrito 28/12/2026)
+   =================================================================
+   Este arquivo e a ULTIMA folha do bundle (main.tsx importa por ultimo).
+   A camada de leitura mobile (mobile-readability.css) define o modo de
+   leitura do celular: tabelas em cartoes (data-label), linhas de td como
+   flex, fontes minimas legiveis e toque de 44px.
+
+   Este arquivo NAO deve mais rebaixar a fonte (html/body 12px, tabela
+   0.8rem, th 0.75rem, chips 0.78rem) nem forcar nowrap em th/td nem
+   largar a tabela (width: max-content). Essas regras vinham da versao
+   antiga e sobrescreviam a leitura: chips 8,58px, selects 9,9px, labels
+   9,35px e tabelas 8,8px (MEDIDO no A05s, 390x844).
+
+   Ele fica com apenas o que ainda e necessario: reset basico, min-width
+   em filhos de grids/flex e as correcoes pontuais dos defeitos medidos
+   (calendario de dias, dd dos modelos, sobreposicao de tabelas no painel
+   de operacoes, altura da barra de sub-abas do rob).
+*/
+
+/* Reset basico. */
 *, *::before, *::after { box-sizing: border-box; }
 html, body, #root { width: 100%; max-width: 100%; overflow-x: hidden; }
 img, svg, canvas, video { max-width: 100%; }
 .mobile-subnav-bar::-webkit-scrollbar { display: none; }
 
+/* Filhos de grids/flex nao podem estourar a tela. */
 @media (max-width: 768px) {
-  html, body { font-size: 12px !important; line-height: 1.35 !important; -webkit-text-size-adjust: 100%; overflow-x: hidden !important; }
-  body, #root, .app, .app-shell, .main-layout, .content, main { min-width: 0 !important; max-width: 100vw !important; }
-  #root, .app-shell, .main-layout { height: auto !important; min-height: 100dvh !important; overflow: visible !important; }
-  .app-topbar, header[class*="topbar"] { position: sticky !important; top: 0 !important; z-index: 900 !important; min-height: 40px !important; padding: 4px 8px !important; gap: 6px !important; background: #070b14 !important; }
-  .content, main { padding: 8px 6px calc(72px + env(safe-area-inset-bottom, 0px)) 6px !important; overflow-x: hidden !important; gap: 8px !important; }
-  .panel-box, .card-surface, .card, .glass-card, section, article, .account-card, .stat-card { width: 100% !important; max-width: 100% !important; min-width: 0 !important; padding: 8px !important; margin: 0 0 8px 0 !important; border-radius: 10px !important; overflow: hidden; word-break: normal !important; overflow-wrap: break-word !important; }
-  .setting-row, .account-row, .form-row, .row-item, .field-row { display: flex !important; flex-wrap: wrap !important; align-items: flex-start !important; gap: 6px !important; min-width: 0 !important; }
-  .setting-row > *, .account-row > *, .form-row > *, .row-item > *, .field-row > * { min-width: 0 !important; max-width: 100% !important; }
-
-  h1 { font-size: 1.25rem !important; line-height: 1.2 !important; margin: 0 0 6px !important; }
-  h2 { font-size: 1.1rem !important; line-height: 1.2 !important; margin: 0 0 6px !important; }
-  h3, h4, .section-title, .card-title { font-size: 0.98rem !important; line-height: 1.25 !important; margin: 0 0 4px !important; }
-  p, span, label, div { line-height: 1.35; }
-  small, .muted, .hint, .sub { font-size: 0.85rem !important; line-height: 1.3 !important; }
-
-  button, .btn, input[type="button"], input[type="submit"], a.btn { min-height: 32px !important; height: auto !important; max-height: none !important; padding: 6px 10px !important; font-size: 0.85rem !important; line-height: 1.2 !important; white-space: normal !important; word-break: normal !important; width: auto !important; max-width: 100% !important; }
-  .btn-sm, .btn-xs, .chip, .badge, .pill { min-height: 26px !important; padding: 4px 8px !important; font-size: 0.78rem !important; }
-  input, select, textarea { min-height: 34px !important; height: auto !important; max-height: none !important; padding: 6px 8px !important; font-size: 0.9rem !important; line-height: 1.25 !important; width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
-  label { font-size: 0.85rem !important; margin-bottom: 2px !important; display: block; }
-
-  .table-scroll-wrapper, .table-wrap, .table-container { width: 100% !important; max-width: 100% !important; overflow-x: auto !important; overflow-y: hidden !important; -webkit-overflow-scrolling: touch; display: block !important; padding-bottom: 2px; }
-  table { width: max-content !important; min-width: 100% !important; border-collapse: collapse !important; font-size: 0.8rem !important; }
-  th, td { white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important; padding: 6px 8px !important; line-height: 1.25 !important; vertical-align: middle !important; }
-  th { font-size: 0.75rem !important; }
-
-  .grid, .cards-grid, .stats-grid, .dashboard-grid, .config-grid { display: grid !important; grid-template-columns: 1fr !important; gap: 8px !important; }
-  .row, .flex-row, .toolbar, .actions, .button-row, .header-actions { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; min-width: 0 !important; }
-  .sidebar, nav.sidebar { width: 100% !important; min-width: 0 !important; max-width: 100vw !important; height: auto !important; border-right: none !important; border-top: 1px solid rgba(255,255,255,0.08) !important; }
-  .chart-panel, .chart-box, .recharts-responsive-container, .tv-lightweight-charts { width: 100% !important; max-width: 100% !important; min-width: 0 !important; }
-  .value, .metric-value, .price, .balance, .amount { font-size: clamp(0.95rem, 3.5vw, 1.2rem) !important; line-height: 1.2 !important; word-break: break-word !important; }
-  li { margin-bottom: 4px !important; }
-  ul, ol { padding-left: 16px !important; }
+  .grid > *, .cards-grid > *, .stats-grid > *, .dashboard-grid > *,
+  .config-grid > *, .flex-row > *, .toolbar > *, .actions > *,
+  .button-row > *, .row > *, .setting-row > *, .account-row > *,
+  .form-row > *, .field-row > *, .robo-sub-aba > *, .robo-modelos-grade > *,
+  .auto-engine-grid > *, .cal-row > *, .status-strip > * {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
-@media (max-width: 420px) {
-  html, body { font-size: 11px !important; }
-  .content, main { padding-left: 4px !important; padding-right: 4px !important; }
-  th, td { padding: 5px 6px !important; font-size: 0.76rem !important; }
-  button, .btn { padding: 5px 8px !important; font-size: 0.8rem !important; }
+/* Tabelas do painel de operacoes: o max-height:330px da global espremia o
+   conteudo e a proxima tabela sobrepoe a esta. No celular o conteudo
+   flui (a leitura vira cartoes). */
+@media (max-width: 768px) {
+  .table-scroll { max-height: none !important; }
+}
+
+/* Sub-abas do rob (Operacao/Modelos/Risco/Operacoes): a barra precisa da
+   altura dos botoes; sem isso o card seguinte sobrepoe os botoes. */
+@media (max-width: 768px) {
+  .robo-sub-abas {
+    height: auto !important;
+    min-height: 38px !important;
+  }
+}
+
+/* CALENDARIO: o nome dos dias nao pode ser cortado pela regra antiga de
+   max-width:70px (calendar.css). Aqui ele quebra com elipse e respeita
+   a largura do proprio dia. */
+@media (max-width: 768px) {
+  .cal-dias { padding: 6px 10px; }
+  .cal-dia { min-width: 0; max-width: 92px; align-items: stretch; }
+  .cal-dia-nome,
+  .cal-dia-relato,
+  .cal-dia-cont {
+    max-width: 100% !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* dd dos modelos: nao pode vazar do card. */
+@media (max-width: 768px) {
+  .robo-modelo-mini dd {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .robo-modelo-mini > div {
+    min-width: 0;
+  }
 }

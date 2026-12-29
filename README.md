@@ -11,9 +11,14 @@
 [![Pylint](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/pylint.yml/badge.svg?branch=main)](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/pylint.yml)
 [![Rust](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/apolopanda500/XAU_AI_PRO/actions/workflows/rust.yml)
 
+[![Skill AI Gateway Failover](https://img.shields.io/badge/Agensi-AI_Gateway_Multi--Model_Failover_%249.99-f59e0b?style=for-the-badge)](https://www.agensi.io/skills/ai-gateway-multi-model-failover-setup)
+[![Skill MT5 Prop-Firm](https://img.shields.io/badge/Agensi-MT5_Prop--Firm_Risk_Audit_%246.99-10b981?style=for-the-badge)](https://www.agensi.io/skills/mt5-prop-firm-risk-compliance-audit)
 [![Skill MT5 Audit](https://img.shields.io/badge/Agensi-MT5_EA_Risk_%26_Compile_Audit_%244.99-10b981?style=for-the-badge)](https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro)
 [![Skill Android Audit](https://img.shields.io/badge/Agensi-Android_AI_Companion_Audit_%244.99-38bdf8?style=for-the-badge)](https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d)
 [![Skill FastAPI Audit](https://img.shields.io/badge/Agensi-Python_FastAPI_Security_%26_Fail--Closed_Audit_%244.99-a855f7?style=for-the-badge)](https://www.agensi.io/skills/python-fastapi-security-fail-closed-audit)
+[![Skill MT5 Backtest](https://img.shields.io/badge/Agensi-MT5_Backtest_Validator_%244.99-10b981?style=for-the-badge)](https://www.agensi.io/skills/mt5-backtest-strategy-tester-validator)
+[![Skill GitHub OIDC](https://img.shields.io/badge/Agensi-GitHub_OIDC_%26_Secrets_Audit_%244.99-38bdf8?style=for-the-badge)](https://www.agensi.io/skills/github-actions-oidc-secrets-hardening-audit)
+[![Skill Tauri Release](https://img.shields.io/badge/Agensi-Tauri_Release_Bundle_Audit_%244.99-f59e0b?style=for-the-badge)](https://www.agensi.io/skills/tauri-desktop-release-bundle-audit)
 [![Releases](https://img.shields.io/badge/GitHub-Releases_Oficiais-f59e0b?style=for-the-badge&logo=github)](https://github.com/apolopanda500/XAU_AI_PRO/releases)
 
 </div>
@@ -34,9 +39,14 @@ Conferencia exata de todos os links oficiais (URLs completas):
 - **Perfil Oficial no GitHub:** https://github.com/apolopanda500
 - **Releases & Downloads (XAU AI PRO):** https://github.com/apolopanda500/XAU_AI_PRO/releases
 - **Repositorio Copilot Ultra 3D:** https://github.com/apolopanda500/copilot-ultra-3d-system
-- **Skill Agensi - MT5 EA Audit ($4.99):** https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro
-- **Skill Agensi - Android AI Audit ($4.99):** https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d
-- **Skill Agensi - Python FastAPI Audit ($4.99):** https://www.agensi.io/skills/python-fastapi-security-fail-closed-audit
+- **Skill Agensi - AI Gateway Multi-Model Failover Setup ($9.99):** https://www.agensi.io/skills/ai-gateway-multi-model-failover-setup
+- **Skill Agensi - MT5 Prop-Firm Risk Compliance Audit ($6.99):** https://www.agensi.io/skills/mt5-prop-firm-risk-compliance-audit
+- **Skill Agensi - MT5 EA Risk & Compile Audit ($4.99):** https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro
+- **Skill Agensi - Android AI Companion Audit ($4.99):** https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d
+- **Skill Agensi - Python FastAPI Security & Fail-Closed Audit ($4.99):** https://www.agensi.io/skills/python-fastapi-security-fail-closed-audit
+- **Skill Agensi - MT5 Backtest & Strategy Tester Validator ($4.99):** https://www.agensi.io/skills/mt5-backtest-strategy-tester-validator
+- **Skill Agensi - GitHub Actions OIDC & Secrets Hardening Audit ($4.99):** https://www.agensi.io/skills/github-actions-oidc-secrets-hardening-audit
+- **Skill Agensi - Tauri Desktop Release Bundle Audit ($4.99):** https://www.agensi.io/skills/tauri-desktop-release-bundle-audit
 - **WhatsApp Direto:** https://wa.me/5521983158911
 - **Email Comercial:** rickjax1234@gmail.com
 
@@ -48,6 +58,11 @@ Conferencia exata de todos os links oficiais (URLs completas):
 | **MT5 EA Risk & Compile Audit** | Claude Code, Cursor, Codex, Gemini, Copilot | Skill profissional que audita código `.mq5`/`.mqh`, trava de perda diária, stop obrigatório, *retcodes* e gateway *fail-closed* antes de ir para conta real. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/mt5-ea-risk-compile-audit-xau-ai-pro) |
 | **Android AI Companion Audit** | Claude Code, Cursor, Codex, Gemini, Copilot | Skill que audita privacidade de manifesto, permissões perigosas, assinatura Gradle v1/v2/v3, R8 e segurança de fallback offline para apps Android com IA. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/android-ai-companion-audit-copilot-ultra-3d) |
 | **Python FastAPI Security & Fail-Closed Audit** | Claude Code, Cursor, Codex, Gemini, Copilot | Skill que audita autenticação fail-closed, segredos hardcoded, CORS, rate limit, logs e caminhos de erro em APIs Python/FastAPI, com achados `arquivo:linha` e veredito GO/NO-GO. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/python-fastapi-security-fail-closed-audit) |
+| **AI Gateway Multi-Model Failover Setup** | Claude Code, Cursor, Codex, Gemini, Copilot | Arquitetura completa de failover multi-provedor no Cloudflare AI Gateway com roteamento, cache semântico, rate limits e health checks. | [Adquirir na Agensi ($9.99)](https://www.agensi.io/skills/ai-gateway-multi-model-failover-setup) |
+| **MT5 Prop-Firm Risk Compliance Audit** | Traders e devs MQL5 | Auditoria de conformidade com daily drawdown, perda máxima e travas exigidas por mesas proprietárias. | [Adquirir na Agensi ($6.99)](https://www.agensi.io/skills/mt5-prop-firm-risk-compliance-audit) |
+| **MT5 Backtest & Strategy Tester Validator** | Traders e devs MQL5 | Validação de presets `.set`, modelagem de ticks, slippage e consistência de parâmetros antes da conta real. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/mt5-backtest-strategy-tester-validator) |
+| **GitHub Actions OIDC & Secrets Hardening Audit** | Devs CI/CD | Elimina chaves estáticas em workflows com OIDC efêmera e permissões mínimas por job. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/github-actions-oidc-secrets-hardening-audit) |
+| **Tauri Desktop Release Bundle Audit** | Devs Desktop | Valida instaladores `.msi/.exe`, sidecars, recursos e integridade SHA-256 antes do release. | [Adquirir na Agensi ($4.99)](https://www.agensi.io/skills/tauri-desktop-release-bundle-audit) |
 
 ---
 
