@@ -64,8 +64,9 @@ export default function PlanoConfig() {
     <div>
       <h3>Plano</h3>
       <p className="hint">
-        Ativação local neste dispositivo: sem cobrança, sem saque e sem transferência. O plano
-        decide o que o app destrava; a trava de dinheiro real não muda em nenhum deles.
+        Ativação local neste dispositivo: sem cobrança, sem saque e sem transferência.
+        O plano decide o que o app destrava; a trava de dinheiro real não muda em nenhum deles.
+        Nenhuma assinatura cobre execução real nem saque/transferência.
       </p>
 
       <div className="settings-rows">

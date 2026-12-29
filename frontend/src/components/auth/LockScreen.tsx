@@ -70,6 +70,7 @@ export default function LockScreen({ onUnlock }: Props) {
           XAU <span>AI PRO</span>
         </div>
         <p className="auth-sub">Digite seu PIN para acessar o terminal</p>
+        <p className="auth-sub">O PIN é derivado com PBKDF2-SHA256 (150k iterações) e salvo apenas neste dispositivo.</p>
         <div className="field">
           <label htmlFor="pin">PIN</label>
           <input

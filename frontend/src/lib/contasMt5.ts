@@ -35,6 +35,29 @@ export function rotuloDaConexao(id: string): string {
   return partes.length > 2 ? partes.slice(2).join(':') : String(id || '');
 }
 
+/**
+ * Identidade canonica da conta MT5: `nome @ servidor`, SEM o sufixo ` · login`.
+ *
+ * MEDIDO em 29/12/2026: o gateway gravou duas linhas para a MESMA conta logada
+ * (`Demo Account @ XMGlobal-MT5 6 · 1302510369` e `Demo Account @ XMGlobal-MT5 6`),
+ * e `agruparContasMt5` as tratava como duas contas diferentes - o operador via
+ * duas linhas "EM USO"/"Usar esta conta" para uma unica sessao do terminal.
+ * A chave de agrupamento e nome+servidor; o login e apenas um detalhe exibido.
+ */
+export function chaveDaContaMt5(rotulo: string): string {
+  return String(rotulo || '')
+    .replace(/\s*[·•]\s*\d{4,}\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** Rotulo de exibicao: preferir a variante que traz o login da sessao. */
+export function rotuloPreferido(rotulos: readonly string[]): string {
+  const comLogin = rotulos.find((r) => /\s*[·•]\s*\d{4,}\s*$/.test(r));
+  return comLogin || rotulos[0] || '';
+}
+
 /** Conexao MT5 vive de sessao do terminal (sem API key). */
 export function conexaoMt5DeSessao(linha: Connection): boolean {
   return linha.broker === 'mt5' && linha.credential_source !== 'api_key';
@@ -59,6 +82,10 @@ export function agruparContasMt5(conexoes: readonly Connection[]): ContaMt5Agrup
     grupo.conexoes.push(linha);
     if (linha.market && !grupo.mercados.includes(linha.market)) grupo.mercados.push(linha.market);
     if (linha.active !== false) grupo.ativa = true;
+  }
+  for (const grupo of grupos.values()) {
+    const rotulos = grupo.conexoes.map((c) => rotuloDaConexao(c.id) || c.id);
+    grupo.rotulo = rotuloPreferido(rotulos);
   }
   return [...grupos.values()];
 }
@@ -106,7 +133,7 @@ export function linhasDeConexao(conexoes: readonly Connection[]): LinhaConexaoEx
         configured: conexoesDoGrupo.some((item) => item.configured === true),
         credential_source: 'session',
         agrupada: conexoesDoGrupo.length > 1,
-        rotulo,
+        rotulo: grupo?.rotulo ?? rotulo,
       });
       continue;
     }
@@ -123,6 +150,20 @@ export function linhasDeConexao(conexoes: readonly Connection[]): LinhaConexaoEx
     });
   }
   return resultado;
+}
+
+/**
+ * Remove duplicatas de sessao: se existe um rotulo com login (`... · 1302510369`)
+ * para a mesma identidade `nome @ servidor`, o rotulo sem login e o mesmo
+ * registro incompleto gravado antes da deteccao e nao e uma conta distinta.
+ */
+export function reconciliarRotulosDeSessao(rotulos: readonly string[]): string[] {
+  const comLogin = rotulos.filter((r) => /\s*[·•]\s*\d{4,}\s*$/.test(r));
+  const chavesComLogin = new Set(comLogin.map((r) => chaveDaContaMt5(r)));
+  const semLoginDuplicado = rotulos.filter(
+    (r) => !/\s*[·•]\s*\d{4,}\s*$/.test(r) && !chavesComLogin.has(chaveDaContaMt5(r)),
+  );
+  return [...comLogin, ...semLoginDuplicado];
 }
 
 /** Escolhe, dentro da linha/grupo, qual conexao fica ativa no app. */

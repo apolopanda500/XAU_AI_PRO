@@ -1155,7 +1155,7 @@ export default function OperacaoAutomatica({
             {iaLigada ? 'IA ligada' : 'Ligar IA'}
           </button>
           <span className={`chip ${wsConnected || httpOk ? 'ok' : 'warn'}`}>
-            {wsConnected ? 'Tempo real' : httpOk ? 'Gateway HTTP' : 'Reconectando…'}
+            {wsConnected ? 'Tempo real' : httpOk ? 'Online' : 'Reconectando…'}
           </span>
           <span className={`chip ${autoAtivo ? 'ok' : 'neutral'}`}>
             {autoAtivo ? 'Ligado' : 'Parado'}
@@ -1165,7 +1165,7 @@ export default function OperacaoAutomatica({
         {risco && (
         <div className="btn-row">
           <span className={`chip ${wsConnected || httpOk ? 'ok' : 'warn'}`}>
-            {wsConnected ? 'Tempo real' : httpOk ? 'Gateway HTTP' : 'Reconectando…'}
+            {wsConnected ? 'Tempo real' : httpOk ? 'Online' : 'Reconectando…'}
           </span>
           <span className={`chip ${autoAtivo ? 'ok' : 'neutral'}`}>
             {autoAtivo ? 'Ligado' : 'Parado'}
@@ -1181,6 +1181,7 @@ export default function OperacaoAutomatica({
         market={market}
         lotOrRiskSet={Boolean(String(lote || '').trim() || String(limites.risco_por_trade_pct || '').trim())}
         modelReady={Boolean((auto as Record<string, unknown> | undefined)?.model_ready ?? (auto as Record<string, unknown> | undefined)?.modelo_disponivel ?? false)}
+        visaoRisco={risco}
         lastGatewayError={/erro|falh|indispon|recusad|http\s*[45]/i.test(status) ? status : ''}
       />
 

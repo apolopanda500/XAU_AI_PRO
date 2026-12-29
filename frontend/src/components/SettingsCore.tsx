@@ -274,6 +274,9 @@ export default function SettingsCore() {
               e só ela pertence a esta seção.
             */}
             <h3>MetaTrader 5</h3>
+            <p className="hint">
+              A conta vem da sessão aberta no terminal no computador. Nenhuma senha trafega pelo celular.
+            </p>
             <div className="settings-rows">
               <label className="switch-row">
                 <span>Caminho do terminal</span>
@@ -298,7 +301,9 @@ export default function SettingsCore() {
               sem transportar senha pelo celular e sem enviar ordens.
             */}
             <MT5AccountsPanel />
-            <ConnectionSettings />
+            <div className="settings-subsep" aria-hidden="true" />
+            <ConnectionSettings somenteExchanges />
+            <div className="settings-subsep" aria-hidden="true" />
             <ConnectedDevicesPanel />
           </div>
         )}
@@ -323,12 +328,13 @@ export default function SettingsCore() {
             */}
             <h3>PIN de acesso</h3>
             <p className="hint">
-              O PIN protege a abertura do app e é pedido na tela de bloqueio. Validado com
-              PBKDF2-SHA256 (150k iterações) e salvo apenas neste dispositivo.
+              O PIN protege a abertura do app e é pedido na tela de bloqueio.
+              Derivado com PBKDF2-SHA256 (150k iterações) e salvo apenas neste
+              dispositivo. Nenhuma credencial de login do gateway passa por esta tela.
             </p>
             <div className="settings-rows">
               <label className="switch-row">
-                <span>Exigir PIN ao abrir o app</span>
+                <span>Exigir PIN na abertura do app</span>
                 <input type="checkbox" checked={hasPin} onChange={() => void togglePin()} />
               </label>
             </div>

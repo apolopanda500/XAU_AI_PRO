@@ -608,7 +608,7 @@ export function EconomicCalendarTab() {
             >
               <span className="cal-dia-relato">{dia.relato || dia.data.split(',')[0]}</span>
               <span className="cal-dia-nome">
-                {dia.data.split(' de ')[1] ?? dia.data}
+                {dia.data.split(' de ')[1] ?? dia.data.split(', ')[1] ?? dia.data}
               </span>
               <span className="cal-dia-cont">{contagem?.total ?? 0}</span>
               {/* O ponto vermelho é o que faz o operador achar o dia do FOMC
@@ -759,19 +759,12 @@ className={`cal-row${evento.horario.getTime() < Date.now() ? ' passado' : ''}${
                 )}
               </span>
               <span className="cal-row-pais" title={evento.nomePais}>
-                <span className="cal-bandeira">{evento.codigoPais}</span>
-                {/*
-                  UMA sigla, não duas. A coluna Moeda já tem 68px: bandeira +
-                  sigla do país é o que cabe. O nome do país fica na dica da
-                  linha (`title`), que diz a mesma coisa sem triplicar o
-                  código (`US E. US`, medido na Tela 7 do Trading Desk).
-                */}
+                <span className="cal-bandeira cal-row-bandeira" aria-hidden="true">{evento.bandeira}</span>
                 <span className="cal-pais-sigla">{evento.codigoPais}</span>
               </span>
               <span className="cal-row-title">
-                <span className="cal-bandeira cal-row-bandeira" aria-hidden="true">
-                  {evento.bandeira}
-                </span>
+                {/* Bandeira e sigla ficam só na coluna Moeda: repetir aqui
+                    produzia "US US 🇺🇸 Atividade..." na tela do operador. */}
                 {/*
                   TÍTULO TRADUZIDO, com duas marcações que o operador precisa:
 

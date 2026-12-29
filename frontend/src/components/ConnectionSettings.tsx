@@ -17,6 +17,7 @@ import {
   idPreferidoDaLinha,
   linhaEmUso,
   linhasDeConexao,
+  reconciliarRotulosDeSessao,
   rotuloDaConexao,
   type LinhaConexaoExibida,
 } from '../lib/contasMt5';
@@ -27,8 +28,8 @@ import {
 
 const TODAS: Broker[] = ['mt5', 'binance', 'mexc', 'bybit', 'okx'];
 
-export default function ConnectionSettings() {
-  const [broker, setBroker] = useState<Broker>('mt5');
+export default function ConnectionSettings({ somenteExchanges = false }: { somenteExchanges?: boolean }) {
+  const [broker, setBroker] = useState<Broker>(somenteExchanges ? 'binance' : 'mt5');
   /*
     O MERCADO NASCE ESCOLHIDO (05/10/2026).
 
@@ -42,7 +43,7 @@ export default function ConnectionSettings() {
     CORRETORA: o mercado é a divisão que o app oferece para aquela corretora
     (`marketsFor`), e o operador troca numa linha se quiser outra.
   */
-  const [market, setMarket] = useState<string>(() => marketsFor('mt5')[0] ?? '');
+  const [market, setMarket] = useState<string>(() => marketsFor(somenteExchanges ? 'binance' : 'mt5')[0] ?? '');
   const [name, setName] = useState('');
   const [server, setServer] = useState('');
   const [key, setKey] = useState('');
@@ -232,7 +233,15 @@ export default function ConnectionSettings() {
     identidade da conta; as acoes (testar, ativar/desativar, usar, excluir)
     valem para todas as conexoes do grupo. Exchanges seguem linha a linha.
   */
-  const linhas = useMemo(() => linhasDeConexao(rows), [rows]);
+  const linhas = useMemo(() => {
+    const permitidos = new Set(
+      reconciliarRotulosDeSessao(rows.map((r) => r.id.split(':').slice(2).join(':'))),
+    );
+    const base = linhasDeConexao(rows).filter(
+      (l) => l.broker !== 'mt5' || !l.rotulo || permitidos.has(l.rotulo),
+    );
+    return somenteExchanges ? base.filter((l) => l.broker !== 'mt5') : base;
+  }, [rows, somenteExchanges]);
 
   const escolherConta = (linha: LinhaConexaoExibida) => {
     const id = idPreferidoDaLinha(linha, escopoAtivo(), contaAtivaId());
@@ -295,7 +304,7 @@ export default function ConnectionSettings() {
 
   return (
     <div className="card compact-card connection-manager">
-      <h2>Contas e conexões</h2>
+      <h2>{somenteExchanges ? 'Corretoras & API (spot e futuros)' : 'Contas e conexões'}</h2>
       {/*
         ONDE A CORRETAORA É ESCOLHIDA, DE VERDADE
         ==========================================
@@ -306,8 +315,9 @@ export default function ConnectionSettings() {
         fieldset: trocar corretora é sempre possível.
       */}
       <p className="muted">
-        MT5 usa a sessão do terminal. Binance e MEXC usam API key e secret. Validar leitura não
-        autoriza negociação.
+        {somenteExchanges
+          ? 'Binance, MEXC, Bybit e OKX usam API key e secret (spot e futuros). Validar leitura não autoriza negociação.'
+          : 'MT5 usa a sessão do terminal. Binance e MEXC usam API key e secret. Validar leitura não autoriza negociação.'}
       </p>
 
       {/*
@@ -363,7 +373,7 @@ export default function ConnectionSettings() {
         <label className="field">
           Corretora
           <select value={broker} onChange={(event) => trocaBroker(event.target.value as Broker)}>
-            {TODAS.map((value) => (
+            {(somenteExchanges ? TODAS.filter((v) => v !== 'mt5') : TODAS).map((value) => (
               <option key={value} value={value}>
                 {ROTULO_BROKER[value]}
               </option>

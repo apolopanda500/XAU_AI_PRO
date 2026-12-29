@@ -239,25 +239,42 @@
 /* ---------- Estrelas de importância ---------- */
 .cal-stars {
   display: inline-flex;
-  gap: 1px;
-  font-size: 11px;
+  gap: 2px;
+  font-size: 13px;
   line-height: 1;
   letter-spacing: 0;
 }
 
 .cal-stars .off {
-  color: color-mix(in srgb, var(--muted) 40%, transparent);
+  color: color-mix(in srgb, var(--muted) 28%, transparent);
 }
 
 .cal-stars-alto .on {
-  color: var(--danger, #ef4444);
+  color: #f87171;
+  text-shadow: 0 0 8px rgba(248, 113, 113, 0.55);
 }
 
 .cal-stars-medio .on {
-  color: var(--warn, #ffb020);
+  color: #fbbf24;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
 }
 
 .cal-stars-baixo .on {
+  color: #38bdf8;
+}
+
+.cal-row-import {
+  white-space: nowrap;
+  min-width: 54px;
+}
+.cal-row-pais .cal-row-bandeira {
+  font-size: 15px;
+  line-height: 1;
+}
+.cal-row-pais .cal-pais-sigla {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
   color: var(--muted);
 }
 

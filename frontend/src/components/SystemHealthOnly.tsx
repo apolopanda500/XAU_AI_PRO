@@ -142,6 +142,24 @@ function Barra({ usado, total }: { usado: number | null; total: number | null })
   );
 }
 
+/** Barra de QUALIDADE: quanto maior o preenchimento, MELHOR o estado. */
+function BarraQualidade({ valor }: { valor: number | null }) {
+  if (valor === null) return null;
+  const p = Math.min(100, Math.max(0, valor));
+  const nivel = p >= 75 ? 'ok' : p >= 40 ? 'warn' : 'danger';
+  return (
+    <span className="sys-bar">
+      <span className={`sys-bar-fill ${nivel}`} style={{ width: `${p}%` }} />
+    </span>
+  );
+}
+
+/** Qualidade da latencia: menor latencia = mais qualidade (0-100). */
+const qualidadeDaLatencia = (ms: number | null): number | null => {
+  if (ms == null || !Number.isFinite(ms)) return null;
+  return Math.max(0, Math.min(100, 100 - ms / 8));
+};
+
 /** Junta as partes que existem, sem deixar buraco duplo no meio. */
 function juntar(...partes: Array<string | null>): string | null {
   const cheio = partes.filter((p): p is string => p !== null && p.length > 0);
@@ -335,13 +353,17 @@ export default function SystemHealthOnly() {
               </span>
             </h2>
             <div className="sys-lista">
-              <Medida
-                rotulo="Gateway"
-                valor={gatewayOk === null ? 'verificando…' : gatewayOk ? 'respondendo' : 'sem resposta'}
+              <Recurso
+                nome="Gateway"
+                barra={<BarraQualidade valor={gatewayOk === true ? 100 : gatewayOk === false ? 0 : null} />}
+                uso={gatewayOk === null ? 'verificando' : gatewayOk ? 'online' : 'offline'}
+                detalhe={gatewayOk === true ? 'respondendo' : gatewayOk === false ? 'sem resposta' : null}
               />
-              <Medida
-                rotulo="Latência do gateway"
-                valor={latencia != null ? `${latencia.toFixed(0)} ms` : null}
+              <Recurso
+                nome="Latência"
+                barra={<BarraQualidade valor={qualidadeDaLatencia(latencia)} />}
+                uso={latencia != null ? `${latencia.toFixed(0)} ms` : null}
+                detalhe={latencia != null ? (latencia < 150 ? 'excelente' : latencia < 400 ? 'boa' : 'lenta') : null}
               />
               <Medida rotulo="Verificação automática" valor={`${(REFRESH_MS / 1000).toFixed(0)} s`} />
               <Medida rotulo="Última verificação" valor={lidoEm || null} />
@@ -353,6 +375,12 @@ export default function SystemHealthOnly() {
               <span className="sys-core-nome">Aplicativo</span>
             </h2>
             <div className="sys-lista">
+              <Recurso
+                nome="Canal de dados"
+                barra={<BarraQualidade valor={gatewayOk === true ? (qualidadeDaLatencia(latencia) ?? 100) : gatewayOk === false ? 0 : null} />}
+                uso={gatewayOk === true ? 'ativo' : gatewayOk === false ? 'indisponível' : 'verificando'}
+                detalhe={latencia != null ? `${latencia.toFixed(0)} ms de ida e volta` : null}
+              />
               <Medida rotulo="Modo" valor="Cliente móvel" />
               <Medida rotulo="Plataforma" valor={plataformaMovel()} />
               <Medida rotulo="Leitura local" valor="Somente leituras do gateway" />

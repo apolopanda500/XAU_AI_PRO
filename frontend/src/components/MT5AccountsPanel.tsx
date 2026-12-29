@@ -7,7 +7,7 @@ import {
   type TerminalAccount,
 } from '../lib/connections';
 import { contaAtivaId, definirEscopoAtivo } from '../lib/escopoAtivo';
-import { agruparContasMt5, type ContaMt5Agrupada } from '../lib/contasMt5';
+import { agruparContasMt5, reconciliarRotulosDeSessao, type ContaMt5Agrupada } from '../lib/contasMt5';
 import {
   EVENTO_AUTO_SYNC_MT5,
   identidadeDaSessaoMt5,
@@ -136,7 +136,10 @@ export default function MT5AccountsPanel() {
     fantasma de contas". Aqui a identidade e o rotulo da conta; os mercados
     viram uma lista unica e ha UM botao por conta de verdade.
   */
-  const grupos = useMemo(() => agruparContasMt5(contas), [contas]);
+  const grupos = useMemo(() => {
+    const permitidos = new Set(reconciliarRotulosDeSessao(contas.map((c) => c.id.split(':').slice(2).join(':'))));
+    return agruparContasMt5(contas.filter((c) => permitidos.has(c.id.split(':').slice(2).join(':'))));
+  }, [contas]);
 
   const usar = (grupo: ContaMt5Agrupada, id: string) => {
     const conexao = grupo.conexoes.find((item) => item.id === id);

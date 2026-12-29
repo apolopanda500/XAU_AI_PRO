@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
+import { verificarPin } from '../auth/auth';
 
 interface MobileBiometricLockProps {
   onUnlocked: () => void;
 }
 
+// Tela de bloqueio por PIN/Biometria. O PIN e validado pelo mesmo caminho do
+// LockScreen (auth/auth -> PBKDF2-SHA256, 150k iteracoes): nunca existe PIN
+// fixo no codigo.
 export const MobileBiometricLock: React.FC<MobileBiometricLockProps> = ({ onUnlocked }) => {
   const [pin, setPin] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const handleBiometricAuth = async () => {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       if (typeof window !== 'undefined' && window.PublicKeyCredential) {
         const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
@@ -36,7 +40,7 @@ export const MobileBiometricLock: React.FC<MobileBiometricLockProps> = ({ onUnlo
           return;
         }
       }
-      setError('Biometria não configurada neste aparelho. Use o PIN rápido.');
+      setError('Biometria não configurada neste aparelho. Use o PIN.');
     } catch {
       setError('Autenticação biométrica cancelada ou indisponível. Use o PIN.');
     } finally {
@@ -44,95 +48,62 @@ export const MobileBiometricLock: React.FC<MobileBiometricLockProps> = ({ onUnlo
     }
   };
 
-  const handlePinSubmit = (e: React.FormEvent) => {
+  const handlePinSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const savedPin = localStorage.getItem('xau_mobile_pin') || '2026';
-    if (pin === savedPin) {
-      onUnlocked();
-    } else {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const ok = await verificarPin(pin).catch(() => false);
+      if (ok) {
+        onUnlocked();
+        return;
+      }
       setError('PIN incorreto.');
       setPin('');
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: '#070b14',
-        zIndex: 9999,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '24px',
-        color: '#f8fafc',
-      }}
-    >
-      <div style={{ maxWidth: '340px', width: '100%', textAlign: 'center' }}>
-        <div style={{ fontSize: '32px', marginBottom: '8px' }}>🛡️</div>
-        <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#f59e0b', margin: 0 }}>XAU AI PRO — COFRE MÓVEL</h2>
-        <p style={{ fontSize: '12px', color: '#94a3b8', marginBottom: '20px' }}>
-          Confirme sua identidade para acessar a telemetria e o risco da conta
+    <div className="auth-screen">
+      <form className="auth-card card" onSubmit={handlePinSubmit}>
+        <div className="auth-logo">
+          XAU <span>AI PRO</span>
+        </div>
+        <p className="auth-sub">
+          O PIN protege a abertura do app e é pedido nesta tela de bloqueio.
         </p>
-
         <button
           type="button"
           disabled={busy}
           onClick={() => void handleBiometricAuth()}
-          style={{
-            width: '100%',
-            padding: '12px',
-            borderRadius: '10px',
-            background: '#f59e0b',
-            color: '#000',
-            fontWeight: 800,
-            border: 'none',
-            marginBottom: '16px',
-            cursor: busy ? 'default' : 'pointer',
-          }}
         >
-          {busy ? 'Verificando…' : 'Desbloquear com Digital / Face'}
+          {busy ? 'Verificando.' : 'Desbloquear com Digital / Face'}
         </button>
-
-        <form onSubmit={handlePinSubmit} style={{ display: 'flex', gap: '8px' }}>
+        <div className="field">
+          <label htmlFor="pin-mobile">PIN</label>
           <input
+            id="pin-mobile"
             type="password"
             inputMode="numeric"
-            maxLength={6}
-            placeholder="PIN de acesso"
+            autoComplete="current-password"
+            maxLength={8}
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-            style={{
-              flex: 1,
-              padding: '10px',
-              borderRadius: '8px',
-              background: '#0f172a',
-              border: '1px solid #334155',
-              color: '#fff',
-              textAlign: 'center',
-              letterSpacing: '4px',
-            }}
           />
-          <button
-            type="submit"
-            style={{
-              padding: '10px 16px',
-              borderRadius: '8px',
-              background: '#1e293b',
-              color: '#38bdf8',
-              border: '1px solid #334155',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            Entrar
+        </div>
+        {error && <span className="auth-erro">{error}</span>}
+        <div className="auth-actions">
+          <span className="muted">
+            PIN validado com PBKDF2-SHA256 (150k iterações) e salvo apenas neste dispositivo.
+          </span>
+          <button className="btn primary" type="submit" disabled={busy || pin.length < 4}>
+            Desbloquear
           </button>
-        </form>
-
-        {error && <p style={{ color: '#f87171', fontSize: '12px', marginTop: '12px' }}>{error}</p>}
-      </div>
+        </div>
+      </form>
     </div>
   );
 };

@@ -30,6 +30,7 @@ const M = vi.hoisted(() => ({
 vi.mock('../lib/api', () => ({
   apiBase: () => 'http://127.0.0.1:9000',
   isMobileRuntime: () => false,
+  sessionToken: () => '',
 }));
 vi.mock('../hooks/useAppStore', () => ({
   useAppStore: (s: (x: unknown) => unknown) =>

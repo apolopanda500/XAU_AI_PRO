@@ -201,6 +201,47 @@
 .settings-panel h3 {
   margin: 4px 0 0;
   font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings-subsep {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(245, 158, 11, 0.35), transparent);
+  margin: 14px 0 4px;
+}
+.settings-panel .connection-manager {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.settings-panel .connection-manager h2 {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.settings-panel .con-ok {
+  color: var(--ok, #2ecc71);
+}
+.settings-panel .con-aviso {
+  color: #fbbf24;
+}
+.settings-panel .lista-contas-mt5 li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border, rgba(255,255,255,0.08));
+  border-radius: 10px;
+  background: var(--panel, rgba(255,255,255,0.02));
+}
+.settings-panel .hint {
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.theme-grid .theme-swatch.selected .chip.ok::before {
+  content: '✓ ';
 }
 .settings-rows {
   display: flex;

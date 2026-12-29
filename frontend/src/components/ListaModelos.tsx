@@ -36,7 +36,7 @@
 //  opera é feita aqui, uma linha de cada vez.
 // ===========================================================================
 import { useEffect, useMemo, useState } from 'react';
-import { apiBase, isMobileRuntime } from '../lib/api';
+import { apiBase, isMobileRuntime, sessionToken } from '../lib/api';
 import { useAppStore } from '../hooks/useAppStore';
 import { ehClasseDeModelo } from '../lib/parNaTela';
 import { useAutoState } from '../hooks/queries';
@@ -116,7 +116,10 @@ export default function ListaModelos() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${apiBase()}/api/ai/trained`, { signal: controller.signal })
+    fetch(`${apiBase()}/api/ai/trained`, {
+      signal: controller.signal,
+      headers: sessionToken() ? { Authorization: `Bearer ${sessionToken()}` } : undefined,
+    })
       .then(async (r) => {
         if (!r.ok) {
           /*

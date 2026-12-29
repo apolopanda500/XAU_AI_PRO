@@ -27,6 +27,7 @@ import {
 import { fmtNum, clsPnl, sideOfPosition, extractSymbol, requestId } from '../lib/format';
 import { notify } from '../lib/notify';
 import { classificarJournal } from '../lib/journalKind';
+import { parseJournalLine, horaDoEvento, type JournalDetail } from '../lib/journalDetail';
 import '../theme/mini-terminal.css';
 import '../theme/mt5-terminal.css';
 
@@ -269,7 +270,7 @@ export default function UniversalLiveTerminal() {
 
   const events = useMemo(() => {
     const now = new Date();
-    const rows: Array<{ id: string; source: string; info: string; at: Date; kind: string }> = [];
+    const rows: Array<{ id: string; source: string; info: string; at: Date; kind: string; detail?: JournalDetail }> = [];
     // Journal MT5 (grade trader: tipo + símbolo + mensagem)
     for (const line of (journalQ.data?.lines ?? []) as Array<Record<string, unknown>>) {
       const message = String(line?.message ?? '').trim();
@@ -284,16 +285,20 @@ export default function UniversalLiveTerminal() {
       // que sao as duas travas que impediram operacao. O operador via
       // vermelho no saudavel e branco no que travava. Ver `lib/journalKind`.
       const kind = classificarJournal(message);
+      const detail = parseJournalLine(message);
       const rawTime = line?.time ?? line?.timestamp;
-      const parsed = rawTime
-        ? new Date(String(rawTime).replace(/^(\d{4})\.(\d{2})\.(\d{2}) /, '$1-$2-$3T'))
-        : now;
+      const parsed = detail.eventMs !== null
+        ? new Date(detail.eventMs)
+        : rawTime
+          ? new Date(String(rawTime).replace(/^(\d{4})\.(\d{2})\.(\d{2}) /, '$1-$2-$3T'))
+          : now;
       rows.push({
         id: `mt5-${rows.length}-${message.slice(0, 24)}`,
-        source: 'MT5',
+        source: detail.source ? detail.code ?? 'MT5' : 'MT5',
         info: message,
         at: Number.isNaN(parsed.getTime()) ? now : parsed,
         kind,
+        detail,
       });
     }
     // DECISOES DO MOTOR NO FEED (04/10/2026)
@@ -739,27 +744,52 @@ const flutuanteDoMt5 = account?.profit;
           <thead>
             <tr>
               <th>Hora</th>
-              <th>Fonte</th>
+              <th>Cód.</th>
+              <th>EA / Script</th>
               <th>Tipo</th>
-              <th>Informação</th>
+              <th>Tag</th>
+              <th>Ativo</th>
+              <th>Sinal / HTTP</th>
+              <th>Métricas</th>
+              <th>Detalhe do Journal</th>
             </tr>
           </thead>
           <tbody>
-            {events.map((event) => (
-              <tr key={event.id}>
-                <td className="mono" data-label="Hora">{event.at.toLocaleTimeString('pt-BR')}</td>
-                <td data-label="Fonte">
-                  <span className={`mt-source ${event.source.toLowerCase()}`}>{event.source}</span>
-                </td>
-                <td data-label="Tipo">
-                  <span className={`ev-kind ${event.kind}`}>{event.kind}</span>
-                </td>
-                <td data-label="Informação">{event.info}</td>
-              </tr>
-            ))}
+            {events.map((event) => {
+              const d = event.detail;
+              const status = d?.httpStatus !== null && d?.httpStatus !== undefined ? `HTTP ${d.httpStatus}` : '';
+              const sinal = [d?.signal, status].filter(Boolean).join(' · ');
+              return (
+                <tr key={event.id}>
+                  <td className="mono" data-label="Hora">{d ? horaDoEvento(d, event.at) : event.at.toLocaleTimeString('pt-BR')}</td>
+                  <td className="mono" data-label="Cód.">{d?.code ?? '--'}</td>
+                  <td data-label="EA / Script">
+                    <span className={`mt-source ${event.source.toLowerCase()}`}>{d?.source ?? event.source}</span>
+                  </td>
+                  <td data-label="Tipo">
+                    <span className={`ev-kind ${event.kind}`}>{event.kind}</span>
+                  </td>
+                  <td data-label="Tag">{d?.tag ? `[${d.tag}]` : '--'}</td>
+                  <td className="mono" data-label="Ativo">
+                    {[d?.symbol, d?.timeframe].filter(Boolean).join(' ') || '--'}
+                  </td>
+                  <td data-label="Sinal / HTTP">{sinal || '--'}</td>
+                  <td data-label="Métricas">
+                    {d?.metrics.length ? (
+                      <span className="mt-metricas">
+                        {d.metrics.slice(0, 4).map((m) => (
+                          <span key={m.key} className="mt-metrica">{m.key}={m.value}</span>
+                        ))}
+                      </span>
+                    ) : '--'}
+                  </td>
+                  <td data-label="Detalhe do Journal" className="mt-msg">{event.info}</td>
+                </tr>
+              );
+            })}
             {!events.length && (
               <tr>
-                <td colSpan={4} className="mt-empty">
+                <td colSpan={9} className="mt-empty">
                   {journalQ.isFetching ? 'Lendo journal…' : 'Nenhum evento.'}
                 </td>
               </tr>
